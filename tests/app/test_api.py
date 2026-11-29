@@ -581,6 +581,22 @@ def test_plant_gate_unit_classifications():
     assert soil_res.is_plant is True
     assert soil_res.reason is None
 
+    # Shaded dark leaf (V ~= 0.10, below HSV foliage_min_value=0.12) registers via ExG = 2g - r - b
+    shaded_leaf = Image.new("RGB", (160, 160), color=(90, 74, 60))
+    draw_shaded = ImageDraw.Draw(shaded_leaf)
+    draw_shaded.ellipse([30, 25, 130, 135], fill=(16, 26, 15))
+    shaded_res = check_is_plant(shaded_leaf)
+    assert shaded_res.is_plant is True
+    assert shaded_res.exg_foliage_ratio >= 0.05
+
+    # Deep dark shadow noise (V < 0.06) is excluded from ExG and rejected as blank/insufficient
+    dark_shadow = Image.new("RGB", (160, 160), color=(4, 9, 4))
+    draw_shadow = ImageDraw.Draw(dark_shadow)
+    draw_shadow.rectangle([0, 0, 80, 160], fill=(12, 12, 12))
+    shadow_res = check_is_plant(dark_shadow)
+    assert shadow_res.is_plant is False
+    assert shadow_res.exg_foliage_ratio == 0.0
+
 
 def test_predict_rejects_scanned_document_skips_ensemble_and_db(client, monkeypatch):
     """Scanned white document with text lines is rejected cleanly without calling ensemble or logging DB."""

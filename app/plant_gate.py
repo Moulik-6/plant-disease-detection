@@ -21,6 +21,9 @@ DEFAULT_PLANT_GATE_CONFIG: Dict[str, Any] = {
     "hue_max_deg": 165.0,
     "foliage_min_saturation": 0.15,
     "foliage_min_value": 0.12,
+    "exg_min": 0.08,
+    "exg_min_saturation": 0.12,
+    "exg_min_value": 0.06,
     "achromatic_max_saturation": 0.18,
     "bright_min_value": 0.70,
     "min_foliage_ratio": 0.05,
@@ -48,7 +51,7 @@ _REJECTION_MESSAGES: Dict[str, str] = {
 
 @dataclass(frozen=True)
 class PlantGateResult:
-    """Result and diagnostic ratios returned by the HSV non-plant gatekeeper."""
+    """Result and diagnostic ratios returned by the HSV/ExG non-plant gatekeeper."""
 
     is_plant: bool
     reason: Optional[str]
@@ -58,6 +61,7 @@ class PlantGateResult:
     bright_achromatic_ratio: float
     color_std: float
     luma_std: float
+    exg_foliage_ratio: float = 0.0
 
     @property
     def rejection_reason(self) -> Optional[str]:
@@ -113,13 +117,24 @@ def _rgb_to_hsv(rgb: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     return hue, sat, cmax
 
 
+def _normalized_excess_green(rgb: np.ndarray) -> np.ndarray:
+    """Computes normalized Excess Green (ExG = 2g - r - b) over total RGB intensity."""
+    rgb_sum = rgb[..., 0] + rgb[..., 1] + rgb[..., 2]
+    safe_sum = np.where(rgb_sum > 1e-6, rgb_sum, 1.0)
+    return np.where(
+        rgb_sum > 1e-6,
+        (2.0 * rgb[..., 1] - rgb[..., 0] - rgb[..., 2]) / safe_sum,
+        0.0,
+    )
+
+
 def check_is_plant(
     image: Image.Image,
     config: Optional[Mapping[str, Any]] = None,
 ) -> PlantGateResult:
     """
-    Runs a fast, deterministic HSV color and variance gatekeeper on a PIL Image
-    to reject obvious non-plant images before ensemble inference.
+    Runs a fast, deterministic HSV + normalized Excess Green (ExG) and variance
+    gatekeeper on a PIL Image to reject obvious non-plant images before inference.
     """
     cfg = _resolve_gate_config(config)
     analysis_size = max(16, cfg["analysis_size"])
@@ -135,17 +150,26 @@ def check_is_plant(
     luma_std = float(np.std(luma))
 
     hue_deg, sat, val = _rgb_to_hsv(rgb)
+    exg = _normalized_excess_green(rgb)
 
-    foliage_mask = (
+    hsv_foliage_mask = (
         (hue_deg >= cfg["hue_min_deg"])
         & (hue_deg <= cfg["hue_max_deg"])
         & (sat >= cfg["foliage_min_saturation"])
         & (val >= cfg["foliage_min_value"])
     )
+    exg_foliage_mask = (
+        (exg >= cfg["exg_min"])
+        & (sat >= cfg["exg_min_saturation"])
+        & (val >= cfg["exg_min_value"])
+    )
+    foliage_mask = hsv_foliage_mask | exg_foliage_mask
+
     achromatic_mask = sat <= cfg["achromatic_max_saturation"]
     bright_achromatic_mask = achromatic_mask & (val >= cfg["bright_min_value"])
 
     foliage_ratio = float(np.mean(foliage_mask))
+    exg_foliage_ratio = float(np.mean(exg_foliage_mask))
     achromatic_ratio = float(np.mean(achromatic_mask))
     bright_achromatic_ratio = float(np.mean(bright_achromatic_mask))
 
@@ -174,4 +198,5 @@ def check_is_plant(
         bright_achromatic_ratio=round(bright_achromatic_ratio, 4),
         color_std=round(color_std, 4),
         luma_std=round(luma_std, 4),
+        exg_foliage_ratio=round(exg_foliage_ratio, 4),
     )

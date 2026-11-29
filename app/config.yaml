@@ -48,7 +48,7 @@ light_default_uncertain_threshold: 0.5024
 # CORS Origins (empty list = disabled). Overridden by env var APP_CORS_ORIGINS.
 cors_origins: []
 
-# Non-plant image gatekeeper (fast HSV/texture pre-check before ensemble inference)
+# Non-plant image gatekeeper (fast HSV/ExG/texture pre-check before ensemble inference)
 plant_gate:
   enabled: true
   analysis_size: 160
@@ -56,6 +56,9 @@ plant_gate:
   hue_max_deg: 165.0
   foliage_min_saturation: 0.15
   foliage_min_value: 0.12
+  exg_min: 0.08
+  exg_min_saturation: 0.12
+  exg_min_value: 0.06
   achromatic_max_saturation: 0.18
   bright_min_value: 0.70
   min_foliage_ratio: 0.05
