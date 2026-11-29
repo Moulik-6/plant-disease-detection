@@ -48,5 +48,21 @@ light_default_uncertain_threshold: 0.5024
 # CORS Origins (empty list = disabled). Overridden by env var APP_CORS_ORIGINS.
 cors_origins: []
 
+# Non-plant image gatekeeper (fast HSV/texture pre-check before ensemble inference)
+plant_gate:
+  enabled: true
+  analysis_size: 160
+  hue_min_deg: 35.0
+  hue_max_deg: 165.0
+  foliage_min_saturation: 0.15
+  foliage_min_value: 0.12
+  achromatic_max_saturation: 0.18
+  bright_min_value: 0.70
+  min_foliage_ratio: 0.05
+  max_bright_achromatic_ratio: 0.85
+  min_foliage_with_bright_bg: 0.08
+  max_achromatic_ratio: 0.94
+  min_color_std: 0.02
+
 # User safety & expert disclaimer
 caution_text: "This diagnosis is a preliminary screening aid and not a certified expert diagnosis. For severe crop symptoms, consult a certified local agricultural extension officer or agronomist."

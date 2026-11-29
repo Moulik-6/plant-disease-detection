@@ -54,14 +54,23 @@ class Top3Item(BaseModel):
 
 class PredictionResponse(BaseModel):
     request_id: Optional[str] = Field(default=None, examples=["f81d4fae-7dec-11d0-a765-00a0c91e6bf6"])
+    is_plant: bool = Field(
+        default=True,
+        description="Whether the uploaded image passed the pre-inference non-plant leaf gatekeeper",
+    )
     predicted_class: str = Field(..., examples=["Tomato___Late_blight"])
     crop: str = Field(..., examples=["Tomato"])
     condition: str = Field(..., examples=["Late blight"])
     healthy: bool = Field(..., examples=[False])
     confidence: float = Field(..., examples=[0.9234])
-    status: str = Field(..., examples=["confident"], description="'confident', 'uncertain', or 'not_recognised'")
-    top3: List[Top3Item]
-    top_3: Optional[List[Top3Item]] = None
+    status: str = Field(
+        ...,
+        examples=["confident"],
+        description="'confident', 'uncertain', 'not_recognised', or 'not_a_plant'",
+    )
+    top3: List[Top3Item] = Field(default_factory=list)
+    top_3: Optional[List[Top3Item]] = Field(default=None)
+    top_predictions: Optional[List[Top3Item]] = Field(default=None)
     latency_ms: float = Field(..., examples=[42.5])
     inference_latency_ms: float = Field(..., examples=[42.5])
     model_names: List[str] = Field(default_factory=list)
@@ -72,6 +81,14 @@ class PredictionResponse(BaseModel):
     gradcam_image: Optional[str] = Field(
         default=None,
         description="data:image/png;base64 string if gradcam was requested",
+    )
+    rejection_reason: Optional[str] = Field(
+        default=None,
+        description="Short reason code when rejected as non-plant before model inference",
+    )
+    message: Optional[str] = Field(
+        default=None,
+        description="Human-readable guidance message when rejected as non-plant",
     )
 
 

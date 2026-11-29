@@ -343,6 +343,12 @@ p.app-subtitle {
   color: var(--status-not-rec-text);
 }
 
+.status-not_a_plant {
+  background-color: var(--caution-bg);
+  color: var(--caution-text);
+  border: 1px solid var(--caution-border);
+}
+
 .primary-diagnosis-title {
   font-size: 1.35rem;
   font-weight: 700;
@@ -391,7 +397,8 @@ p.app-subtitle {
   background-color: var(--status-uncertain-bar);
 }
 
-.progress-fill.not_recognised {
+.progress-fill.not_recognised,
+.progress-fill.not_a_plant {
   background-color: var(--status-not-rec-bar);
 }
 

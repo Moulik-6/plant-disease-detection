@@ -7,7 +7,7 @@ Grad-CAM explainability, and fusion model constraints.
 import io
 import os
 from pathlib import Path
-from PIL import Image
+from PIL import Image, ImageDraw
 import json
 import numpy as np
 import pytest
@@ -18,6 +18,7 @@ import yaml
 
 import app.main as app_module
 from app.main import app, create_app, resolve_cors_origins
+from app.plant_gate import check_is_plant
 from app.predictor import PlantDiseasePredictor
 
 
@@ -96,6 +97,7 @@ def test_predict_valid_jpeg(client, sample_leaf_bytes):
     data = response.json()
 
     assert "predicted_class" in data
+    assert data["is_plant"] is True
     assert "crop" in data
     assert "condition" in data
     assert "healthy" in data
@@ -279,6 +281,7 @@ def test_default_config_yaml_b_models_and_calibration():
     assert len(cfg["light_checkpoints"]) == 1
     assert "b_mixed_efficientnet_v2_s" in cfg["light_checkpoints"][0]
     assert cfg["light_calibration_path"] == "results/stage2/calibration/b_effnet.json"
+    assert cfg["plant_gate"]["enabled"] is True
 
 
 def test_ensemble_calibration_math_matches_calibrate_py(synthetic_checkpoints_dir, monkeypatch):
@@ -484,7 +487,7 @@ def test_store_images_preserves_verified_extension(
     monkeypatch.setenv("APP_STORE_IMAGES", "1")
     monkeypatch.setenv("APP_DEVICE", "cpu")
 
-    img = Image.new("RGB", (64, 64), color=(34, 139, 34))
+    img = _make_leaf_image((64, 64))
     buf = io.BytesIO()
     img.save(buf, format=img_fmt)
     raw_bytes = buf.getvalue()
@@ -505,6 +508,203 @@ def test_store_images_preserves_verified_extension(
         assert saved_path.read_bytes() == raw_bytes
 
 
+def _encode_image(img: Image.Image, fmt: str = "PNG") -> bytes:
+    buf = io.BytesIO()
+    img.save(buf, format=fmt)
+    return buf.getvalue()
+
+
+def _make_leaf_image(size=(160, 160), bg_color=(118, 118, 115), lesioned: bool = False) -> Image.Image:
+    """Creates a synthetic textured leaf on gray or dark-soil background."""
+    w, h = size
+    img = Image.new("RGB", size, color=bg_color)
+    draw = ImageDraw.Draw(img)
+    draw.ellipse([int(w * 0.18), int(h * 0.12), int(w * 0.82), int(h * 0.88)], fill=(45, 138, 46))
+    if lesioned:
+        # Heavy brown lesion core retaining chlorotic/olive margins and leaf edge
+        draw.ellipse([int(w * 0.26), int(h * 0.22), int(w * 0.74), int(h * 0.78)], fill=(104, 72, 42))
+        draw.ellipse([int(w * 0.30), int(h * 0.34), int(w * 0.56), int(h * 0.62)], fill=(142, 152, 48))
+    else:
+        draw.ellipse([int(w * 0.28), int(h * 0.24), int(w * 0.72), int(h * 0.78)], fill=(86, 164, 54))
+    draw.line([(w // 2, int(h * 0.16)), (w // 2, int(h * 0.84))], fill=(148, 184, 68), width=max(2, w // 45))
+    return img
+
+
+def _make_scanned_document_image(size=(200, 240), with_small_stamp: bool = False) -> Image.Image:
+    """Creates a bright white scanned page with dark horizontal text lines."""
+    w, h = size
+    img = Image.new("RGB", size, color=(248, 248, 246))
+    draw = ImageDraw.Draw(img)
+    for y in range(36, h - 24, 24):
+        line_w = int(w * (0.72 if (y // 24) % 3 else 0.52))
+        draw.rectangle([20, y, 20 + line_w, y + 2], fill=(32, 34, 38))
+    if with_small_stamp:
+        # Small green logo/header bar (~6% pixels) on a >85% bright white certificate
+        draw.rectangle([20, 8, 145, 31], fill=(38, 145, 58))
+    return img
+
+
+def test_plant_gate_unit_classifications():
+    """Unit tests verifying check_is_plant across documents, flat/dark frames, and textured leaves."""
+    doc_img = _make_scanned_document_image(with_small_stamp=True)
+    doc_res = check_is_plant(doc_img)
+    assert doc_res.is_plant is False
+    assert doc_res.reason == "document_or_achromatic_image"
+    assert doc_res.bright_achromatic_ratio > 0.85
+    assert 0.05 <= doc_res.foliage_ratio < 0.08
+
+    flat_green = Image.new("RGB", (128, 128), color=(34, 139, 34))
+    flat_res = check_is_plant(flat_green)
+    assert flat_res.is_plant is False
+    assert flat_res.reason == "flat_or_blank_image"
+
+    dark_blank = Image.new("RGB", (128, 128), color=(8, 8, 8))
+    dark_res = check_is_plant(dark_blank)
+    assert dark_res.is_plant is False
+    assert dark_res.reason == "flat_or_blank_image"
+
+    warm_wood = Image.new("RGB", (128, 128), color=(155, 102, 62))
+    draw_wood = ImageDraw.Draw(warm_wood)
+    for x in range(0, 128, 16):
+        draw_wood.line([(x, 0), (x, 128)], fill=(125, 78, 44), width=3)
+    wood_res = check_is_plant(warm_wood)
+    assert wood_res.is_plant is False
+    assert wood_res.reason == "insufficient_foliage"
+
+    lab_leaf = _make_leaf_image((160, 160), bg_color=(175, 175, 175), lesioned=False)
+    lab_res = check_is_plant(lab_leaf)
+    assert lab_res.is_plant is True
+    assert lab_res.reason is None
+
+    soil_lesioned = _make_leaf_image((160, 160), bg_color=(62, 48, 38), lesioned=True)
+    soil_res = check_is_plant(soil_lesioned)
+    assert soil_res.is_plant is True
+    assert soil_res.reason is None
+
+
+def test_predict_rejects_scanned_document_skips_ensemble_and_db(client, monkeypatch):
+    """Scanned white document with text lines is rejected cleanly without calling ensemble or logging DB."""
+    client.delete("/history")
+
+    ensemble_calls = []
+    original_predict = app_module.predictor.predict
+
+    def spy_predict(*args, **kwargs):
+        ensemble_calls.append((args, kwargs))
+        return original_predict(*args, **kwargs)
+
+    monkeypatch.setattr(app_module.predictor, "predict", spy_predict)
+
+    doc_bytes = _encode_image(_make_scanned_document_image(), fmt="JPEG")
+    resp = client.post(
+        "/predict",
+        files={"image": ("certificate.jpg", doc_bytes, "image/jpeg")},
+        data={"gradcam": "true"},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+
+    assert data["status"] == "not_a_plant"
+    assert data["is_plant"] is False
+    assert data["confidence"] == 0.0
+    assert data["top3"] == []
+    assert data["top_predictions"] == []
+    assert data["gradcam_image"] is None
+    assert data["rejection_reason"] == "document_or_achromatic_image"
+    assert data["message"]
+    assert len(ensemble_calls) == 0
+    assert client.get("/history").json() == []
+
+
+def test_predict_rejects_flat_and_dark_frames_without_db_or_upload_storage(
+    synthetic_checkpoints_dir, tmp_path, monkeypatch
+):
+    """Solid flat colors and blank dark frames return not_a_plant and write neither DB rows nor upload files."""
+    upload_dir = tmp_path / "gate_uploads"
+    db_file = tmp_path / "gate_test.db"
+    cfg_path = tmp_path / "gate_cfg.yaml"
+    cfg_path.write_text(
+        yaml.safe_dump({
+            "checkpoints": [synthetic_checkpoints_dir["resnet_path"]],
+            "calibration_path": synthetic_checkpoints_dir["calib_path"],
+            "db_path": str(db_file),
+            "store_images": 1,
+            "upload_dir": str(upload_dir),
+            "device": "cpu",
+            "plant_gate": {"enabled": True},
+        }),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("APP_CHECKPOINTS", synthetic_checkpoints_dir["resnet_path"])
+    monkeypatch.setenv("APP_CALIBRATION", synthetic_checkpoints_dir["calib_path"])
+    monkeypatch.setenv("APP_DB", str(db_file))
+    monkeypatch.setenv("APP_STORE_IMAGES", "1")
+    monkeypatch.setenv("APP_DEVICE", "cpu")
+
+    test_app = create_app(config_path=cfg_path)
+    with TestClient(test_app) as gate_client:
+        for img in (
+            Image.new("RGB", (96, 96), color=(34, 139, 34)),
+            Image.new("RGB", (96, 96), color=(6, 6, 6)),
+        ):
+            payload = _encode_image(img, fmt="PNG")
+            resp = gate_client.post("/predict", files={"image": ("flat.png", payload, "image/png")})
+            assert resp.status_code == 200
+            body = resp.json()
+            assert body["status"] == "not_a_plant"
+            assert body["is_plant"] is False
+            assert body["rejection_reason"] == "flat_or_blank_image"
+            assert body["confidence"] == 0.0
+            assert body["gradcam_image"] is None
+
+        assert gate_client.get("/history").json() == []
+        assert list(upload_dir.glob("*")) == []
+
+
+def test_predict_accepts_leaf_on_gray_and_soil_background(client):
+    """Textured green/yellow-green leaf images on gray lab or dark soil pass to the ensemble."""
+    client.delete("/history")
+    for bg_color, lesioned in [((145, 145, 145), False), ((62, 48, 38), True)]:
+        leaf_bytes = _encode_image(_make_leaf_image((160, 160), bg_color=bg_color, lesioned=lesioned), fmt="PNG")
+        resp = client.post("/predict", files={"image": ("leaf.png", leaf_bytes, "image/png")})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["is_plant"] is True
+        assert body["status"] in ("confident", "uncertain", "not_recognised")
+        assert len(body["top3"]) == 3
+
+    assert len(client.get("/history").json()) == 2
+
+
+def test_predict_plant_gate_disabled_bypasses_filter(synthetic_checkpoints_dir, tmp_path, monkeypatch):
+    """Setting plant_gate.enabled=false routes even non-plant images straight to the ensemble."""
+    cfg_path = tmp_path / "gate_off.yaml"
+    db_file = tmp_path / "gate_off.db"
+    cfg_path.write_text(
+        yaml.safe_dump({
+            "checkpoints": [synthetic_checkpoints_dir["resnet_path"]],
+            "calibration_path": synthetic_checkpoints_dir["calib_path"],
+            "db_path": str(db_file),
+            "device": "cpu",
+            "plant_gate": {"enabled": False},
+        }),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("APP_CHECKPOINTS", synthetic_checkpoints_dir["resnet_path"])
+    monkeypatch.setenv("APP_CALIBRATION", synthetic_checkpoints_dir["calib_path"])
+    monkeypatch.setenv("APP_DB", str(db_file))
+    monkeypatch.setenv("APP_DEVICE", "cpu")
+
+    test_app = create_app(config_path=cfg_path)
+    with TestClient(test_app) as off_client:
+        doc_bytes = _encode_image(_make_scanned_document_image(), fmt="JPEG")
+        resp = off_client.post("/predict", files={"image": ("doc.jpg", doc_bytes, "image/jpeg")})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["is_plant"] is True
+        assert body["status"] in ("confident", "uncertain", "not_recognised")
+
+
 def test_static_ui_safety_and_localization():
     """Verifies static UI strings are localized across en/te/hi and app.js avoids innerHTML."""
     strings_path = REPO_ROOT / "app" / "static" / "strings.json"
@@ -512,11 +712,22 @@ def test_static_ui_safety_and_localization():
     index_html_path = REPO_ROOT / "app" / "static" / "index.html"
 
     strings = json.loads(strings_path.read_text(encoding="utf-8"))
+    required_keys = (
+        "confirm_clear_history",
+        "error_clear_history",
+        "error_load_history",
+        "capture_tip",
+        "request_gradcam_toggle",
+        "status_not_a_plant",
+        "not_a_plant_title",
+        "not_a_plant_message",
+    )
     for lang in ("en", "te", "hi"):
-        for key in ("confirm_clear_history", "error_clear_history", "error_load_history", "capture_tip", "request_gradcam_toggle"):
+        for key in required_keys:
             assert key in strings[lang] and strings[lang][key].strip()
 
     js_text = app_js_path.read_text(encoding="utf-8")
     assert "innerHTML" not in js_text
+    assert "not_a_plant" in js_text
     assert 'data-i18n="capture_tip"' in index_html_path.read_text(encoding="utf-8")
     assert 'id="gradcam-request-toggle"' in index_html_path.read_text(encoding="utf-8")

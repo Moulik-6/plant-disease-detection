@@ -221,10 +221,12 @@ function updateResultCard(pred) {
   const latency = document.getElementById("result-latency");
   const primaryTitle = document.getElementById("result-primary-title");
   const cropMeta = document.getElementById("result-crop-meta");
+  const confidenceBox = document.querySelector(".confidence-box");
   const confVal = document.getElementById("result-confidence-val");
   const progFill = document.getElementById("result-progress-fill");
   const captureTipBanner = document.getElementById("capture-tip-banner");
   const captureTipText = document.getElementById("capture-tip-text");
+  const diffSection = document.querySelector(".differential-section");
   const diffContainer = document.getElementById("diff-list-container");
   const gradcamToggle = document.getElementById("gradcam-toggle");
   const gradcamOrig = document.getElementById("gradcam-orig-img");
@@ -232,8 +234,52 @@ function updateResultCard(pred) {
   const gradcamViewers = document.getElementById("gradcam-viewers");
   const gradcamSection = document.querySelector(".gradcam-section");
 
+  const isNotPlant = pred.status === "not_a_plant" || pred.is_plant === false;
+
+  // Latency
+  const latMs = pred.latency_ms ?? pred.inference_latency_ms ?? 0;
+  latency.textContent = `${latMs} ms`;
+
   // Status Badge
   badge.className = "status-badge";
+  if (isNotPlant) {
+    badge.classList.add("status-not_a_plant");
+    badge.textContent = getTranslation("status_not_a_plant", "Not a Plant Leaf");
+
+    primaryTitle.textContent = getTranslation("not_a_plant_title", "Not a Plant Leaf Image");
+    cropMeta.textContent = "";
+    cropMeta.style.display = "none";
+
+    confVal.textContent = "N/A";
+    progFill.style.width = "0%";
+    progFill.className = "progress-fill not_a_plant";
+    if (confidenceBox) {
+      confidenceBox.style.display = "none";
+    }
+
+    if (captureTipBanner && captureTipText) {
+      captureTipText.textContent = getTranslation(
+        "not_a_plant_message",
+        pred.message || "Please upload a clear, well-lit photo of a single plant leaf."
+      );
+      captureTipBanner.style.display = "flex";
+    }
+
+    diffContainer.replaceChildren();
+    if (diffSection) {
+      diffSection.style.display = "none";
+    }
+
+    gradcamOverlay.removeAttribute("src");
+    if (gradcamSection) {
+      gradcamSection.style.display = "none";
+    }
+    if (gradcamViewers) {
+      gradcamViewers.style.display = "none";
+    }
+    return;
+  }
+
   let statusText = "";
   if (pred.status === "confident") {
     badge.classList.add("status-confident");
@@ -247,18 +293,20 @@ function updateResultCard(pred) {
   }
   badge.textContent = statusText;
 
-  // Latency & Title
-  const latMs = pred.latency_ms || pred.inference_latency_ms || 0;
-  latency.textContent = `${latMs} ms`;
+  // Title & Health Metadata
   primaryTitle.textContent = formatDiagnosisLabel(pred.crop, pred.condition, pred.predicted_class);
 
+  cropMeta.style.display = "block";
   const healthText = pred.healthy
     ? `🌿 ${getTranslation("health_status_healthy", "Healthy Tissue")}`
     : `⚠️ ${getTranslation("health_status_diseased", "Pathology Detected")}`;
   cropMeta.textContent = `${getTranslation("crop_label", "Crop")}: ${pred.crop} | ${healthText}`;
 
   // Confidence bar
-  const confPct = Math.round(pred.confidence * 100);
+  if (confidenceBox) {
+    confidenceBox.style.display = "block";
+  }
+  const confPct = Math.round((pred.confidence || 0) * 100);
   confVal.textContent = `${confPct}%`;
   progFill.style.width = `${Math.min(100, Math.max(0, confPct))}%`;
   progFill.className = `progress-fill ${pred.status}`;
@@ -277,8 +325,11 @@ function updateResultCard(pred) {
   }
 
   // Differential Diagnoses (Top 3) via safe DOM construction
+  if (diffSection) {
+    diffSection.style.display = "block";
+  }
   diffContainer.replaceChildren();
-  const topList = pred.top3 || pred.top_3 || [];
+  const topList = pred.top3 || pred.top_3 || pred.top_predictions || [];
   topList.forEach((item, index) => {
     const row = document.createElement("div");
     row.className = "diff-item";

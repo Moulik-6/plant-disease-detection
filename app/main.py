@@ -9,6 +9,7 @@ import io
 import logging
 import os
 from pathlib import Path
+import time
 from typing import Any, Dict, List, Optional
 import uuid
 
@@ -21,6 +22,7 @@ from PIL import Image
 import yaml
 
 from app.predictor import PlantDiseasePredictor
+from app.plant_gate import check_is_plant
 from app.labels import parse_label, get_all_classes
 from app.db import init_db, save_prediction, get_history, clear_history
 from app.schemas import (
@@ -321,6 +323,44 @@ async def predict_disease(
     active_predictor = _require_loaded_predictor()
     pil_img = await validate_and_load_image(image)
 
+    gate_cfg = app_config.get("plant_gate") if isinstance(app_config.get("plant_gate"), dict) else {}
+    if gate_cfg.get("enabled", True):
+        t_gate = time.perf_counter()
+        gate_res = await anyio.to_thread.run_sync(check_is_plant, pil_img, gate_cfg)
+        if not gate_res.is_plant:
+            gate_latency_ms = round((time.perf_counter() - t_gate) * 1000.0, 2)
+            caution = str(app_config.get(
+                "caution_text",
+                "This diagnosis is a preliminary screening aid and not a certified expert diagnosis. For severe crop symptoms, consult a certified local agricultural extension officer or agronomist.",
+            ))
+            logger.info(
+                "Rejected non-plant upload (%s): foliage=%.4f bright_ach=%.4f std=%.4f",
+                gate_res.reason,
+                gate_res.foliage_ratio,
+                gate_res.bright_achromatic_ratio,
+                gate_res.color_std,
+            )
+            return PredictionResponse(
+                request_id=str(uuid.uuid4()),
+                is_plant=False,
+                predicted_class="Not_a_plant",
+                crop="Unknown",
+                condition="Not a plant leaf",
+                healthy=False,
+                confidence=0.0,
+                status="not_a_plant",
+                top3=[],
+                top_3=[],
+                top_predictions=[],
+                latency_ms=gate_latency_ms,
+                inference_latency_ms=0.0,
+                model_names=[],
+                caution=caution,
+                gradcam_image=None,
+                rejection_reason=gate_res.reason,
+                message=gate_res.message,
+            )
+
     try:
         result = await anyio.to_thread.run_sync(active_predictor.predict, pil_img, gradcam)
     except NotImplementedError as e:
@@ -352,6 +392,7 @@ async def predict_disease(
 
     req_id = str(uuid.uuid4())
     result["request_id"] = req_id
+    result.setdefault("is_plant", True)
     return PredictionResponse(**result)
 
 
