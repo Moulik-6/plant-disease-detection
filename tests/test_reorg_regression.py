@@ -142,3 +142,15 @@ def test_yaml_path_string_literals_exist():
             missing.append(f"{source_file}: '{rel_path}' does not exist on disk")
 
     assert not missing, "Found references to non-existent config/legacy paths:\n" + "\n".join(missing)
+
+
+def test_analysis_resolve_path_handles_missing_and_repo_relative_paths():
+    """Verify resolve_path in eval_plantdoc and leakage_check defines PROJECT_ROOT/CURRENT_DIR without NameError."""
+    from ml.analysis import eval_plantdoc, leakage_check
+
+    for mod in (eval_plantdoc, leakage_check):
+        assert Path(mod.PROJECT_ROOT).is_dir()
+        assert Path(mod.CURRENT_DIR).is_dir()
+        resolved = mod.resolve_path("ml/configs/labels/unified_classes.yaml")
+        assert Path(resolved).is_file()
+        assert mod.resolve_path("nonexistent_missing_target.yaml") == "nonexistent_missing_target.yaml"

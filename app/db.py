@@ -3,7 +3,6 @@ SQLite Database interface for diagnosis history.
 """
 
 from datetime import datetime, timezone
-import os
 from pathlib import Path
 import sqlite3
 from typing import Any, Dict, List, Optional

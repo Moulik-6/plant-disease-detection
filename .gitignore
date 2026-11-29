@@ -76,3 +76,10 @@ ml/auth_colab.py
 !results/stage2/calibration/*.png
 results/stage2/error_analysis/**/*.png
 results/error_analysis/**/*.png
+
+# ==============================================================================
+# Local App Databases
+# ==============================================================================
+app.db
+*.db
+*.sqlite3

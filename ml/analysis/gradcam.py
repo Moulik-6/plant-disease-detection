@@ -93,7 +93,7 @@ def load_model_and_classes(config_path: str, checkpoint_path: str, device: torch
     if not os.path.exists(checkpoint_path):
         raise FileNotFoundError(f"Checkpoint file '{checkpoint_path}' not found.")
 
-    checkpoint = torch.load(checkpoint_path, map_location="cpu")
+    checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
     config = checkpoint.get("config")
     if config is None:
         config = load_config(config_path)

@@ -64,7 +64,9 @@ torch.load = safe_torch_load
 # Path resolution and module imports
 # ---------------------------------------------------------------------------
 # Ensure repository root is on sys.path
-_repo_root = str(Path(__file__).resolve().parents[2])
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+CURRENT_DIR = Path.cwd()
+_repo_root = str(PROJECT_ROOT)
 if _repo_root not in sys.path:
     sys.path.insert(0, _repo_root)
 

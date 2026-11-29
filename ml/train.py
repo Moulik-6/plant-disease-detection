@@ -365,6 +365,38 @@ def build_fusion_optimizer(
     return optimizer, scheduler
 
 
+def restore_optimizer_and_scheduler(
+    optimizer: torch.optim.Optimizer,
+    scheduler: Optional[torch.optim.lr_scheduler._LRScheduler],
+    checkpoint: Dict[str, Any],
+) -> bool:
+    """
+    Restores optimizer and scheduler states from a resume checkpoint when parameter
+    group counts match. Skips restoration across FusionModel Stage 1 -> Stage 2
+    boundaries where group counts transition cleanly from 1 to 2.
+    """
+    opt_sd = checkpoint.get("optimizer_state_dict")
+    if not isinstance(opt_sd, dict):
+        return False
+
+    ckpt_groups = len(opt_sd.get("param_groups", []))
+    curr_groups = len(optimizer.param_groups)
+    if ckpt_groups != curr_groups:
+        logger.info(
+            "Skipping optimizer/scheduler restore across parameter-group transition "
+            "(checkpoint groups=%d, current groups=%d); using fresh Stage 2 state.",
+            ckpt_groups,
+            curr_groups,
+        )
+        return False
+
+    optimizer.load_state_dict(opt_sd)
+    sched_sd = checkpoint.get("scheduler_state_dict")
+    if scheduler is not None and sched_sd is not None:
+        scheduler.load_state_dict(sched_sd)
+    return True
+
+
 def get_git_commit() -> str:
     """Attempts to retrieve current git commit hash."""
     try:
@@ -1144,8 +1176,7 @@ def main():
         logger.info("Resuming full training state from: %s", resume_path)
         ckpt_full = torch.load(resume_path, map_location=device, weights_only=False)
         model.load_state_dict(ckpt_full["model_state_dict"])
-        optimizer.load_state_dict(ckpt_full["optimizer_state_dict"])
-        scheduler.load_state_dict(ckpt_full["scheduler_state_dict"])
+        restore_optimizer_and_scheduler(optimizer, scheduler, ckpt_full)
         if scaler is not None:
             scaler_sd = ckpt_full.get("scaler_state_dict") or ckpt_full.get("scaler")
             if scaler_sd is not None:

@@ -101,3 +101,31 @@ def test_fusion_model_stage_freezing_and_eval_mode():
     with torch.no_grad():
         out = model(dummy_input)
     assert out.shape == (2, 38)
+
+
+def test_fusion_resume_stage1_to_stage2_boundary():
+    """Verify resuming FusionModel across Stage 1 -> Stage 2 skips mismatched 1-group optimizer restore."""
+    from ml.src.fusion import FusionModel
+    from ml.train import build_fusion_optimizer, restore_optimizer_and_scheduler
+
+    model = FusionModel(num_classes=4, mode="concat", pretrained=False)
+    cfg = {"fusion": {"stage1_epochs": 4, "stage2_lr_backbone": 1e-5}}
+
+    opt_s1, sched_s1 = build_fusion_optimizer(model, epoch=3, cfg=cfg, total_epochs=10)
+    ckpt_s1 = {
+        "epoch": 3,
+        "optimizer_state_dict": opt_s1.state_dict(),
+        "scheduler_state_dict": sched_s1.state_dict(),
+    }
+
+    opt_s2, sched_s2 = build_fusion_optimizer(model, epoch=4, cfg=cfg, total_epochs=10)
+    assert restore_optimizer_and_scheduler(opt_s2, sched_s2, ckpt_s1) is False
+    assert len(opt_s2.param_groups) == 2
+
+    opt_s2_next, sched_s2_next = build_fusion_optimizer(model, epoch=5, cfg=cfg, total_epochs=10)
+    ckpt_s2 = {
+        "epoch": 4,
+        "optimizer_state_dict": opt_s2.state_dict(),
+        "scheduler_state_dict": sched_s2.state_dict(),
+    }
+    assert restore_optimizer_and_scheduler(opt_s2_next, sched_s2_next, ckpt_s2) is True
