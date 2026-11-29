@@ -62,6 +62,13 @@
         <div class="preview-container" id="preview-wrapper">
           <img id="image-preview" src="" alt="Selected Leaf Preview">
           <div class="classify-box">
+            <div class="request-option-row">
+              <label for="gradcam-request-toggle" data-i18n="request_gradcam_toggle">Include Grad-CAM Attention Heatmap</label>
+              <span class="switch">
+                <input type="checkbox" id="gradcam-request-toggle" role="switch" checked>
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </div>
             <button class="btn btn-primary" id="btn-classify">
               <span id="classify-btn-text" data-i18n="classify_button">Analyze Crop Health</span>
             </button>
@@ -90,6 +97,12 @@
           </div>
         </div>
 
+        <!-- Low-Confidence Capture Tip -->
+        <div class="capture-tip-banner" id="capture-tip-banner" role="status" style="display: none;">
+          <span class="caution-icon" aria-hidden="true">💡</span>
+          <span id="capture-tip-text" data-i18n="capture_tip">Tip: Center a single leaf in clear light and avoid cluttered backgrounds.</span>
+        </div>
+
         <!-- Top 3 Differential Diagnoses -->
         <div class="differential-section">
           <h3 class="section-subtitle" data-i18n="differential_diagnoses">Top 3 Differential Diagnoses</h3>
@@ -99,11 +112,11 @@
         <!-- Grad-CAM Saliency Explanation -->
         <div class="gradcam-section">
           <div class="gradcam-toggle-row">
-            <span class="section-subtitle" style="margin: 0;" data-i18n="gradcam_toggle">Grad-CAM Saliency Explanation</span>
-            <label class="switch" aria-label="Toggle Grad-CAM visualization">
-              <input type="checkbox" id="gradcam-toggle">
-              <span class="slider"></span>
-            </label>
+            <label for="gradcam-toggle" class="section-subtitle" style="margin: 0; cursor: pointer;" data-i18n="gradcam_toggle">Grad-CAM Saliency Explanation</label>
+            <span class="switch">
+              <input type="checkbox" id="gradcam-toggle" role="switch">
+              <span class="slider" aria-hidden="true"></span>
+            </span>
           </div>
           <div class="gradcam-viewers" id="gradcam-viewers">
             <div class="viewer-pane">

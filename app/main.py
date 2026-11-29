@@ -13,11 +13,12 @@ from typing import Any, Dict, List, Optional
 import uuid
 
 import anyio
-from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile, status
+from fastapi import APIRouter, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
+import yaml
 
 from app.predictor import PlantDiseasePredictor
 from app.labels import parse_label, get_all_classes
@@ -27,16 +28,20 @@ from app.schemas import (
     LoadedModelInfo,
     CalibrationInfo,
     ClassItem,
-    Top3Item,
     PredictionResponse,
     HistoryItem,
-    HistoryResponse,
     DeleteHistoryResponse,
-    ErrorResponse,
 )
 
 logger = logging.getLogger("app.main")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+
+DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent / "config.yaml"
+FORMAT_EXTENSIONS: Dict[str, str] = {
+    "JPEG": ".jpg",
+    "PNG": ".png",
+    "WEBP": ".webp",
+}
 
 # Global predictor and config references
 predictor: Optional[PlantDiseasePredictor] = None
@@ -48,20 +53,133 @@ max_upload_bytes: int = 5 * 1024 * 1024  # 5 MB
 max_image_pixels: int = 25_000_000      # 25 MP
 
 
+def load_raw_app_config(config_path: Optional[Path] = None) -> Dict[str, Any]:
+    """Loads raw YAML configuration dictionary from config_path or default app config."""
+    target = config_path or DEFAULT_CONFIG_PATH
+    if not target.is_file():
+        return {}
+    with open(target, "r", encoding="utf-8") as f:
+        return yaml.safe_load(f) or {}
+
+
+def resolve_cors_origins(config: Optional[Dict[str, Any]] = None) -> List[str]:
+    """
+    Parses APP_CORS_ORIGINS and merges with config['cors_origins'], preserving order
+    and deduplicating entries. Returns [] when CORS is disabled.
+    """
+    env_raw = os.environ.get("APP_CORS_ORIGINS", "")
+    env_origins = [o.strip() for o in env_raw.split(",") if o.strip()]
+
+    cfg_raw = (config or {}).get("cors_origins", [])
+    if isinstance(cfg_raw, str):
+        cfg_origins = [o.strip() for o in cfg_raw.split(",") if o.strip()]
+    elif isinstance(cfg_raw, (list, tuple, set)):
+        cfg_origins = [str(o).strip() for o in cfg_raw if str(o).strip()]
+    else:
+        cfg_origins = []
+
+    merged: List[str] = []
+    seen = set()
+    for origin in [*env_origins, *cfg_origins]:
+        if origin not in seen:
+            seen.add(origin)
+            merged.append(origin)
+    return merged
+
+
+def configure_cors(target_app: FastAPI, origins: List[str]) -> None:
+    """Attaches CORSMiddleware only when origins is non-empty; disables credentials for '*'."""
+    if not origins:
+        return
+    target_app.add_middleware(
+        CORSMiddleware,
+        allow_origins=origins,
+        allow_credentials=("*" not in origins),
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+
+def _require_loaded_predictor() -> PlantDiseasePredictor:
+    """Ensures predictor is initialized with at least one loaded model checkpoint."""
+    if predictor is None or len(predictor.models) == 0:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Model service unavailable: no model checkpoints loaded.",
+        )
+    return predictor
+
+
+def _unloaded_health_response() -> JSONResponse:
+    """Builds HTTP 503 HealthResponse payload when predictor or checkpoints are unavailable."""
+    if predictor is None:
+        thresholds_map = {"confident": 0.5, "uncertain": 0.25}
+        calib_info = CalibrationInfo(
+            temperature=1.0,
+            threshold=0.5,
+            confident_threshold=0.5,
+            uncertain_threshold=0.25,
+            thresholds=thresholds_map,
+            operating_points=None,
+            source=None,
+        )
+        payload = HealthResponse(
+            status="error",
+            mode="ensemble",
+            device="cpu",
+            models_loaded=0,
+            model_names=[],
+            loaded_models=[],
+            calibration=calib_info,
+            temperature=1.0,
+            threshold=0.5,
+            confident_threshold=0.5,
+            uncertain_threshold=0.25,
+            thresholds=thresholds_map,
+        )
+    else:
+        thresholds_map = {
+            "confident": predictor.confident_threshold,
+            "uncertain": predictor.uncertain_threshold,
+        }
+        calib_info = CalibrationInfo(
+            temperature=predictor.temperature,
+            threshold=predictor.confident_threshold,
+            confident_threshold=predictor.confident_threshold,
+            uncertain_threshold=predictor.uncertain_threshold,
+            thresholds=thresholds_map,
+            operating_points=predictor.operating_points or None,
+            source=str(predictor.calibration_path) if predictor.calibration_path else None,
+        )
+        payload = HealthResponse(
+            status="error",
+            mode=predictor.mode,
+            device=str(predictor.device),
+            models_loaded=0,
+            model_names=[],
+            loaded_models=[],
+            calibration=calib_info,
+            temperature=predictor.temperature,
+            threshold=predictor.confident_threshold,
+            confident_threshold=predictor.confident_threshold,
+            uncertain_threshold=predictor.uncertain_threshold,
+            thresholds=thresholds_map,
+        )
+    return JSONResponse(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, content=payload.model_dump())
+
+
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(fastapi_app: FastAPI):
     """Application startup and shutdown lifecycle management."""
     global predictor, app_config, db_path, store_images, upload_dir, max_upload_bytes, max_image_pixels
 
-    # Initialize predictor
-    predictor = PlantDiseasePredictor()
+    cfg_path = getattr(fastapi_app.state, "config_path", None)
+    predictor = PlantDiseasePredictor(config_path=cfg_path)
     app_config = predictor.raw_config
 
-    # Initialize DB settings
     db_path = os.environ.get("APP_DB", app_config.get("db_path", "app.db"))
     init_db(db_path)
 
-    # Image storage settings
     env_store = os.environ.get("APP_STORE_IMAGES", str(app_config.get("store_images", 0))).strip().lower()
     store_images = env_store in ("1", "true", "yes")
 
@@ -81,27 +199,6 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(
-    title="Plant Disease Detection API",
-    description="High-precision plant disease screening and differential diagnosis API with Grad-CAM explainability.",
-    version="1.0.0",
-    lifespan=lifespan,
-)
-
-# CORS Middleware
-origins = os.environ.get("APP_CORS_ORIGINS", "")
-allowed_origins = [o.strip() for o in origins.split(",") if o.strip()] or ["*"]
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=allowed_origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-
-# Global Exception Handler to avoid leaking internal tracebacks
-@app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     logger.error("Unhandled error processing %s: %s", request.url.path, exc, exc_info=True)
     return JSONResponse(
@@ -110,7 +207,6 @@ async def global_exception_handler(request: Request, exc: Exception):
     )
 
 
-@app.exception_handler(HTTPException)
 async def http_exception_handler(request: Request, exc: HTTPException):
     return JSONResponse(
         status_code=exc.status_code,
@@ -121,7 +217,7 @@ async def http_exception_handler(request: Request, exc: HTTPException):
 async def validate_and_load_image(file: UploadFile) -> Image.Image:
     """
     Validates uploaded file size, checks MIME/magic bytes using Pillow,
-    and returns verified PIL Image.
+    and returns verified PIL Image with raw bytes and detected format attached.
     """
     contents = await file.read()
     if len(contents) == 0:
@@ -134,12 +230,10 @@ async def validate_and_load_image(file: UploadFile) -> Image.Image:
         )
 
     try:
-        # First verify format integrity
         test_img = Image.open(io.BytesIO(contents))
         img_format = test_img.format
         test_img.verify()
 
-        # Re-open verified stream for raster processing
         pil_img = Image.open(io.BytesIO(contents))
     except Exception:
         raise HTTPException(
@@ -147,11 +241,11 @@ async def validate_and_load_image(file: UploadFile) -> Image.Image:
             detail="Uploaded file is not a valid or readable image file.",
         )
 
-    allowed_formats = ("JPEG", "PNG", "WEBP")
-    if (img_format or "").upper() not in allowed_formats:
+    normalized_fmt = (img_format or "").upper()
+    if normalized_fmt not in FORMAT_EXTENSIONS:
         raise HTTPException(
             status_code=400,
-            detail=f"Unsupported image format: {img_format}. Allowed formats: {', '.join(allowed_formats)}.",
+            detail=f"Unsupported image format: {img_format}. Allowed formats: {', '.join(FORMAT_EXTENSIONS.keys())}.",
         )
 
     width, height = pil_img.size
@@ -161,14 +255,20 @@ async def validate_and_load_image(file: UploadFile) -> Image.Image:
             detail=f"Image resolution ({width}x{height}) exceeds maximum limit of {max_image_pixels} pixels.",
         )
 
-    # Attach raw bytes as attribute for optional saving
     pil_img._raw_bytes = contents
+    pil_img._img_format = normalized_fmt
     return pil_img
 
 
-@app.get("/health", response_model=HealthResponse)
+router = APIRouter()
+
+
+@router.get("/health", response_model=HealthResponse)
 async def get_health():
     """Returns system status, mode, loaded model architectures, device, and calibration thresholds."""
+    if predictor is None or len(predictor.models) == 0:
+        return _unloaded_health_response()
+
     loaded_info = [
         LoadedModelInfo(architecture=arch, path=p)
         for arch, p in zip(predictor.architectures, predictor.loaded_model_paths)
@@ -202,14 +302,14 @@ async def get_health():
     )
 
 
-@app.get("/classes", response_model=List[ClassItem])
+@router.get("/classes", response_model=List[ClassItem])
 async def get_classes():
     """Returns list of all 38 unified classes with crop, condition, and healthy indicator."""
     classes = get_all_classes()
     return [ClassItem(**c) for c in classes]
 
 
-@app.post("/predict", response_model=PredictionResponse)
+@router.post("/predict", response_model=PredictionResponse)
 async def predict_disease(
     image: UploadFile = File(...),
     gradcam: bool = Form(False),
@@ -218,20 +318,20 @@ async def predict_disease(
     Classifies a crop leaf image, returning predicted disease, confidence,
     status classification, top-3 differential diagnoses, and optional Grad-CAM overlay.
     """
+    active_predictor = _require_loaded_predictor()
     pil_img = await validate_and_load_image(image)
 
     try:
-        # Run inference in worker thread
-        result = await anyio.to_thread.run_sync(predictor.predict, pil_img, gradcam)
+        result = await anyio.to_thread.run_sync(active_predictor.predict, pil_img, gradcam)
     except NotImplementedError as e:
         raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail=str(e))
     except RuntimeError as e:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
 
-    # Optional image storage
     saved_img_path = None
     if store_images and hasattr(pil_img, "_raw_bytes"):
-        filename = f"{uuid.uuid4().hex}.jpg"
+        ext = FORMAT_EXTENSIONS.get(getattr(pil_img, "_img_format", "JPEG"), ".jpg")
+        filename = f"{uuid.uuid4().hex}{ext}"
         target_path = upload_dir / filename
         try:
             with open(target_path, "wb") as f:
@@ -240,8 +340,7 @@ async def predict_disease(
         except Exception as e:
             logger.warning("Failed to store image to %s: %s", target_path, e)
 
-    # Persist prediction in SQLite history
-    model_repr = "+".join(predictor.architectures) if predictor.architectures else "unknown"
+    model_repr = "+".join(active_predictor.architectures) if active_predictor.architectures else "unknown"
     save_prediction(
         db_path=db_path,
         predicted_class=result["predicted_class"],
@@ -256,16 +355,17 @@ async def predict_disease(
     return PredictionResponse(**result)
 
 
-@app.post("/gradcam")
+@router.post("/gradcam")
 async def generate_gradcam_overlay(image: UploadFile = File(...)):
     """
     Generates and returns Grad-CAM heatmap overlay as image/png bytes directly.
     Returns HTTP 501 Not Implemented if the ensemble contains a fusion model.
     """
+    active_predictor = _require_loaded_predictor()
     pil_img = await validate_and_load_image(image)
 
     try:
-        cam_bytes = await anyio.to_thread.run_sync(predictor.generate_gradcam, pil_img)
+        cam_bytes = await anyio.to_thread.run_sync(active_predictor.generate_gradcam, pil_img)
     except NotImplementedError as e:
         raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail=str(e))
     except Exception as e:
@@ -274,7 +374,7 @@ async def generate_gradcam_overlay(image: UploadFile = File(...)):
     return Response(content=cam_bytes, media_type="image/png")
 
 
-@app.get("/history", response_model=List[HistoryItem])
+@router.get("/history", response_model=List[HistoryItem])
 async def list_history(limit: int = Query(50, ge=1, le=500)):
     """Retrieves recent diagnosis predictions from the SQLite database."""
     raw_items = get_history(db_path, limit=limit)
@@ -300,14 +400,35 @@ async def list_history(limit: int = Query(50, ge=1, le=500)):
     return history_items
 
 
-@app.delete("/history", response_model=DeleteHistoryResponse)
+@router.delete("/history", response_model=DeleteHistoryResponse)
 async def delete_history():
     """Clears all records from the diagnosis history database."""
     deleted_count = clear_history(db_path, upload_dir=str(upload_dir) if store_images else None)
     return DeleteHistoryResponse(status="deleted", count=deleted_count)
 
 
-# Mount Static UI at root '/'
-static_dir = Path(__file__).resolve().parent / "static"
-if static_dir.exists():
-    app.mount("/", StaticFiles(directory=str(static_dir), html=True), name="static")
+def create_app(config_path: Optional[Path] = None) -> FastAPI:
+    """Application factory wiring lifespan, optional CORS policy, API routes, and static UI."""
+    application = FastAPI(
+        title="Plant Disease Detection API",
+        description="High-precision plant disease screening and differential diagnosis API with Grad-CAM explainability.",
+        version="1.0.0",
+        lifespan=lifespan,
+    )
+    application.state.config_path = config_path
+
+    raw_cfg = load_raw_app_config(config_path)
+    configure_cors(application, resolve_cors_origins(raw_cfg))
+
+    application.add_exception_handler(Exception, global_exception_handler)
+    application.add_exception_handler(HTTPException, http_exception_handler)
+    application.include_router(router)
+
+    static_dir = Path(__file__).resolve().parent / "static"
+    if static_dir.exists():
+        application.mount("/", StaticFiles(directory=str(static_dir), html=True), name="static")
+
+    return application
+
+
+app = create_app()

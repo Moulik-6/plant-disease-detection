@@ -17,7 +17,7 @@ import torch.nn as nn
 import yaml
 
 import app.main as app_module
-from app.main import app
+from app.main import app, create_app, resolve_cors_origins
 from app.predictor import PlantDiseasePredictor
 
 
@@ -373,3 +373,150 @@ def test_fusion_model_returns_501_on_gradcam(synthetic_checkpoints_dir, tmp_path
         assert response.status_code == 501
         detail = response.json().get("detail", "")
         assert "dual backbones" in detail.lower() or "fusion" in detail.lower()
+
+
+def test_unloaded_predictor_returns_503(synthetic_checkpoints_dir, tmp_path, monkeypatch, sample_leaf_bytes):
+    """Verifies /health, /predict, and /gradcam return HTTP 503 when no models or predictor are loaded."""
+    monkeypatch.setenv("APP_CHECKPOINTS", str(tmp_path / "nonexistent_checkpoint.pth"))
+    monkeypatch.setenv("APP_CALIBRATION", synthetic_checkpoints_dir["calib_path"])
+    monkeypatch.setenv("APP_DB", str(tmp_path / "unloaded_app.db"))
+    monkeypatch.setenv("APP_DEVICE", "cpu")
+
+    test_app = create_app()
+    with TestClient(test_app) as unloaded_client:
+        h_resp = unloaded_client.get("/health")
+        assert h_resp.status_code == 503
+        h_data = h_resp.json()
+        assert h_data["status"] == "error"
+        assert h_data["models_loaded"] == 0
+
+        files = {"image": ("leaf.jpg", sample_leaf_bytes, "image/jpeg")}
+        assert unloaded_client.post("/predict", files=files).status_code == 503
+        assert unloaded_client.post("/gradcam", files=files).status_code == 503
+
+        # Simulate predictor is None directly
+        monkeypatch.setattr(app_module, "predictor", None)
+        h_none = unloaded_client.get("/health")
+        assert h_none.status_code == 503
+        assert h_none.json()["status"] == "error"
+        assert h_none.json()["models_loaded"] == 0
+        assert unloaded_client.post("/predict", files=files).status_code == 503
+        assert unloaded_client.post("/gradcam", files=files).status_code == 503
+
+
+def test_cors_policy_disabled_wildcard_and_explicit(synthetic_checkpoints_dir, tmp_path, monkeypatch):
+    """Verifies CORS stays disabled when empty, disables credentials on '*', and merges config+env."""
+    monkeypatch.setenv("APP_CHECKPOINTS", synthetic_checkpoints_dir["resnet_path"])
+    monkeypatch.setenv("APP_CALIBRATION", synthetic_checkpoints_dir["calib_path"])
+    monkeypatch.setenv("APP_DB", str(tmp_path / "cors_app.db"))
+    monkeypatch.setenv("APP_DEVICE", "cpu")
+
+    # 1. Default / empty -> CORS disabled (no CORSMiddleware attached, no ACAO header)
+    monkeypatch.delenv("APP_CORS_ORIGINS", raising=False)
+    empty_cfg = tmp_path / "cors_empty.yaml"
+    empty_cfg.write_text(yaml.safe_dump({"cors_origins": []}), encoding="utf-8")
+    app_disabled = create_app(config_path=empty_cfg)
+    assert not any(m.cls.__name__ == "CORSMiddleware" for m in app_disabled.user_middleware)
+    with TestClient(app_disabled) as c:
+        resp = c.get("/classes", headers={"Origin": "https://evil.example"})
+        assert resp.status_code == 200
+        assert "access-control-allow-origin" not in resp.headers
+
+    # 2. Wildcard '*' -> CORSMiddleware attached with allow_credentials=False
+    monkeypatch.setenv("APP_CORS_ORIGINS", " * ")
+    app_wildcard = create_app(config_path=empty_cfg)
+    cors_mw = [m for m in app_wildcard.user_middleware if m.cls.__name__ == "CORSMiddleware"]
+    assert len(cors_mw) == 1
+    assert cors_mw[0].kwargs["allow_credentials"] is False
+    with TestClient(app_wildcard) as c:
+        resp = c.get("/classes", headers={"Origin": "https://any.example"})
+        assert resp.headers.get("access-control-allow-origin") == "*"
+        assert resp.headers.get("access-control-allow-credentials") != "true"
+
+    # 3. Explicit origins merged & deduplicated from APP_CORS_ORIGINS + config['cors_origins']
+    monkeypatch.setenv("APP_CORS_ORIGINS", " https://a.example , , https://b.example ")
+    explicit_cfg = tmp_path / "cors_explicit.yaml"
+    explicit_cfg.write_text(
+        yaml.safe_dump({"cors_origins": ["https://b.example", "https://c.example"]}),
+        encoding="utf-8",
+    )
+    resolved = resolve_cors_origins({"cors_origins": ["https://b.example", "https://c.example"]})
+    assert resolved == ["https://a.example", "https://b.example", "https://c.example"]
+
+    app_explicit = create_app(config_path=explicit_cfg)
+    cors_mw_exp = [m for m in app_explicit.user_middleware if m.cls.__name__ == "CORSMiddleware"]
+    assert len(cors_mw_exp) == 1
+    assert cors_mw_exp[0].kwargs["allow_credentials"] is True
+    with TestClient(app_explicit) as c:
+        allowed_resp = c.get("/classes", headers={"Origin": "https://c.example"})
+        assert allowed_resp.headers.get("access-control-allow-origin") == "https://c.example"
+        assert allowed_resp.headers.get("access-control-allow-credentials") == "true"
+
+        blocked_resp = c.get("/classes", headers={"Origin": "https://untrusted.example"})
+        assert "access-control-allow-origin" not in blocked_resp.headers
+
+
+@pytest.mark.parametrize("img_fmt,expected_ext,mime", [
+    ("PNG", ".png", "image/png"),
+    ("WEBP", ".webp", "image/webp"),
+    ("JPEG", ".jpg", "image/jpeg"),
+])
+def test_store_images_preserves_verified_extension(
+    synthetic_checkpoints_dir, tmp_path, monkeypatch, img_fmt, expected_ext, mime
+):
+    """Verifies APP_STORE_IMAGES=1 saves validated uploads with matching .png/.webp/.jpg extension."""
+    upload_dir = tmp_path / "uploads"
+    cfg_path = tmp_path / "store_cfg.yaml"
+    cfg_path.write_text(
+        yaml.safe_dump({
+            "checkpoints": [synthetic_checkpoints_dir["resnet_path"]],
+            "calibration_path": synthetic_checkpoints_dir["calib_path"],
+            "db_path": str(tmp_path / "store_app.db"),
+            "store_images": 1,
+            "upload_dir": str(upload_dir),
+            "device": "cpu",
+        }),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("APP_CHECKPOINTS", synthetic_checkpoints_dir["resnet_path"])
+    monkeypatch.setenv("APP_CALIBRATION", synthetic_checkpoints_dir["calib_path"])
+    monkeypatch.setenv("APP_DB", str(tmp_path / "store_app.db"))
+    monkeypatch.setenv("APP_STORE_IMAGES", "1")
+    monkeypatch.setenv("APP_DEVICE", "cpu")
+
+    img = Image.new("RGB", (64, 64), color=(34, 139, 34))
+    buf = io.BytesIO()
+    img.save(buf, format=img_fmt)
+    raw_bytes = buf.getvalue()
+
+    test_app = create_app(config_path=cfg_path)
+    with TestClient(test_app) as store_client:
+        res = store_client.post(
+            "/predict",
+            files={"image": (f"leaf{expected_ext}", raw_bytes, mime)},
+            data={"gradcam": "false"},
+        )
+        assert res.status_code == 200
+        history = store_client.get("/history").json()
+        assert len(history) == 1
+        saved_path = Path(history[0]["image_path"])
+        assert saved_path.suffix == expected_ext
+        assert saved_path.is_file()
+        assert saved_path.read_bytes() == raw_bytes
+
+
+def test_static_ui_safety_and_localization():
+    """Verifies static UI strings are localized across en/te/hi and app.js avoids innerHTML."""
+    strings_path = REPO_ROOT / "app" / "static" / "strings.json"
+    app_js_path = REPO_ROOT / "app" / "static" / "app.js"
+    index_html_path = REPO_ROOT / "app" / "static" / "index.html"
+
+    strings = json.loads(strings_path.read_text(encoding="utf-8"))
+    for lang in ("en", "te", "hi"):
+        for key in ("confirm_clear_history", "error_clear_history", "error_load_history", "capture_tip", "request_gradcam_toggle"):
+            assert key in strings[lang] and strings[lang][key].strip()
+
+    js_text = app_js_path.read_text(encoding="utf-8")
+    assert "innerHTML" not in js_text
+    assert 'data-i18n="capture_tip"' in index_html_path.read_text(encoding="utf-8")
+    assert 'id="gradcam-request-toggle"' in index_html_path.read_text(encoding="utf-8")

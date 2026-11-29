@@ -269,6 +269,39 @@ p.app-subtitle {
   margin-top: 16px;
 }
 
+.request-option-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  background-color: var(--bg-color);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+.request-option-row label {
+  cursor: pointer;
+}
+
+.capture-tip-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background-color: var(--status-not-rec-bg);
+  color: var(--status-not-rec-text);
+  border: 1px solid var(--border-color);
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  font-weight: 500;
+  margin-bottom: 14px;
+}
+
 /* Results Card */
 .results-card {
   display: none;
@@ -451,6 +484,11 @@ p.app-subtitle {
 
 input:checked + .slider {
   background-color: var(--primary);
+}
+
+input:focus-visible + .slider {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
 }
 
 input:checked + .slider:before {

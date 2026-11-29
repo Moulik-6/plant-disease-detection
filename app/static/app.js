@@ -34,6 +34,7 @@ async function loadStrings() {
  * Updates DOM text contents based on current language.
  */
 function applyTranslations() {
+  document.documentElement.lang = currentLang;
   const langTable = stringsData[currentLang] || stringsData["en"] || {};
   document.querySelectorAll("[data-i18n]").forEach((el) => {
     const key = el.getAttribute("data-i18n");
@@ -42,7 +43,6 @@ function applyTranslations() {
     }
   });
 
-  // Update dynamic elements if results are currently visible
   if (currentPrediction) {
     updateResultCard(currentPrediction);
   }
@@ -67,27 +67,22 @@ function initUIEvents() {
   const btnClearHistory = document.getElementById("btn-clear-history");
   const gradcamToggle = document.getElementById("gradcam-toggle");
 
-  // Camera / Upload triggers
   btnCamera.addEventListener("click", () => cameraInput.click());
   btnUpload.addEventListener("click", () => fileInput.click());
 
   cameraInput.addEventListener("change", (e) => handleFileSelect(e.target.files[0]));
   fileInput.addEventListener("change", (e) => handleFileSelect(e.target.files[0]));
 
-  // Classify trigger
   btnClassify.addEventListener("click", handleClassification);
 
-  // Tab switching
   tabDiagnose.addEventListener("click", () => switchTab("diagnose"));
   tabHistory.addEventListener("click", () => {
     switchTab("history");
     loadHistory();
   });
 
-  // History clearing
   btnClearHistory.addEventListener("click", handleClearHistory);
 
-  // Grad-CAM toggle
   gradcamToggle.addEventListener("change", (e) => {
     const viewers = document.getElementById("gradcam-viewers");
     viewers.style.display = e.target.checked ? "grid" : "none";
@@ -142,7 +137,6 @@ function handleFileSelect(file) {
   const imagePreview = document.getElementById("image-preview");
   const resultsCard = document.getElementById("results-card");
 
-  // Hide old results
   resultsCard.style.display = "none";
   currentPrediction = null;
 
@@ -156,6 +150,18 @@ function handleFileSelect(file) {
 }
 
 /**
+ * Formats crop and condition cleanly without duplicating "Healthy".
+ */
+function formatDiagnosisLabel(crop, condition, predictedClass = "") {
+  const cropName = String(crop || predictedClass || "").trim();
+  const condName = String(condition || "").trim();
+  if (!condName) {
+    return cropName;
+  }
+  return `${cropName} — ${condName}`;
+}
+
+/**
  * Executes API diagnosis request.
  */
 async function handleClassification() {
@@ -163,15 +169,19 @@ async function handleClassification() {
 
   const btnClassify = document.getElementById("btn-classify");
   const btnText = document.getElementById("classify-btn-text");
+  const gradcamRequestToggle = document.getElementById("gradcam-request-toggle");
   const originalText = getTranslation("classify_button", "Analyze Crop Health");
   const analyzingText = getTranslation("analyzing", "Analyzing leaf symptoms...");
+  const includeGradcam = gradcamRequestToggle ? Boolean(gradcamRequestToggle.checked) : false;
 
   btnClassify.disabled = true;
-  btnText.innerHTML = `<span class="spinner"></span> ${analyzingText}`;
+  const spinner = document.createElement("span");
+  spinner.className = "spinner";
+  btnText.replaceChildren(spinner, document.createTextNode(` ${analyzingText}`));
 
   const formData = new FormData();
   formData.append("image", selectedFile);
-  formData.append("gradcam", "true");
+  formData.append("gradcam", includeGradcam ? "true" : "false");
 
   try {
     const res = await fetch("/predict", {
@@ -186,6 +196,10 @@ async function handleClassification() {
 
     const data = await res.json();
     currentPrediction = data;
+    const gradcamToggle = document.getElementById("gradcam-toggle");
+    if (gradcamToggle) {
+      gradcamToggle.checked = Boolean(includeGradcam && data.gradcam_image);
+    }
     updateResultCard(data);
 
     const resultsCard = document.getElementById("results-card");
@@ -209,11 +223,14 @@ function updateResultCard(pred) {
   const cropMeta = document.getElementById("result-crop-meta");
   const confVal = document.getElementById("result-confidence-val");
   const progFill = document.getElementById("result-progress-fill");
+  const captureTipBanner = document.getElementById("capture-tip-banner");
+  const captureTipText = document.getElementById("capture-tip-text");
   const diffContainer = document.getElementById("diff-list-container");
   const gradcamToggle = document.getElementById("gradcam-toggle");
   const gradcamOrig = document.getElementById("gradcam-orig-img");
   const gradcamOverlay = document.getElementById("gradcam-overlay-img");
   const gradcamViewers = document.getElementById("gradcam-viewers");
+  const gradcamSection = document.querySelector(".gradcam-section");
 
   // Status Badge
   badge.className = "status-badge";
@@ -233,7 +250,7 @@ function updateResultCard(pred) {
   // Latency & Title
   const latMs = pred.latency_ms || pred.inference_latency_ms || 0;
   latency.textContent = `${latMs} ms`;
-  primaryTitle.textContent = `${pred.crop} — ${pred.condition}`;
+  primaryTitle.textContent = formatDiagnosisLabel(pred.crop, pred.condition, pred.predicted_class);
 
   const healthText = pred.healthy
     ? `🌿 ${getTranslation("health_status_healthy", "Healthy Tissue")}`
@@ -246,20 +263,37 @@ function updateResultCard(pred) {
   progFill.style.width = `${Math.min(100, Math.max(0, confPct))}%`;
   progFill.className = `progress-fill ${pred.status}`;
 
-  // Differential Diagnoses (Top 3)
-  diffContainer.innerHTML = "";
+  // Low-confidence / rejected band capture tip
+  if (captureTipBanner && captureTipText) {
+    if (pred.status === "not_recognised") {
+      captureTipText.textContent = getTranslation(
+        "capture_tip",
+        "Tip: Center a single leaf in clear light and avoid cluttered backgrounds."
+      );
+      captureTipBanner.style.display = "flex";
+    } else {
+      captureTipBanner.style.display = "none";
+    }
+  }
+
+  // Differential Diagnoses (Top 3) via safe DOM construction
+  diffContainer.replaceChildren();
   const topList = pred.top3 || pred.top_3 || [];
   topList.forEach((item, index) => {
     const row = document.createElement("div");
     row.className = "diff-item";
+
+    const nameDiv = document.createElement("div");
+    nameDiv.className = "diff-name";
+    nameDiv.textContent = `${index + 1}. ${formatDiagnosisLabel(item.crop, item.condition, item.class_name)}`;
+
+    const probDiv = document.createElement("div");
+    probDiv.className = "diff-prob";
     const itemPct = Math.round((item.confidence || item.probability || 0) * 100);
-    row.innerHTML = `
-      <div class="diff-name">
-        <span>${index + 1}. ${item.crop} — ${item.condition}</span>
-        ${item.healthy ? " (Healthy)" : ""}
-      </div>
-      <div class="diff-prob">${itemPct}%</div>
-    `;
+    probDiv.textContent = `${itemPct}%`;
+
+    row.appendChild(nameDiv);
+    row.appendChild(probDiv);
     diffContainer.appendChild(row);
   });
 
@@ -267,35 +301,43 @@ function updateResultCard(pred) {
   const imagePreview = document.getElementById("image-preview");
   gradcamOrig.src = imagePreview.src;
 
-  if (pred.gradcam_image) {
+  const hasValidGradcam =
+    typeof pred.gradcam_image === "string" &&
+    pred.gradcam_image.startsWith("data:image/png;base64,");
+  if (hasValidGradcam) {
     gradcamOverlay.src = pred.gradcam_image;
-    document.querySelector(".gradcam-section").style.display = "block";
+    gradcamSection.style.display = "block";
+    gradcamViewers.style.display = gradcamToggle.checked ? "grid" : "none";
   } else {
-    document.querySelector(".gradcam-section").style.display = "none";
+    gradcamOverlay.removeAttribute("src");
+    gradcamSection.style.display = "none";
+    gradcamViewers.style.display = "none";
   }
-
-  // Keep toggle state in sync
-  gradcamViewers.style.display = gradcamToggle.checked ? "grid" : "none";
 }
 
 /**
- * Loads recent history scans from /history endpoint.
+ * Loads recent history scans from /history endpoint using safe DOM construction.
  */
 async function loadHistory() {
   const container = document.getElementById("history-container");
   try {
     const res = await fetch("/history?limit=50");
-    if (!res.ok) throw new Error("Could not load history");
+    if (!res.ok) {
+      throw new Error(getTranslation("error_load_history", "Could not load history"));
+    }
 
     const data = await res.json();
     const items = Array.isArray(data) ? data : data.items || [];
 
     if (items.length === 0) {
-      container.innerHTML = `<div class="empty-state">${getTranslation("history_empty", "No prior scans recorded yet.")}</div>`;
+      const emptyEl = document.createElement("div");
+      emptyEl.className = "empty-state";
+      emptyEl.textContent = getTranslation("history_empty", "No prior scans recorded yet.");
+      container.replaceChildren(emptyEl);
       return;
     }
 
-    container.innerHTML = "";
+    const fragment = document.createDocumentFragment();
     items.forEach((item) => {
       const card = document.createElement("div");
       card.className = "history-item";
@@ -307,19 +349,35 @@ async function loadHistory() {
       const confPct = Math.round(item.confidence * 100);
       const dt = item.timestamp ? new Date(item.timestamp).toLocaleString() : "";
 
-      card.innerHTML = `
-        <div class="history-item-top">
-          <strong>${item.crop || item.predicted_class} — ${item.condition || ""}</strong>
-          <span class="status-badge ${badgeClass}" style="font-size: 0.7rem; padding: 2px 6px;">
-            ${item.status} (${confPct}%)
-          </span>
-        </div>
-        <div class="history-item-date">${dt} • Model: ${item.model_name}</div>
-      `;
-      container.appendChild(card);
+      const topRow = document.createElement("div");
+      topRow.className = "history-item-top";
+
+      const titleStrong = document.createElement("strong");
+      titleStrong.textContent = formatDiagnosisLabel(item.crop, item.condition, item.predicted_class);
+
+      const badgeSpan = document.createElement("span");
+      badgeSpan.className = `status-badge ${badgeClass}`;
+      badgeSpan.style.fontSize = "0.7rem";
+      badgeSpan.style.padding = "2px 6px";
+      badgeSpan.textContent = `${item.status} (${confPct}%)`;
+
+      topRow.appendChild(titleStrong);
+      topRow.appendChild(badgeSpan);
+
+      const dateDiv = document.createElement("div");
+      dateDiv.className = "history-item-date";
+      dateDiv.textContent = `${dt} • Model: ${item.model_name || "unknown"}`;
+
+      card.appendChild(topRow);
+      card.appendChild(dateDiv);
+      fragment.appendChild(card);
     });
+    container.replaceChildren(fragment);
   } catch (err) {
-    container.innerHTML = `<div class="empty-state text-danger">${err.message}</div>`;
+    const errEl = document.createElement("div");
+    errEl.className = "empty-state text-danger";
+    errEl.textContent = err.message || getTranslation("error_load_history", "Could not load history");
+    container.replaceChildren(errEl);
   }
 }
 
@@ -327,7 +385,11 @@ async function loadHistory() {
  * Deletes all history from SQLite via DELETE /history.
  */
 async function handleClearHistory() {
-  if (!confirm("Are you sure you want to clear all diagnostic history?")) return;
+  const confirmMsg = getTranslation(
+    "confirm_clear_history",
+    "Are you sure you want to clear all diagnostic history?"
+  );
+  if (!confirm(confirmMsg)) return;
 
   try {
     const res = await fetch("/history", { method: "DELETE" });
@@ -335,6 +397,7 @@ async function handleClearHistory() {
       await loadHistory();
     }
   } catch (err) {
-    alert("Failed to clear history: " + err.message);
+    const errPrefix = getTranslation("error_clear_history", "Failed to clear history");
+    alert(`${errPrefix}: ${err.message}`);
   }
 }
