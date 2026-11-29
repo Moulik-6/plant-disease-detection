@@ -9,7 +9,7 @@ import copy
 import io
 import json
 import logging
-import os
+import math
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
@@ -17,10 +17,16 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 import numpy as np
 import torch
 import torch.nn.functional as F
-import yaml
 from PIL import Image, ImageOps
 
 from app.labels import parse_label
+from app.settings import (
+    DEFAULT_CAUTION_TEXT,
+    DEFAULT_CONFIG_PATH,
+    AppSettings,
+    _validate_weight_list,
+    load_settings,
+)
 from ml.src.fusion import FusionModel
 from ml.src.model_zoo import load_checkpoint_model
 
@@ -30,7 +36,7 @@ logger = logging.getLogger("app.predictor")
 class PlantDiseasePredictor:
     """
     Loads one or more trained model checkpoints, performs temperature-scaled
-    ensemble inference, and generates Grad-CAM visualizations.
+    ensemble inference with optional weights and 2x TTA, and generates Grad-CAM overlays.
     """
 
     def __init__(
@@ -44,27 +50,35 @@ class PlantDiseasePredictor:
         uncertain_threshold: Optional[float] = None,
         temperature: Optional[float] = None,
         mode: Optional[str] = None,
+        weights: Optional[List[float]] = None,
+        tta: Optional[bool] = None,
+        settings: Optional[AppSettings] = None,
     ):
-        # 1. Load config defaults
-        self.config_path = Path(config_path) if config_path else Path(__file__).resolve().parent / "config.yaml"
-        self.raw_config: Dict[str, Any] = {}
-        if self.config_path.exists():
-            with open(self.config_path, "r", encoding="utf-8") as f:
-                self.raw_config = yaml.safe_load(f) or {}
+        # 1. Load & validate typed configuration (YAML + APP_* env overrides)
+        self.config_path = Path(config_path) if config_path else DEFAULT_CONFIG_PATH
+        self.settings = settings if settings is not None else load_settings(config_path=self.config_path)
+        self.raw_config: Dict[str, Any] = self.settings.model_dump()
 
         # 2. Resolve inference mode ("ensemble" or "light")
-        env_mode = os.environ.get("APP_MODE", "").strip().lower()
-        raw_mode = str(mode if mode is not None else (env_mode or self.raw_config.get("mode", "ensemble"))).strip().lower()
-        if raw_mode in ("ensemble", "default", "full", ""):
-            self.mode = "ensemble"
-        elif raw_mode == "light":
-            self.mode = "light"
+        if mode is not None:
+            raw_mode = str(mode).strip().lower()
+            if raw_mode in ("ensemble", "default", "full", ""):
+                self.mode = "ensemble"
+            elif raw_mode == "light":
+                self.mode = "light"
+            else:
+                raise ValueError(f"Unsupported APP_MODE '{raw_mode}'. Expected 'ensemble' or 'light'.")
         else:
-            raise ValueError(f"Unsupported APP_MODE '{raw_mode}'. Expected 'ensemble' or 'light'.")
+            self.mode = self.settings.mode
 
         # 3. Resolve PyTorch Device
-        env_device = os.environ.get("APP_DEVICE", "").strip().lower()
-        cfg_device = str(device_str or env_device or self.raw_config.get("device", "auto")).lower()
+        if device_str is not None:
+            cfg_device = str(device_str).strip().lower()
+            if cfg_device not in ("auto", "cpu", "cuda"):
+                raise ValueError(f"Unsupported device '{cfg_device}'. Expected 'auto', 'cpu', or 'cuda'.")
+        else:
+            cfg_device = self.settings.device
+
         if cfg_device == "cuda" and torch.cuda.is_available():
             self.device = torch.device("cuda")
         elif cfg_device == "auto":
@@ -72,26 +86,55 @@ class PlantDiseasePredictor:
         else:
             self.device = torch.device("cpu")
 
-        # 4. Resolve Checkpoint Paths (explicit arg > APP_CHECKPOINTS > mode-specific config)
-        env_ckpts = os.environ.get("APP_CHECKPOINTS", "").strip()
-        if checkpoint_paths:
+        # 4. Resolve Checkpoint Paths, optional Weights, and 2x TTA
+        if checkpoint_paths is not None:
             self.ckpt_paths = [str(p).strip() for p in checkpoint_paths if str(p).strip()]
-        elif env_ckpts:
-            self.ckpt_paths = [p.strip() for p in env_ckpts.split(",") if p.strip()]
+        elif self.settings.checkpoints_override is not None:
+            self.ckpt_paths = list(self.settings.checkpoints_override)
+        elif self.mode == "light":
+            self.ckpt_paths = list(self.settings.light_checkpoints)
         else:
-            ckpt_key = "light_checkpoints" if self.mode == "light" else "checkpoints"
-            cfg_ckpts = self.raw_config.get(ckpt_key, [])
-            if isinstance(cfg_ckpts, str):
-                self.ckpt_paths = [p.strip() for p in cfg_ckpts.split(",") if p.strip()]
+            self.ckpt_paths = list(self.settings.checkpoints)
+
+        if weights is not None:
+            validated_w = _validate_weight_list(list(weights), "weights")
+            if len(validated_w) != len(self.ckpt_paths):
+                raise ValueError(
+                    f"weights length ({len(validated_w)}) must match checkpoints length "
+                    f"({len(self.ckpt_paths)})."
+                )
+            self.weights: Optional[List[float]] = validated_w
+        elif checkpoint_paths is not None:
+            self.weights = None
+        else:
+            if self.settings.weights_override is not None:
+                mode_w: Optional[List[float]] = list(self.settings.weights_override)
+            elif self.settings.checkpoints_override is not None:
+                mode_w = None
+            elif self.mode == "light":
+                mode_w = list(self.settings.light_weights) if self.settings.light_weights is not None else None
             else:
-                self.ckpt_paths = [str(p).strip() for p in cfg_ckpts if str(p).strip()]
+                mode_w = list(self.settings.weights) if self.settings.weights is not None else None
+
+            if mode_w is not None and len(mode_w) != len(self.ckpt_paths):
+                raise ValueError(
+                    f"weights length ({len(mode_w)}) must match checkpoints length "
+                    f"({len(self.ckpt_paths)})."
+                )
+            self.weights = mode_w
+
+        self.tta: bool = bool(tta if tta is not None else self.settings.tta)
 
         # 5. Resolve Calibration & Operating-Point Thresholds
-        calib_key = "light_calibration_path" if self.mode == "light" else "calibration_path"
-        env_calib = os.environ.get("APP_CALIBRATION", "").strip()
-        raw_calib_spec = calibration_path if calibration_path is not None else (
-            env_calib if env_calib else self.raw_config.get(calib_key)
-        )
+        if calibration_path is not None:
+            raw_calib_spec: Optional[Union[str, Path]] = calibration_path
+        elif self.settings.calibration_override is not None:
+            raw_calib_spec = self.settings.calibration_override
+        elif self.mode == "light":
+            raw_calib_spec = self.settings.light_calibration_path
+        else:
+            raw_calib_spec = self.settings.calibration_path
+
         calib_str = str(raw_calib_spec or "").strip()
         if calib_str.lower() in ("", "none", "null"):
             self.calibration_path: Optional[Path] = None
@@ -102,46 +145,52 @@ class PlantDiseasePredictor:
                 logger.warning("Calibration file not found at %s. Falling back to mode defaults.", calib_file)
 
         if self.mode == "light":
-            self.temperature: float = float(self.raw_config.get("light_default_temperature", 1.0675))
-            self.confident_threshold: float = float(self.raw_config.get("light_default_confident_threshold", 0.8042))
-            self.uncertain_threshold: float = float(self.raw_config.get("light_default_uncertain_threshold", 0.5024))
+            self.temperature: float = self.settings.light_default_temperature
+            self.confident_threshold: float = self.settings.light_default_confident_threshold
+            self.uncertain_threshold: float = self.settings.light_default_uncertain_threshold
         else:
-            self.temperature = float(self.raw_config.get("default_temperature", 0.9078))
-            self.confident_threshold = float(
-                self.raw_config.get("default_confident_threshold", self.raw_config.get("default_threshold", 0.6782))
-            )
-            self.uncertain_threshold = float(self.raw_config.get("default_uncertain_threshold", 0.4290))
+            self.temperature = self.settings.default_temperature
+            conf_default = self.settings.default_confident_threshold
+            self.confident_threshold = conf_default if conf_default is not None else self.settings.default_threshold
+            self.uncertain_threshold = self.settings.default_uncertain_threshold
 
         self.operating_points: Dict[str, Any] = {}
 
         if self.calibration_path and self.calibration_path.exists():
             self._load_calibration(self.calibration_path)
 
-        # Apply explicit constructor or env overrides
-        env_temp = os.environ.get("APP_TEMPERATURE", "").strip()
-        env_conf_th = os.environ.get("APP_CONFIDENT_THRESHOLD", "").strip() or os.environ.get("APP_THRESHOLD", "").strip()
-        env_unc_th = os.environ.get("APP_UNCERTAIN_THRESHOLD", "").strip()
+        # Apply explicit constructor or validated env overrides
+        temp_override = self.settings.temperature_override
+        conf_override = self.settings.confident_threshold_override
+        unc_override = self.settings.uncertain_threshold_override
 
         if temperature is not None:
             self.temperature = float(temperature)
-        elif env_temp:
-            self.temperature = float(env_temp)
+        elif temp_override is not None:
+            self.temperature = temp_override
 
         resolved_conf_override = confident_threshold if confident_threshold is not None else threshold
         if resolved_conf_override is not None:
             self.confident_threshold = float(resolved_conf_override)
-            # Maintain 0.5x fallback ratio only when uncertain threshold wasn't explicitly loaded/configured
-            if uncertain_threshold is None and not env_unc_th and "keep_90_known" not in self.operating_points:
+            if uncertain_threshold is None and unc_override is None and "keep_90_known" not in self.operating_points:
                 self.uncertain_threshold = 0.5 * self.confident_threshold
-        elif env_conf_th:
-            self.confident_threshold = float(env_conf_th)
-            if uncertain_threshold is None and not env_unc_th and "keep_90_known" not in self.operating_points:
+        elif conf_override is not None:
+            self.confident_threshold = conf_override
+            if uncertain_threshold is None and unc_override is None and "keep_90_known" not in self.operating_points:
                 self.uncertain_threshold = 0.5 * self.confident_threshold
 
         if uncertain_threshold is not None:
             self.uncertain_threshold = float(uncertain_threshold)
-        elif env_unc_th:
-            self.uncertain_threshold = float(env_unc_th)
+        elif unc_override is not None:
+            self.uncertain_threshold = unc_override
+
+        if not math.isfinite(self.temperature) or self.temperature <= 0.0:
+            raise ValueError(f"temperature must be > 0 and finite, got {self.temperature}.")
+        if not (0.0 <= self.uncertain_threshold <= self.confident_threshold <= 1.0):
+            raise ValueError(
+                f"Invalid thresholds: uncertain={self.uncertain_threshold}, "
+                f"confident={self.confident_threshold}."
+            )
 
         self.threshold: float = self.confident_threshold
 
@@ -234,8 +283,10 @@ class PlantDiseasePredictor:
         return "not_recognised"
 
     def _load_all_models(self) -> None:
-        """Loads all specified checkpoints into memory."""
-        for ckpt_str in self.ckpt_paths:
+        """Loads all specified checkpoints into memory, preserving aligned model weights."""
+        loaded_weights: List[float] = []
+        configured_weights = self.weights
+        for idx, ckpt_str in enumerate(self.ckpt_paths):
             ckpt_p = Path(ckpt_str)
             if not ckpt_p.is_file():
                 logger.warning("Checkpoint not found, skipping: %s", ckpt_p)
@@ -246,6 +297,8 @@ class PlantDiseasePredictor:
                 self.model_configs.append(m_cfg)
                 self.architectures.append(arch)
                 self.loaded_model_paths.append(str(ckpt_p))
+                if configured_weights is not None:
+                    loaded_weights.append(configured_weights[idx])
 
                 if not self.class_to_idx:
                     self.class_to_idx = c_to_i
@@ -254,11 +307,39 @@ class PlantDiseasePredictor:
             except Exception as e:
                 logger.error("Error loading checkpoint %s: %s", ckpt_p, e, exc_info=True)
 
+        if configured_weights is not None and loaded_weights:
+            self.weights = loaded_weights
+
         # Fallback if no checkpoints could be loaded
         if not self.class_to_idx:
             from ml.src.datasets import load_unified_class_to_idx
             self.class_to_idx = load_unified_class_to_idx()
             self.idx_to_class = {v: k for k, v in self.class_to_idx.items()}
+
+    def _resolve_model_weights(self) -> List[float]:
+        """Returns normalized positive weights aligned with loaded models (default uniform 1/N)."""
+        n_models = len(self.models)
+        if n_models == 0:
+            return []
+        if self.weights is None:
+            return [1.0 / n_models] * n_models
+        validated = _validate_weight_list(list(self.weights), "weights")
+        if len(validated) != n_models:
+            raise ValueError(
+                f"Ensemble weights length ({len(validated)}) does not match loaded model count "
+                f"({n_models})."
+            )
+        total = float(sum(validated))
+        return [w / total for w in validated]
+
+    def _forward_member_logits(self, model: torch.nn.Module, tensor: torch.Tensor) -> torch.Tensor:
+        """Evaluates one model, averaging original + horizontal-flip logits when TTA is enabled."""
+        logits = model(tensor)
+        if not self.tta:
+            return logits
+        flipped = torch.flip(tensor, dims=[-1])
+        logits_flip = model(flipped)
+        return 0.5 * (logits + logits_flip)
 
     def preprocess_image(self, pil_image: Image.Image) -> Tuple[torch.Tensor, np.ndarray]:
         """
@@ -303,15 +384,19 @@ class PlantDiseasePredictor:
             raise RuntimeError("No model checkpoints loaded in PlantDiseasePredictor.")
 
         # Ensemble calibrated inference matching ml/analysis/calibrate.py:
-        # average member probabilities -> convert to log-probabilities -> temperature scale -> softmax
-        all_probs = []
+        # optional per-model 2x TTA in logit space -> weighted probability mixture
+        # -> log-probabilities -> temperature scaling -> softmax
+        norm_weights = self._resolve_model_weights()
+        weighted_probs: Optional[torch.Tensor] = None
         with torch.no_grad():
-            for model in self.models:
-                logits = model(tensor)
-                all_probs.append(F.softmax(logits, dim=-1))
+            for model, weight in zip(self.models, norm_weights):
+                member_logits = self._forward_member_logits(model, tensor)
+                member_probs = F.softmax(member_logits, dim=-1)
+                term = weight * member_probs
+                weighted_probs = term if weighted_probs is None else weighted_probs + term
 
-            ens_probs = torch.mean(torch.stack(all_probs), dim=0)
-            ens_logits = torch.log(torch.clamp(ens_probs, min=1e-12))
+            assert weighted_probs is not None
+            ens_logits = torch.log(torch.clamp(weighted_probs, min=1e-12))
             cal_probs = F.softmax(ens_logits / max(1e-5, self.temperature), dim=-1)
             avg_probs = cal_probs[0].cpu().numpy()
 
@@ -346,10 +431,7 @@ class PlantDiseasePredictor:
             cam_bytes = self.generate_gradcam(pil_image, target_class=pred_idx)
             gradcam_b64 = f"data:image/png;base64,{base64.b64encode(cam_bytes).decode('utf-8')}"
 
-        caution = str(self.raw_config.get(
-            "caution_text",
-            "This diagnosis is a preliminary screening aid and not a certified expert diagnosis. For severe crop symptoms, consult a certified local agricultural extension officer or agronomist.",
-        ))
+        caution = str(self.raw_config.get("caution_text", DEFAULT_CAUTION_TEXT))
 
         return {
             "predicted_class": pred_class,

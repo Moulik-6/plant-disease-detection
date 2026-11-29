@@ -10,6 +10,12 @@ checkpoints:
   - "runs/b_mixed_efficientnet_v2_s/20261121_122244/best.pth"
   - "runs/b_mixed_vit_b_16/20261121_134843/best.pth"
 
+# Optional per-model ensemble weights (null = uniform 1/N). Overridden by env var APP_WEIGHTS.
+weights: null
+
+# Enable 2x horizontal-flip Test-Time Augmentation in logit space (v1 default: false).
+tta: false
+
 # Light-mode checkpoint (single EfficientNetV2-S, used when APP_MODE=light and APP_CHECKPOINTS is unset).
 light_checkpoints:
   - "runs/b_mixed_efficientnet_v2_s/20261121_122244/best.pth"

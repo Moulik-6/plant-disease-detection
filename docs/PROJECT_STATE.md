@@ -1,9 +1,9 @@
 # Project State
 
-> Updated: 2026-11-29 | Branch: `main` (Step 1A: packaging, lint & CI)
+> Updated: 2026-11-29 | Branch: `main` (Step 1B: typed settings, pipeline & TTA)
 
 ## Current Architecture & Defaults (`app/config.yaml`)
-- **Stack**: Python 3.12 (`.venv`), PyTorch 2.5.1, FastAPI (`app/main.py`, `app/predictor.py`, `app/plant_gate.py`), SQLite (`app/db.py`), localized vanilla JS/HTML/CSS UI (`app/static/`, `en`/`te`/`hi`).
+- **Stack**: Python 3.12 (`.venv`), PyTorch 2.5.1, FastAPI (`app/main.py`, `app/pipeline.py`, `app/settings.py`, `app/predictor.py`, `app/plant_gate.py`), SQLite (`app/db.py`), localized vanilla JS/HTML/CSS UI (`app/static/`, `en`/`te`/`hi`).
 - **Default (`ensemble`)**: Regime-B 3-model ensemble (`b_mixed_resnet50`, `b_mixed_efficientnet_v2_s`, `b_mixed_vit_b_16`), calibration `results/stage2/calibration/b_ensemble.json` ($T = 0.9078$, `confident >= 0.6782`, `uncertain >= 0.4290`).
 - **Light (`APP_MODE=light`)**: Single `b_mixed_efficientnet_v2_s`, `results/stage2/calibration/b_effnet.json` ($T = 1.0675$, `confident >= 0.8042`, `uncertain >= 0.5024`).
 
@@ -17,10 +17,10 @@
 - **`e3e364e`**: Cleaned scratch dirs & merged branches; fixed `eval_plantdoc.py` / `leakage_check.py` / `FusionModel` resume boundary; ignored `*.db` / `*.sqlite3`.
 - **`2043935`**: Hardened FastAPI (`503` unloaded-model guards, configurable CORS, MIME-verified upload extensions) & UI (XSS-safe DOM, no duplicate `"Healthy"`, Grad-CAM request toggle).
 - **`d28a725` + `78f8958`**: Added configurable HSV + normalized Excess Green ($ExG = 2g - r - b$) + texture Non-Plant Gatekeeper (`app/plant_gate.py`) returning `status: "not_a_plant"` while skipping ensemble inference, SQLite logging, and upload storage; localized `not_a_plant` UI handling.
-- **Restructure Step 1A**: Added unified `pyproject.toml` (`agriscan`, `pytest`, `ruff`), cleaned safe `ruff` lint across `app`/`ml`/`tests`, and added CPU GitHub Actions CI (`.github/workflows/ci.yml`).
-- **Verification**: `ruff check app ml tests` clean (`0` errors); `58/58` tests passing (`26` in `tests/app/` + `32` in `--ignore=tests/app`).
+- **`017e999` (Restructure Step 1A)**: Added unified `pyproject.toml` (`agriscan`, `pytest`, `ruff`), cleaned safe `ruff` lint across `app`/`ml`/`tests`, and added CPU GitHub Actions CI (`.github/workflows/ci.yml`).
+- **Restructure Step 1B (Production Repo Restructure complete)**: Added Pydantic v2 settings validation (`app/settings.py`), decoupled `DiagnosisPipeline` (`app/pipeline.py`) + single structured JSON `/predict` logs, and normalized weighted ensemble + optional 2x horizontal-flip TTA (`tta: false` default).
+- **Verification**: `ruff check app ml tests` clean (`0` errors); `75/75` tests passing (`43` in `tests/app/` + `32` in `--ignore=tests/app`).
 
 ## Next Planned Milestones (Target code/model freeze: 2026-12-12)
-1. **Production repo restructure (remaining)**: Typed configuration and decoupled inference pipeline (`pyproject.toml`, `ruff`, and CI completed in Step 1A).
-2. **Regime B v2 training sprint (AWS)**: 40–45 epochs, EMA, light CutMix, phone-camera augmentations, and deduplicated PlantWild v2.
-3. **Final delivery**: Project report, presentation slides, final EC2 deployment, and viva preparation.
+1. **Regime B v2 training sprint (AWS)**: 40–45 epochs, EMA, light CutMix, phone-camera augmentations, and deduplicated PlantWild v2.
+2. **Final delivery**: Project report, presentation slides, final EC2 deployment, and viva preparation.

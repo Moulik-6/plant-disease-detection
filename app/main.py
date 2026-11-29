@@ -5,16 +5,15 @@ and the responsive mobile-first static interface.
 """
 
 import io
+import json
 import logging
 import os
-import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import anyio
-import yaml
 from fastapi import (
     APIRouter,
     FastAPI,
@@ -34,7 +33,7 @@ from PIL import Image
 
 from app.db import clear_history, get_history, init_db, save_prediction
 from app.labels import get_all_classes, parse_label
-from app.plant_gate import check_is_plant
+from app.pipeline import DiagnosisPipeline
 from app.predictor import PlantDiseasePredictor
 from app.schemas import (
     CalibrationInfo,
@@ -45,19 +44,26 @@ from app.schemas import (
     LoadedModelInfo,
     PredictionResponse,
 )
+from app.settings import (
+    AppSettings,
+    load_raw_yaml_config,
+    load_settings,
+    merge_cors_origins,
+)
 
 logger = logging.getLogger("app.main")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 
-DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent / "config.yaml"
 FORMAT_EXTENSIONS: Dict[str, str] = {
     "JPEG": ".jpg",
     "PNG": ".png",
     "WEBP": ".webp",
 }
 
-# Global predictor and config references
+# Global predictor, pipeline, and config references
 predictor: Optional[PlantDiseasePredictor] = None
+pipeline: Optional[DiagnosisPipeline] = None
+app_settings: Optional[AppSettings] = None
 app_config: Dict[str, Any] = {}
 db_path: str = "app.db"
 store_images: bool = False
@@ -68,11 +74,7 @@ max_image_pixels: int = 25_000_000      # 25 MP
 
 def load_raw_app_config(config_path: Optional[Path] = None) -> Dict[str, Any]:
     """Loads raw YAML configuration dictionary from config_path or default app config."""
-    target = config_path or DEFAULT_CONFIG_PATH
-    if not target.is_file():
-        return {}
-    with open(target, "r", encoding="utf-8") as f:
-        return yaml.safe_load(f) or {}
+    return load_raw_yaml_config(config_path)
 
 
 def resolve_cors_origins(config: Optional[Dict[str, Any]] = None) -> List[str]:
@@ -80,24 +82,10 @@ def resolve_cors_origins(config: Optional[Dict[str, Any]] = None) -> List[str]:
     Parses APP_CORS_ORIGINS and merges with config['cors_origins'], preserving order
     and deduplicating entries. Returns [] when CORS is disabled.
     """
-    env_raw = os.environ.get("APP_CORS_ORIGINS", "")
-    env_origins = [o.strip() for o in env_raw.split(",") if o.strip()]
-
-    cfg_raw = (config or {}).get("cors_origins", [])
-    if isinstance(cfg_raw, str):
-        cfg_origins = [o.strip() for o in cfg_raw.split(",") if o.strip()]
-    elif isinstance(cfg_raw, (list, tuple, set)):
-        cfg_origins = [str(o).strip() for o in cfg_raw if str(o).strip()]
-    else:
-        cfg_origins = []
-
-    merged: List[str] = []
-    seen = set()
-    for origin in [*env_origins, *cfg_origins]:
-        if origin not in seen:
-            seen.add(origin)
-            merged.append(origin)
-    return merged
+    return merge_cors_origins(
+        env_raw=os.environ.get("APP_CORS_ORIGINS", ""),
+        cfg_raw=(config or {}).get("cors_origins", []),
+    )
 
 
 def configure_cors(target_app: FastAPI, origins: List[str]) -> None:
@@ -181,33 +169,47 @@ def _unloaded_health_response() -> JSONResponse:
     return JSONResponse(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, content=payload.model_dump())
 
 
+def _get_active_pipeline(active_predictor: PlantDiseasePredictor) -> DiagnosisPipeline:
+    """Returns initialized DiagnosisPipeline aligned with the active predictor."""
+    if pipeline is not None and pipeline.predictor is active_predictor:
+        return pipeline
+    return DiagnosisPipeline(predictor=active_predictor, settings=app_settings)
+
+
 @asynccontextmanager
 async def lifespan(fastapi_app: FastAPI):
     """Application startup and shutdown lifecycle management."""
-    global predictor, app_config, db_path, store_images, upload_dir, max_upload_bytes, max_image_pixels
+    global predictor, pipeline, app_settings, app_config
+    global db_path, store_images, upload_dir, max_upload_bytes, max_image_pixels
 
     cfg_path = getattr(fastapi_app.state, "config_path", None)
-    predictor = PlantDiseasePredictor(config_path=cfg_path)
+    app_settings = load_settings(config_path=cfg_path)
+    predictor = PlantDiseasePredictor(config_path=cfg_path, settings=app_settings)
+    pipeline = DiagnosisPipeline(predictor=predictor, settings=app_settings)
     app_config = predictor.raw_config
 
-    db_path = os.environ.get("APP_DB", app_config.get("db_path", "app.db"))
+    db_path = app_settings.db_path
     init_db(db_path)
 
-    env_store = os.environ.get("APP_STORE_IMAGES", str(app_config.get("store_images", 0))).strip().lower()
-    store_images = env_store in ("1", "true", "yes")
-
-    cfg_upload_dir = app_config.get("upload_dir", "app/uploads")
-    upload_dir = Path(cfg_upload_dir)
+    store_images = app_settings.store_images
+    upload_dir = Path(app_settings.upload_dir)
     if store_images:
         upload_dir.mkdir(parents=True, exist_ok=True)
 
-    max_upload_bytes = int(app_config.get("max_upload_bytes", 5242880))
-    max_image_pixels = int(app_config.get("max_image_pixels", 25000000))
+    max_upload_bytes = app_settings.max_upload_bytes
+    max_image_pixels = app_settings.max_image_pixels
 
     logger.info(
-        "Plant Disease Detection service ready. Mode=%s, Device=%s, Models=%d, T=%.4f, Confident>=%.4f, Uncertain>=%.4f, StoreImages=%s",
-        predictor.mode, predictor.device, len(predictor.models),
-        predictor.temperature, predictor.confident_threshold, predictor.uncertain_threshold, store_images,
+        "Plant Disease Detection service ready. Mode=%s, Device=%s, Models=%d, TTA=%s, "
+        "T=%.4f, Confident>=%.4f, Uncertain>=%.4f, StoreImages=%s",
+        predictor.mode,
+        predictor.device,
+        len(predictor.models),
+        predictor.tta,
+        predictor.temperature,
+        predictor.confident_threshold,
+        predictor.uncertain_threshold,
+        store_images,
     )
     yield
 
@@ -322,63 +324,12 @@ async def get_classes():
     return [ClassItem(**c) for c in classes]
 
 
-@router.post("/predict", response_model=PredictionResponse)
-async def predict_disease(
-    image: UploadFile = File(...),
-    gradcam: bool = Form(False),
-):
-    """
-    Classifies a crop leaf image, returning predicted disease, confidence,
-    status classification, top-3 differential diagnoses, and optional Grad-CAM overlay.
-    """
-    active_predictor = _require_loaded_predictor()
-    pil_img = await validate_and_load_image(image)
-
-    gate_cfg = app_config.get("plant_gate") if isinstance(app_config.get("plant_gate"), dict) else {}
-    if gate_cfg.get("enabled", True):
-        t_gate = time.perf_counter()
-        gate_res = await anyio.to_thread.run_sync(check_is_plant, pil_img, gate_cfg)
-        if not gate_res.is_plant:
-            gate_latency_ms = round((time.perf_counter() - t_gate) * 1000.0, 2)
-            caution = str(app_config.get(
-                "caution_text",
-                "This diagnosis is a preliminary screening aid and not a certified expert diagnosis. For severe crop symptoms, consult a certified local agricultural extension officer or agronomist.",
-            ))
-            logger.info(
-                "Rejected non-plant upload (%s): foliage=%.4f bright_ach=%.4f std=%.4f",
-                gate_res.reason,
-                gate_res.foliage_ratio,
-                gate_res.bright_achromatic_ratio,
-                gate_res.color_std,
-            )
-            return PredictionResponse(
-                request_id=str(uuid.uuid4()),
-                is_plant=False,
-                predicted_class="Not_a_plant",
-                crop="Unknown",
-                condition="Not a plant leaf",
-                healthy=False,
-                confidence=0.0,
-                status="not_a_plant",
-                top3=[],
-                top_3=[],
-                top_predictions=[],
-                latency_ms=gate_latency_ms,
-                inference_latency_ms=0.0,
-                model_names=[],
-                caution=caution,
-                gradcam_image=None,
-                rejection_reason=gate_res.reason,
-                message=gate_res.message,
-            )
-
-    try:
-        result = await anyio.to_thread.run_sync(active_predictor.predict, pil_img, gradcam)
-    except NotImplementedError as e:
-        raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail=str(e))
-    except RuntimeError as e:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
-
+def _persist_prediction(
+    pil_img: Image.Image,
+    active_predictor: PlantDiseasePredictor,
+    payload: Dict[str, Any],
+) -> None:
+    """Persists validated upload (when enabled) and diagnosis metadata to SQLite."""
     saved_img_path = None
     if store_images and hasattr(pil_img, "_raw_bytes"):
         ext = FORMAT_EXTENSIONS.get(getattr(pil_img, "_img_format", "JPEG"), ".jpg")
@@ -394,17 +345,62 @@ async def predict_disease(
     model_repr = "+".join(active_predictor.architectures) if active_predictor.architectures else "unknown"
     save_prediction(
         db_path=db_path,
-        predicted_class=result["predicted_class"],
-        confidence=result["confidence"],
-        status=result["status"],
+        predicted_class=payload["predicted_class"],
+        confidence=payload["confidence"],
+        status=payload["status"],
         model_name=model_repr,
         image_path=saved_img_path,
     )
 
-    req_id = str(uuid.uuid4())
-    result["request_id"] = req_id
-    result.setdefault("is_plant", True)
-    return PredictionResponse(**result)
+
+def _emit_predict_log(
+    pipeline_res: Any,
+    active_predictor: PlantDiseasePredictor,
+) -> None:
+    """Emits one structured JSON log line per /predict request."""
+    log_payload: Dict[str, Any] = {
+        "event": "predict",
+        "request_id": pipeline_res.request_id,
+        "mode": active_predictor.mode,
+        "status": pipeline_res.payload["status"],
+        "confidence": pipeline_res.payload["confidence"],
+        "tta": bool(getattr(active_predictor, "tta", False)),
+        "gate_ms": pipeline_res.timings.gate_ms,
+        "inference_ms": pipeline_res.timings.inference_ms,
+        "gradcam_ms": pipeline_res.timings.gradcam_ms,
+        "total_ms": pipeline_res.timings.total_ms,
+    }
+    if pipeline_res.payload.get("rejection_reason") is not None:
+        log_payload["rejection_reason"] = pipeline_res.payload["rejection_reason"]
+    logger.info("%s", json.dumps(log_payload, sort_keys=True))
+
+
+@router.post("/predict", response_model=PredictionResponse)
+async def predict_disease(
+    image: UploadFile = File(...),
+    gradcam: bool = Form(False),
+):
+    """
+    Classifies a crop leaf image, returning predicted disease, confidence,
+    status classification, top-3 differential diagnoses, and optional Grad-CAM overlay.
+    """
+    active_predictor = _require_loaded_predictor()
+    pil_img = await validate_and_load_image(image)
+    active_pipeline = _get_active_pipeline(active_predictor)
+
+    try:
+        pipeline_res = await anyio.to_thread.run_sync(active_pipeline.run, pil_img, gradcam)
+    except NotImplementedError as e:
+        raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
+    _emit_predict_log(pipeline_res, active_predictor)
+
+    if pipeline_res.should_persist:
+        _persist_prediction(pil_img, active_predictor, pipeline_res.payload)
+
+    return PredictionResponse(**pipeline_res.payload)
 
 
 @router.post("/gradcam")
@@ -460,7 +456,9 @@ async def delete_history():
 
 
 def create_app(config_path: Optional[Path] = None) -> FastAPI:
-    """Application factory wiring lifespan, optional CORS policy, API routes, and static UI."""
+    """Application factory wiring validated settings, optional CORS policy, routes, and static UI."""
+    settings = load_settings(config_path=config_path)
+
     application = FastAPI(
         title="Plant Disease Detection API",
         description="High-precision plant disease screening and differential diagnosis API with Grad-CAM explainability.",
@@ -469,8 +467,7 @@ def create_app(config_path: Optional[Path] = None) -> FastAPI:
     )
     application.state.config_path = config_path
 
-    raw_cfg = load_raw_app_config(config_path)
-    configure_cors(application, resolve_cors_origins(raw_cfg))
+    configure_cors(application, settings.cors_origins)
 
     application.add_exception_handler(Exception, global_exception_handler)
     application.add_exception_handler(HTTPException, http_exception_handler)
