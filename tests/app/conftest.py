@@ -4,14 +4,14 @@ All tests execute on CPU with lightweight random weights without requiring real 
 """
 
 import json
-from pathlib import Path
-import pytest
-from PIL import Image, ImageDraw
-import torch
 
-from ml.src.models import build_model
-from ml.src.fusion import FusionModel
+import pytest
+import torch
+from PIL import Image, ImageDraw
+
 from ml.src.datasets import load_unified_class_to_idx
+from ml.src.fusion import FusionModel
+from ml.src.models import build_model
 
 
 @pytest.fixture(scope="session")

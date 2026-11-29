@@ -3,13 +3,12 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+
 import numpy as np
-import pytest
 from scipy.special import softmax
 
 from ml.analysis.calibrate import (
     apply_temperature,
-    compute_ece,
     compute_nll,
     fit_temperature,
     probs_to_logits,
@@ -97,7 +96,6 @@ def test_threshold_selection_isolation():
         cal_val_unknown_probs=val_u_probs,
     )
 
-    tau_a = thresholds["youden_j"]["threshold"]
     tau_b = thresholds["keep_90_known"]["threshold"]
     tau_c = thresholds["acc_90_max_cov"]["threshold"]
 

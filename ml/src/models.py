@@ -1,5 +1,5 @@
 from typing import Optional
-import torch
+
 import torch.nn as nn
 from torchvision import models
 
@@ -20,10 +20,10 @@ def build_model(
     """
     model_cfg = config.get("model", {})
     architecture = model_cfg.get("architecture", "resnet50").lower()
-    
+
     if pretrained is None:
         pretrained = model_cfg.get("pretrained", True)
-        
+
     dropout = model_cfg.get("dropout", 0.2)
     freeze_backbone = model_cfg.get("freeze_backbone", False)
 
@@ -34,7 +34,7 @@ def build_model(
             model = getattr(models, architecture)(weights=weights)
         else:
             raise ValueError(f"Unknown torchvision ResNet variant: {architecture}")
-        
+
         in_features = model.fc.in_features
         if dropout > 0:
             model.fc = nn.Sequential(
@@ -58,7 +58,7 @@ def build_model(
             model = getattr(models, architecture)(weights=weights)
         else:
             raise ValueError(f"Unknown torchvision EfficientNet variant: {architecture}")
-        
+
         # In torchvision efficientnet_v2, classifier is Sequential(Dropout, Linear)
         in_features = model.classifier[1].in_features
         model.classifier = nn.Sequential(

@@ -20,12 +20,11 @@ Integrates `url_record.json` to extract raw source URLs and normalized URLs (wit
 and URL fragments stripped) to force identical-source imagery into the same duplicate group.
 """
 
-from collections import Counter, defaultdict
 import json
 import logging
-import os
-from pathlib import Path
 import sys
+from collections import Counter, defaultdict
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 

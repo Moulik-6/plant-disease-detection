@@ -5,22 +5,21 @@ Grad-CAM explainability, and fusion model constraints.
 """
 
 import io
-import os
-from pathlib import Path
-from PIL import Image, ImageDraw
 import json
+from pathlib import Path
+
 import numpy as np
 import pytest
-from starlette.testclient import TestClient
 import torch
 import torch.nn as nn
 import yaml
+from PIL import Image, ImageDraw
+from starlette.testclient import TestClient
 
 import app.main as app_module
 from app.main import app, create_app, resolve_cors_origins
 from app.plant_gate import check_is_plant
 from app.predictor import PlantDiseasePredictor
-
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 B_ENSEMBLE_CALIB = REPO_ROOT / "results" / "stage2" / "calibration" / "b_ensemble.json"

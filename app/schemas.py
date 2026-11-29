@@ -3,6 +3,7 @@ Pydantic data schemas for the Plant Disease Detection API.
 """
 
 from typing import Any, Dict, List, Optional
+
 from pydantic import BaseModel, Field
 
 

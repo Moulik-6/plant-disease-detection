@@ -1,11 +1,12 @@
-import os
 import json
+import os
 import random
 from pathlib import Path
-from typing import Dict, Any, Optional
-import yaml
+from typing import Any, Dict
+
 import numpy as np
 import torch
+import yaml
 
 
 def set_seed(seed: int = 42):

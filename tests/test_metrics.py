@@ -1,9 +1,10 @@
 import math
+
 import numpy as np
-import pytest
 from sklearn.metrics import f1_score
 
-from ml.evaluate import compute_ece, compute_class_labelled_metrics
+from ml.evaluate import compute_class_labelled_metrics, compute_ece
+
 
 def test_hand_computed_ece():
     """Verify ECE calculation against exact hand-calculated analytical examples."""

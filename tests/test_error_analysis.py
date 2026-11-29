@@ -6,9 +6,9 @@ weakest class filtering, contact sheet generation, and fusion Grad-CAM skip logi
 
 import csv
 import os
-from pathlib import Path
 import subprocess
 import sys
+
 import numpy as np
 import pytest
 from PIL import Image
@@ -18,7 +18,6 @@ from ml.analysis.error_analysis import (
     compute_recalls,
     get_weakest_classes,
     load_predictions,
-    load_manifest,
     render_contact_sheet,
     run_gradcam_diagnostics,
 )

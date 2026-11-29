@@ -36,11 +36,12 @@ import argparse
 import csv
 import json
 import logging
-from pathlib import Path
 import sys
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -187,7 +188,6 @@ def fit_temperature(
     Fits one scalar temperature T > 0 by minimising negative log-likelihood on validation data
     using L-BFGS in log-space (s = log T).
     """
-    n = len(targets)
     valid_mask = (targets >= 0) & (targets < logits.shape[1])
     v_logits = logits[valid_mask]
     v_targets = targets[valid_mask]
@@ -268,8 +268,6 @@ def select_rejection_thresholds(
     c_unknown = np.max(cal_val_unknown_probs, axis=1)
     preds_known = np.argmax(cal_val_known_probs, axis=1)
     correct_known = (preds_known == val_known_targets)
-    n_known = len(c_known)
-    n_unknown = len(c_unknown)
 
     # Candidate thresholds
     all_confs = np.unique(np.concatenate([[0.0, 1.0], c_known, c_unknown]))
@@ -405,7 +403,6 @@ def compute_risk_coverage_curve(
     c_known = np.max(cal_test_known_probs, axis=1)
     preds_known = np.argmax(cal_test_known_probs, axis=1)
     correct_known = (preds_known == test_known_targets)
-    n = len(c_known)
 
     raw_groups = [r.get("group_id", "") or r.get("path", "") for r in test_known_meta]
     safe_groups = [g if (g and str(g).strip()) else f"k_{i}" for i, g in enumerate(raw_groups)]

@@ -8,10 +8,10 @@ PyTorch's `WeightedRandomSampler` to enforce:
   2. Optional inverse-sqrt class frequency balancing (sampling.class_balanced)
 """
 
-from collections import Counter
 import logging
 import math
-from typing import Any, Dict, List, Optional, Sequence, Union
+from collections import Counter
+from typing import Any, Dict, Optional, Sequence
 
 import numpy as np
 import torch

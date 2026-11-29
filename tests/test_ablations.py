@@ -1,9 +1,9 @@
 import csv
 from pathlib import Path
-import pytest
 
 from ml.src.datasets import ManifestDataset
 from ml.train import load_inherited_config
+
 
 def test_exclude_sources_synthetic(tmp_path):
     """

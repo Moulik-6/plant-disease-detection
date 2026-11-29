@@ -8,10 +8,10 @@ and audit the original Stage-I dataset partitions.
 
 import os
 import random
-from typing import Dict, Tuple, List, Optional
-import numpy as np
+from typing import Dict, List, Optional, Tuple
+
 import torch
-from torch.utils.data import DataLoader, Dataset, Subset
+from torch.utils.data import DataLoader, Dataset
 from torchvision import datasets, transforms
 
 
@@ -26,17 +26,17 @@ def get_transforms(config: dict) -> Tuple[transforms.Compose, transforms.Compose
     """
     img_size = config.get("dataset", {}).get("img_size", 224)
     aug_cfg = config.get("augmentation", {})
-    
+
     rotation_degrees = aug_cfg.get("rotation_degrees", 30)
     hflip_prob = aug_cfg.get("hflip_prob", 0.5)
     vflip_prob = aug_cfg.get("vflip_prob", 0.2)
-    
+
     color_jitter_cfg = aug_cfg.get("color_jitter", {})
     brightness = color_jitter_cfg.get("brightness", 0.2)
     contrast = color_jitter_cfg.get("contrast", 0.2)
     saturation = color_jitter_cfg.get("saturation", 0.2)
     hue = color_jitter_cfg.get("hue", 0.05)
-    
+
     mean = aug_cfg.get("mean", [0.485, 0.456, 0.406])
     std = aug_cfg.get("std", [0.229, 0.224, 0.225])
 
@@ -98,10 +98,10 @@ def stratified_split_indices(
     Performs stratified train/val/test split across all classes.
     """
     assert abs((train_ratio + val_ratio + test_ratio) - 1.0) < 1e-5, "Split ratios must sum to 1.0"
-    
+
     rng = random.Random(seed)
     class_indices: Dict[int, List[int]] = {}
-    
+
     for idx, (_, class_idx) in enumerate(dataset.samples):
         if class_idx not in class_indices:
             class_indices[class_idx] = []
@@ -114,7 +114,7 @@ def stratified_split_indices(
         n_total = len(indices)
         n_train = int(n_total * train_ratio)
         n_val = int(n_total * val_ratio)
-        
+
         train_indices.extend(indices[:n_train])
         val_indices.extend(indices[n_train:n_train + n_val])
         test_indices.extend(indices[n_train + n_val:])
@@ -132,17 +132,17 @@ def get_dataloaders(
 ) -> Tuple[DataLoader, DataLoader, DataLoader, Dict[str, int]]:
     """
     Creates train, val, and test DataLoaders along with the class_to_idx mapping.
-    
+
     Args:
         config: Dictionary containing dataset and augmentation settings.
         data_dir_override: Optional directory path override for dataset.
-    
+
     Returns:
         (train_loader, val_loader, test_loader, class_to_idx)
     """
     ds_cfg = config.get("dataset", {})
     raw_data_dir = data_dir_override or ds_cfg.get("data_dir", "data/plantvillage_dataset/color")
-    
+
     # Try resolving relative to current working directory, then relative to ml/, then project root
     if os.path.exists(raw_data_dir):
         data_dir = raw_data_dir

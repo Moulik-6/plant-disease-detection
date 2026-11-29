@@ -1,5 +1,7 @@
-import yaml
 from pathlib import Path
+
+import yaml
+
 
 def test_unified_classes_structure():
     """Verify that unified_classes.yaml defines exactly 38 unique classes in a fixed order."""

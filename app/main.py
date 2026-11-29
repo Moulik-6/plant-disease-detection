@@ -4,35 +4,46 @@ Serves prediction APIs, Grad-CAM visualizations, diagnosis history,
 and the responsive mobile-first static interface.
 """
 
-from contextlib import asynccontextmanager
 import io
 import logging
 import os
-from pathlib import Path
 import time
-from typing import Any, Dict, List, Optional
 import uuid
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any, Dict, List, Optional
 
 import anyio
-from fastapi import APIRouter, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile, status
+import yaml
+from fastapi import (
+    APIRouter,
+    FastAPI,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
-import yaml
 
-from app.predictor import PlantDiseasePredictor
+from app.db import clear_history, get_history, init_db, save_prediction
+from app.labels import get_all_classes, parse_label
 from app.plant_gate import check_is_plant
-from app.labels import parse_label, get_all_classes
-from app.db import init_db, save_prediction, get_history, clear_history
+from app.predictor import PlantDiseasePredictor
 from app.schemas import (
-    HealthResponse,
-    LoadedModelInfo,
     CalibrationInfo,
     ClassItem,
-    PredictionResponse,
-    HistoryItem,
     DeleteHistoryResponse,
+    HealthResponse,
+    HistoryItem,
+    LoadedModelInfo,
+    PredictionResponse,
 )
 
 logger = logging.getLogger("app.main")

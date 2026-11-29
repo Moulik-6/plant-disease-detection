@@ -6,6 +6,7 @@ crop names, condition descriptions, and binary health indicators.
 
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+
 import yaml
 
 DEFAULT_UNIFIED_YAML = Path(__file__).resolve().parents[1] / "ml" / "configs" / "labels" / "unified_classes.yaml"

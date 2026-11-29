@@ -1,6 +1,6 @@
 # Project State
 
-> Updated: 2026-11-29 | HEAD: `78f8958` (`origin/main` synced)
+> Updated: 2026-11-29 | Branch: `main` (Step 1A: packaging, lint & CI)
 
 ## Current Architecture & Defaults (`app/config.yaml`)
 - **Stack**: Python 3.12 (`.venv`), PyTorch 2.5.1, FastAPI (`app/main.py`, `app/predictor.py`, `app/plant_gate.py`), SQLite (`app/db.py`), localized vanilla JS/HTML/CSS UI (`app/static/`, `en`/`te`/`hi`).
@@ -17,9 +17,10 @@
 - **`e3e364e`**: Cleaned scratch dirs & merged branches; fixed `eval_plantdoc.py` / `leakage_check.py` / `FusionModel` resume boundary; ignored `*.db` / `*.sqlite3`.
 - **`2043935`**: Hardened FastAPI (`503` unloaded-model guards, configurable CORS, MIME-verified upload extensions) & UI (XSS-safe DOM, no duplicate `"Healthy"`, Grad-CAM request toggle).
 - **`d28a725` + `78f8958`**: Added configurable HSV + normalized Excess Green ($ExG = 2g - r - b$) + texture Non-Plant Gatekeeper (`app/plant_gate.py`) returning `status: "not_a_plant"` while skipping ensemble inference, SQLite logging, and upload storage; localized `not_a_plant` UI handling.
-- **Verification**: `58/58` tests passing (`26` in `tests/app/` + `32` in `--ignore=tests/app`).
+- **Restructure Step 1A**: Added unified `pyproject.toml` (`agriscan`, `pytest`, `ruff`), cleaned safe `ruff` lint across `app`/`ml`/`tests`, and added CPU GitHub Actions CI (`.github/workflows/ci.yml`).
+- **Verification**: `ruff check app ml tests` clean (`0` errors); `58/58` tests passing (`26` in `tests/app/` + `32` in `--ignore=tests/app`).
 
 ## Next Planned Milestones (Target code/model freeze: 2026-12-12)
-1. **Production repo restructure**: Add `pyproject.toml`, `ruff` linting + GitHub Actions CI, typed configuration, and decoupled inference pipeline.
+1. **Production repo restructure (remaining)**: Typed configuration and decoupled inference pipeline (`pyproject.toml`, `ruff`, and CI completed in Step 1A).
 2. **Regime B v2 training sprint (AWS)**: 40–45 epochs, EMA, light CutMix, phone-camera augmentations, and deduplicated PlantWild v2.
 3. **Final delivery**: Project report, presentation slides, final EC2 deployment, and viva preparation.

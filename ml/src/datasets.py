@@ -9,14 +9,13 @@ cached 512px images or original source paths, and returns (image, label_idx, row
 
 import csv
 import logging
-import os
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple, Union
 
-from PIL import Image
 import torch
-from torch.utils.data import Dataset
 import yaml
+from PIL import Image
+from torch.utils.data import Dataset
 
 logger = logging.getLogger("datasets")
 

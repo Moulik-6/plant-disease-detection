@@ -23,10 +23,9 @@ import argparse
 import csv
 import json
 import logging
-import os
-from pathlib import Path
 import sys
-from typing import Any, Dict, List, Optional, Tuple
+from pathlib import Path
+from typing import Any, Dict, List, Tuple
 
 import numpy as np
 from sklearn.metrics import f1_score
@@ -360,7 +359,7 @@ def print_comparison_table(results: List[Dict[str, Any]]) -> None:
     sep_line = "-+-".join("-" * col_widths[i] for i in range(len(headers)))
 
     print("\n" + "=" * len(header_line))
-    print(f" PAIRED CLUSTER BOOTSTRAP MODEL COMPARISON")
+    print(" PAIRED CLUSTER BOOTSTRAP MODEL COMPARISON")
     print("=" * len(header_line))
     print(header_line)
     print(sep_line)
@@ -395,9 +394,9 @@ def print_comparison_table(results: List[Dict[str, Any]]) -> None:
         print(row_line)
 
     print(sep_line)
-    print(f"Notes: Differences are computed as (Model B minus Model A).")
-    print(f"       Discordant counts indicate (A correct & B wrong, B correct & A wrong).")
-    print(f"       Confidence intervals and P(B > A) derived via group_id cluster bootstrap.\n")
+    print("Notes: Differences are computed as (Model B minus Model A).")
+    print("       Discordant counts indicate (A correct & B wrong, B correct & A wrong).")
+    print("       Confidence intervals and P(B > A) derived via group_id cluster bootstrap.\n")
 
 
 def build_parser() -> argparse.ArgumentParser:

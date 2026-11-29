@@ -40,35 +40,34 @@ Features:
 
 import argparse
 import csv
-from datetime import datetime
 import json
 import logging
 import math
 import os
-from pathlib import Path
 import random
 import subprocess
 import sys
 import time
+from datetime import datetime
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple, Union
 
 import numpy as np
-from sklearn.metrics import accuracy_score, f1_score
 import torch
 import torch.nn as nn
-from torchvision import models, transforms
 import yaml
+from sklearn.metrics import accuracy_score, f1_score
+from torchvision import models, transforms
 
 # Ensure repository root is on sys.path
 _repo_root = str(Path(__file__).resolve().parents[1])
 if _repo_root not in sys.path:
     sys.path.insert(0, _repo_root)
 
-from ml.src.datasets import ManifestDataset, load_unified_class_to_idx
-from ml.src.models import build_model
-from ml.src.model_zoo import build_any_model, load_checkpoint_model
-from ml.src.sampling import build_weighted_sampler
-from ml.src.utils import deep_update, set_seed
+from ml.src.datasets import ManifestDataset, load_unified_class_to_idx  # noqa: E402
+from ml.src.model_zoo import build_any_model, load_checkpoint_model  # noqa: E402
+from ml.src.sampling import build_weighted_sampler  # noqa: E402
+from ml.src.utils import deep_update, set_seed  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("train")

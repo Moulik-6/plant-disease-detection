@@ -34,32 +34,31 @@ Key Design & Soundness Highlights:
 """
 
 import argparse
-from collections import Counter, defaultdict
 import csv
 import hashlib
 import json
 import logging
 import os
-from pathlib import Path
 import random
 import sys
 import time
+from collections import Counter, defaultdict
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 import numpy as np
-from PIL import Image
 import torch
 import yaml
+from PIL import Image
+from torchvision.datasets import ImageFolder
 
 # Ensure repository root is on sys.path
 _repo_root = str(Path(__file__).resolve().parents[2])
 if _repo_root not in sys.path:
     sys.path.insert(0, _repo_root)
 
-from ml.src.dataset import stratified_split_indices
-from ml.data.sources.plantwild import PlantWildAdapter
-
-from torchvision.datasets import ImageFolder
+from ml.data.sources.plantwild import PlantWildAdapter  # noqa: E402
+from ml.src.dataset import stratified_split_indices  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("build_manifest")

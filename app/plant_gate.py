@@ -13,7 +13,6 @@ from typing import Any, Dict, Mapping, Optional, Tuple
 import numpy as np
 from PIL import Image, ImageOps
 
-
 DEFAULT_PLANT_GATE_CONFIG: Dict[str, Any] = {
     "enabled": True,
     "analysis_size": 160,

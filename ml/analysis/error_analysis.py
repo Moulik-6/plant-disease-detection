@@ -10,17 +10,17 @@ Usage:
 import argparse
 import csv
 import logging
-import os
-from pathlib import Path
 import random
 import sys
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from PIL import Image, ImageOps, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 
 # Reconfigure stdout/stderr to utf-8 if supported to prevent Windows cp1252 charmap errors
 if sys.stdout and hasattr(sys.stdout, "reconfigure"):
@@ -503,6 +503,7 @@ def run_gradcam_diagnostics(
     from pytorch_grad_cam import GradCAM
     from pytorch_grad_cam.utils.image import show_cam_on_image
     from pytorch_grad_cam.utils.model_targets import ClassifierOutputTarget
+
     from ml.analysis.gradcam import get_target_layers_and_transform, preprocess_image
     from ml.src.model_zoo import load_checkpoint_model
 
@@ -729,7 +730,7 @@ def print_console_tables(
         p_short = (p['pred_label'][:28] + '..') if len(p['pred_label']) > 30 else p['pred_label']
         print(f"#{p['rank']:<4} {t_short:<30} {p_short:<30} {p['count']:>6} {p['share_pct']:>7.2f}% {p['cum_share_pct']:>7.2f}%")
 
-    print(f"\n[10 Weakest Classes (>= 15 Test Samples)]")
+    print("\n[10 Weakest Classes (>= 15 Test Samples)]")
     print(f"{'Rank':<5} {'Class Name':<42} {'Samples':>8} {'Correct':>8} {'Recall':>9}")
     print("-" * 76)
     for rank, c in enumerate(weakest_classes, start=1):

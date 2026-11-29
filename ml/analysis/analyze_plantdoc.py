@@ -15,13 +15,13 @@ Runs efficiently on a laptop CPU using files.csv, probs_<name>.npy, and checkpoi
 """
 
 import argparse
-from collections import Counter
 import csv
 import json
 import os
-from pathlib import Path
 import random
 import sys
+from collections import Counter
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
@@ -218,8 +218,8 @@ def run_plantdoc_duplicate_check_and_contact_sheets(
     and saves two 24-image contact sheets (Strawberry___Leaf_scorch false alarms and correct predictions).
     """
     import imagehash
-    from PIL import Image
     import matplotlib
+    from PIL import Image
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
@@ -444,7 +444,6 @@ def print_summary_table(
         print("  Rank | Class Name                                      | Predictions | Share   | PlantDoc Counterpart?")
         print("  -----+-------------------------------------------------+-------------+---------+----------------------")
         for rank, item in enumerate(res["top_10_predicted_classes"], start=1):
-            mark = "" if item["has_plantdoc_counterpart"] else " * [NO COUNTERPART]"
             status = "Yes" if item["has_plantdoc_counterpart"] else "No *"
             print(
                 f"  {rank:>4} | {item['class']:<47} | {item['count']:>11,} | {item['share']*100:>6.2f}% | {status}"
@@ -489,7 +488,7 @@ def main():
 
     os.makedirs(out_dir, exist_ok=True)
 
-    print(f"[*] Starting PlantDoc Analysis...")
+    print("[*] Starting PlantDoc Analysis...")
     print(f"    - Results directory: {results_dir}")
     print(f"    - Output directory:  {out_dir}")
     print(f"    - Checkpoint:        {checkpoint_path}")

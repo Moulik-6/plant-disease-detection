@@ -46,36 +46,34 @@ CLI:
 """
 
 import argparse
-from collections import Counter
 import csv
-from datetime import datetime
 import json
 import logging
 import os
-from pathlib import Path
 import sys
+from collections import Counter
+from datetime import datetime
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple, Union
 
 import numpy as np
-from sklearn.metrics import accuracy_score, f1_score
 import torch
 import torch.nn as nn
-from torchvision import transforms
 import yaml
+from sklearn.metrics import f1_score
+from torchvision import transforms
 
 # Ensure repository root is on sys.path
 _repo_root = str(Path(__file__).resolve().parents[1])
 if _repo_root not in sys.path:
     sys.path.insert(0, _repo_root)
 
-from ml.analysis.gradcam import load_model_and_classes
-from ml.src.datasets import (
+from ml.analysis.gradcam import load_model_and_classes  # noqa: E402
+from ml.src.datasets import (  # noqa: E402
     DEFAULT_SOURCE_ROOTS,
-    DEFAULT_UNIFIED_CLASSES_YAML,
     ManifestDataset,
-    load_unified_class_to_idx,
 )
-from ml.src.model_zoo import build_any_model, load_checkpoint_model
+from ml.src.model_zoo import load_checkpoint_model  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("evaluate")

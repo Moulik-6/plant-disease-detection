@@ -17,7 +17,7 @@ Features:
 """
 
 import argparse
-import io
+import functools
 import json
 import os
 import platform
@@ -25,14 +25,13 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Dict, List, Tuple, Any, Optional
-import functools
-
-# Ensure unbuffered, real-time logging
-print = functools.partial(print, flush=True)
+from typing import Any, Dict, List
 
 import numpy as np
 import torch
+
+# Ensure unbuffered, real-time logging
+print = functools.partial(print, flush=True)
 
 # Force torch.load(weights_only=False) globally
 _orig_torch_load = torch.load
@@ -48,9 +47,9 @@ _repo_root = str(Path(__file__).resolve().parents[2])
 if _repo_root not in sys.path:
     sys.path.insert(0, _repo_root)
 
-from ml.analysis.gradcam import load_model_and_classes
-from ml.src.model_zoo import load_checkpoint_model
-from ml.src.utils import load_config
+from ml.analysis.gradcam import load_model_and_classes  # noqa: E402
+from ml.src.model_zoo import load_checkpoint_model  # noqa: E402
+from ml.src.utils import load_config  # noqa: E402
 
 PROJECT_ROOT = _repo_root
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))

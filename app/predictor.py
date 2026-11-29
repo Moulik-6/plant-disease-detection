@@ -10,19 +10,19 @@ import io
 import json
 import logging
 import os
-from pathlib import Path
 import time
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 import numpy as np
-from PIL import Image, ImageOps
 import torch
 import torch.nn.functional as F
 import yaml
+from PIL import Image, ImageOps
 
-from ml.src.model_zoo import load_checkpoint_model
+from app.labels import parse_label
 from ml.src.fusion import FusionModel
-from app.labels import parse_label, get_all_classes
+from ml.src.model_zoo import load_checkpoint_model
 
 logger = logging.getLogger("app.predictor")
 
@@ -384,6 +384,7 @@ class PlantDiseasePredictor:
         from pytorch_grad_cam import GradCAM
         from pytorch_grad_cam.utils.image import show_cam_on_image
         from pytorch_grad_cam.utils.model_targets import ClassifierOutputTarget
+
         from ml.analysis.gradcam import get_target_layers_and_transform
 
         # Use primary model for Grad-CAM

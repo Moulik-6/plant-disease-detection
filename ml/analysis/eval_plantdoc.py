@@ -25,6 +25,7 @@ Features:
 
 import argparse
 import csv
+import functools
 import json
 import os
 import random
@@ -32,22 +33,22 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Dict, List, Tuple, Any, Optional, Set
-import functools
+from typing import Any, Dict, List, Set, Tuple
+
+import matplotlib
+import numpy as np
+
+matplotlib.use("Agg")  # Non-interactive backend
+import matplotlib.pyplot as plt
+import torch
+import torch.nn.functional as F
+import yaml
+from PIL import Image
+from sklearn.metrics import accuracy_score, confusion_matrix, f1_score
+from torch.utils.data import DataLoader, Dataset
 
 # Ensure unbuffered, real-time logging
 print = functools.partial(print, flush=True)
-
-import numpy as np
-import matplotlib
-matplotlib.use("Agg")  # Non-interactive backend
-import matplotlib.pyplot as plt
-import yaml
-from PIL import Image
-import torch
-import torch.nn.functional as F
-from torch.utils.data import Dataset, DataLoader
-from sklearn.metrics import accuracy_score, f1_score, recall_score, confusion_matrix
 
 # ---------------------------------------------------------------------------
 # Force torch.load(weights_only=False) globally
@@ -70,9 +71,9 @@ _repo_root = str(PROJECT_ROOT)
 if _repo_root not in sys.path:
     sys.path.insert(0, _repo_root)
 
-from ml.analysis.gradcam import load_model_and_classes
-from ml.src.dataset import get_transforms
-from ml.src.utils import load_config
+from ml.analysis.gradcam import load_model_and_classes  # noqa: E402
+from ml.src.dataset import get_transforms  # noqa: E402
+from ml.src.utils import load_config  # noqa: E402
 
 
 def resolve_path(rel_or_abs_path: str) -> str:
@@ -691,7 +692,7 @@ def main():
                 leak_count = int(np.sum(min_dists_arr <= 4))
                 leak_pct = float(leak_count / len(min_dists_arr) * 100.0)
 
-                print(f"[*] Overlap Check Results:")
+                print("[*] Overlap Check Results:")
                 print(f"    - PlantDoc samples with PV Train neighbor at Hamming dist <= 4: {leak_count} / {len(min_dists_arr)} ({leak_pct:.2f}%)")
                 print(f"    - Overlap Independence Verified: {'YES' if leak_pct < 1.0 else 'NO (Minor overlap detected)'}")
 

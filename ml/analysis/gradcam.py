@@ -1,24 +1,23 @@
 import argparse
 import os
-import sys
 import random
+import sys
 from pathlib import Path
-from typing import Any, List, Tuple, Optional
+from typing import Any, Optional, Tuple
 
 import numpy as np
-from PIL import Image
-import cv2
 import torch
 import torch.nn.functional as F
+from PIL import Image
 
 # Ensure repository root is on sys.path
 _repo_root = str(Path(__file__).resolve().parents[2])
 if _repo_root not in sys.path:
     sys.path.insert(0, _repo_root)
 
-from ml.src.dataset import get_dataloaders, get_transforms
-from ml.src.models import build_model
-from ml.src.utils import load_config
+from ml.src.dataset import get_dataloaders  # noqa: E402
+from ml.src.models import build_model  # noqa: E402
+from ml.src.utils import load_config  # noqa: E402
 
 
 def build_parser():

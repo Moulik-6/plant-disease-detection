@@ -1,9 +1,10 @@
 import math
+
 import numpy as np
 import torch
-import pytest
 
-from ml.src.sampling import calculate_sample_weights, FieldFractionWeightedSampler
+from ml.src.sampling import calculate_sample_weights
+
 
 def test_calculate_sample_weights_field_fraction():
     """Verify that calculate_sample_weights allocates the exact target probability mass to field images."""

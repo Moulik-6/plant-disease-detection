@@ -1,13 +1,13 @@
 import copy
 import logging
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple, Union
+from typing import Optional, Tuple, Union
 
 import torch
 import torch.nn as nn
 
-from ml.src.models import build_model
 from ml.src.fusion import FusionModel
+from ml.src.models import build_model
 
 logger = logging.getLogger("model_zoo")
 

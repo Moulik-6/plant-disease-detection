@@ -18,14 +18,14 @@ field images (PlantDoc and PlantWild) at 512px on the longest side:
 """
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
 import csv
 import logging
 import os
-from pathlib import Path
 import sys
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+from typing import Dict, List, Tuple
 
 from PIL import Image
 

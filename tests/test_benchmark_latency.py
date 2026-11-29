@@ -4,10 +4,9 @@ new run layouts (best.pth), fusion models, sequential ensembles, and legacy fall
 """
 
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
-import pytest
 import torch
 
 from ml.analysis import benchmark_latency

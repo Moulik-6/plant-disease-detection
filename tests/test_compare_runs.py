@@ -3,10 +3,10 @@ import json
 import subprocess
 import sys
 from pathlib import Path
-import pytest
+
 import numpy as np
 
-from ml.analysis.compare_runs import compare_pair, resolve_predictions_file
+from ml.analysis.compare_runs import compare_pair
 
 
 def create_synthetic_predictions_csv(csv_path: Path, num_samples: int = 100):
@@ -20,10 +20,6 @@ def create_synthetic_predictions_csv(csv_path: Path, num_samples: int = 100):
     - Discordant: A right/B wrong = 0, B right/A wrong = 20.
     """
     csv_path.parent.mkdir(parents=True, exist_ok=True)
-    fieldnames = [
-        "path", "source", "true_label", "true_idx", "pred_label",
-        "pred_idx", "confidence", "correct", "group_id", "confidence_level", "pv_dup"
-    ]
 
     # 3 classes: 0, 1, 2
     # 50 clusters: 2 samples per cluster

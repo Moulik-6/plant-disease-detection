@@ -18,25 +18,26 @@ Features:
 
 import argparse
 import csv
+import functools
 import json
 import os
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Dict, List, Tuple, Any, Optional
-import functools
+from typing import Any, Dict, List, Optional
+
+import matplotlib
+import numpy as np
+
+matplotlib.use("Agg")  # Non-interactive backend
+import imagehash
+import matplotlib.pyplot as plt
+import torch
+from PIL import Image
 
 # Ensure unbuffered, real-time logging
 print = functools.partial(print, flush=True)
-
-import numpy as np
-import matplotlib
-matplotlib.use("Agg")  # Non-interactive backend
-import matplotlib.pyplot as plt
-from PIL import Image
-import imagehash
-import torch
 
 # Ensure repository root is on sys.path
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -45,8 +46,8 @@ _repo_root = str(PROJECT_ROOT)
 if _repo_root not in sys.path:
     sys.path.insert(0, _repo_root)
 
-from ml.src.dataset import get_dataloaders
-from ml.src.utils import load_config
+from ml.src.dataset import get_dataloaders  # noqa: E402
+from ml.src.utils import load_config  # noqa: E402
 
 
 def resolve_path(rel_or_abs_path: str) -> str:
@@ -222,7 +223,7 @@ def main():
                 cache_valid = True
                 print(f"    [PASS] Valid hash cache loaded ({num_train} train, {num_test} test hashes).")
             else:
-                print(f"    [WARN] Cache length mismatch or invalid format. Recomputing...")
+                print("    [WARN] Cache length mismatch or invalid format. Recomputing...")
         except Exception as e:
             print(f"    [WARN] Failed to read cache ({e}). Recomputing...")
 

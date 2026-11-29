@@ -1,7 +1,9 @@
 import pytest
 import torch
 import torch.nn as nn
+
 from ml.src.model_zoo import build_any_model, load_checkpoint_model
+
 
 @pytest.mark.parametrize("arch", ["resnet50", "efficientnet_v2_s", "vit_b_16"])
 def test_architecture_forward_pass(arch):

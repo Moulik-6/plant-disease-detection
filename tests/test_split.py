@@ -1,10 +1,10 @@
-import pytest
 from ml.data.build_manifest import assign_group_splits_field
+
 
 def test_assign_group_splits_field_integrity():
     """Verify that group-aware splitting never splits a group and isolates 'other'."""
     records = []
-    
+
     # 1. Create 'other' groups
     for g_idx in range(5):
         gid = f"group_other_{g_idx}"
