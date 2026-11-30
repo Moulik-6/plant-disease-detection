@@ -7,6 +7,7 @@ and structured JSON request logging on /predict.
 import io
 import json
 import logging
+import os
 from pathlib import Path
 
 import numpy as np
@@ -42,21 +43,16 @@ def _encode_png(img: Image.Image) -> bytes:
     return buf.getvalue()
 
 
+def _clear_app_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Clears all APP_* environment variables so CI/host env cannot mask YAML configs."""
+    for key in list(os.environ):
+        if key.startswith("APP_"):
+            monkeypatch.delenv(key, raising=False)
+
+
 def test_default_config_validates_with_pydantic_settings(monkeypatch):
     """Validates repo app/config.yaml loads cleanly into AppSettings with v1 defaults."""
-    for var in (
-        "APP_MODE",
-        "APP_DEVICE",
-        "APP_CHECKPOINTS",
-        "APP_WEIGHTS",
-        "APP_TTA",
-        "APP_CALIBRATION",
-        "APP_TEMPERATURE",
-        "APP_CONFIDENT_THRESHOLD",
-        "APP_THRESHOLD",
-        "APP_UNCERTAIN_THRESHOLD",
-    ):
-        monkeypatch.delenv(var, raising=False)
+    _clear_app_env(monkeypatch)
 
     settings = load_settings(DEFAULT_CONFIG_PATH)
     assert settings.mode == "ensemble"
@@ -86,8 +82,7 @@ def test_default_config_validates_with_pydantic_settings(monkeypatch):
 )
 def test_settings_rejects_invalid_configs_with_validation_error(tmp_path, monkeypatch, bad_patch):
     """Invalid weights length, inverted/out-of-range thresholds, and bad types fail fast."""
-    monkeypatch.delenv("APP_CHECKPOINTS", raising=False)
-    monkeypatch.delenv("APP_WEIGHTS", raising=False)
+    _clear_app_env(monkeypatch)
     base_cfg = {
         "mode": "ensemble",
         "checkpoints": ["a.pth", "b.pth", "c.pth"],
@@ -105,6 +100,7 @@ def test_settings_rejects_invalid_configs_with_validation_error(tmp_path, monkey
 
 def test_settings_rejects_invalid_env_overrides(monkeypatch):
     """Invalid APP_* environment overrides raise ValidationError cleanly."""
+    _clear_app_env(monkeypatch)
     monkeypatch.setenv("APP_WEIGHTS", "0.5,0.5")
     with pytest.raises(ValidationError):
         load_settings(DEFAULT_CONFIG_PATH)
