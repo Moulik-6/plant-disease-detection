@@ -26,6 +26,7 @@ DEFAULT_SOURCE_ROOTS: Dict[str, str] = {
     "plantvillage": "data/plantvillage_dataset/color",
     "plantdoc": "data/plantdoc/PlantDoc-Dataset",
     "plantwild": "data/plantwild/plantwild",
+    "plantwild_v2": "data/plantwild_v2",
 }
 
 DEFAULT_UNIFIED_CLASSES_YAML = "ml/configs/labels/unified_classes.yaml"
@@ -230,7 +231,9 @@ class ManifestDataset(Dataset):
                     label_idx = self.class_to_idx[unified_label]
 
                 source_name = row.get("source", "").lower().strip()
-                is_field_img = (source_name in {"plantdoc", "plantwild"}) or split_name.startswith("field_")
+                is_field_img = (
+                    source_name in {"plantdoc", "plantwild", "plantwild_v2"}
+                ) or split_name.startswith("field_")
 
                 sample_entry = {
                     "manifest_row_idx": orig_row_idx,

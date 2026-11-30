@@ -3,6 +3,7 @@
 
 base: "b_mixed.yaml"
 exp_name: "b_v2"
+manifest_path: "data/manifest_v2.csv"
 
 model:
   architecture: "efficientnet_v2_s"

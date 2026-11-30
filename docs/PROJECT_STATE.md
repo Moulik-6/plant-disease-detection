@@ -1,6 +1,6 @@
 # Project State
 
-> Updated: 2026-11-30 | Branch: `main` (Step 2A: Regime B v2 recipe & calibration)
+> Updated: 2026-11-30 | Branch: `main` (Step 2B: PlantWild v2 ingestion)
 
 ## Current Architecture & Defaults (`app/config.yaml`)
 - **Stack**: Python 3.12 (`.venv`), PyTorch 2.5.1, FastAPI (`app/main.py`, `app/pipeline.py`, `app/settings.py`, `app/predictor.py`, `app/plant_gate.py`), SQLite (`app/db.py`), localized vanilla JS/HTML/CSS UI (`app/static/`, `en`/`te`/`hi`).
@@ -19,8 +19,9 @@
 - **`d28a725` + `78f8958`**: Added configurable HSV + normalized Excess Green ($ExG = 2g - r - b$) + texture Non-Plant Gatekeeper (`app/plant_gate.py`) returning `status: "not_a_plant"` while skipping ensemble inference, SQLite logging, and upload storage; localized `not_a_plant` UI handling.
 - **`017e999` (Restructure Step 1A)**: Added unified `pyproject.toml` (`agriscan`, `pytest`, `ruff`), cleaned safe `ruff` lint across `app`/`ml`/`tests`, and added CPU GitHub Actions CI (`.github/workflows/ci.yml`).
 - **`20a6814` + `38e7836` (Restructure Step 1B complete)**: Added Pydantic v2 settings validation (`app/settings.py`), decoupled `DiagnosisPipeline` (`app/pipeline.py`) + single structured JSON `/predict` logs, weighted ensemble + 2x TTA (`tta: false` default), and CI env isolation.
-- **Step 2A (Regime B v2 recipe & calibration)**: Added `ModelEMA` (`ml/train.py`), light CutMix (`alpha: 0.4, prob: 0.3`), phone-camera training augmentations (`ml/src/datasets.py`), 40-epoch `b_v2_*` configs, simplex ensemble weight optimization (`--optimize-weights`), and Energy OOD scoring (`ml/analysis/calibrate.py`).
-- **Verification**: `ruff check app ml tests` clean (`0` errors); `ml/train.py --self-check` passed; `82/82` tests passing (`43` in `tests/app/` + `39` in `--ignore=tests/app`).
+- **`e366e98` (Step 2A)**: Added `ModelEMA` (`ml/train.py`), light CutMix (`alpha: 0.4, prob: 0.3`), phone-camera training augmentations (`ml/src/datasets.py`), 40-epoch `b_v2_*` configs, simplex ensemble weight optimization (`--optimize-weights`), and Energy OOD scoring (`ml/analysis/calibrate.py`).
+- **Step 2B (PlantWild v2 ingestion & manifest wiring)**: Added `ml/data/ingest_plantwild_v2.py` for SHA256 + 64-bit pHash deduplicated ingestion strictly into `field_train` (skipping unmapped classes, tracking missing existing files without crashing), registered `plantwild_v2` in `ml/src/datasets.py`, and wired `b_v2_*` configs to `data/manifest_v2.csv`.
+- **Verification**: `ruff check app ml tests` clean (`0` errors); `85/85` tests passing (`43` in `tests/app/` + `42` in `--ignore=tests/app`).
 
 ## Next Planned Milestones (Target code/model freeze: 2026-12-12)
 1. **Regime B v2 training sprint (AWS)**: Run `b_v2_*` 40-epoch training with deduplicated PlantWild v2, calibrate with `--optimize-weights`, and freeze weights.
