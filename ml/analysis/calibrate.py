@@ -68,14 +68,13 @@ def resolve_eval_dir(eval_dir_str: str) -> Path:
     raise FileNotFoundError(f"Valid eval directory not found at: {eval_dir_str}")
 
 
-def load_eval_data(
+def load_eval_members_data(
     eval_dirs: List[Path],
     set_name: str,
-) -> Tuple[np.ndarray, List[Dict[str, Any]]]:
+) -> Tuple[List[np.ndarray], List[Dict[str, Any]]]:
     """
-    Loads probs_<set>.npy and predictions_<set>.csv across member eval dirs.
+    Loads per-member probs_<set>.npy matrices and predictions_<set>.csv metadata.
     Asserts identical row count, row order (by path), and probability matrix shape.
-    Averages probabilities when multiple eval dirs are provided.
     """
     all_probs: List[np.ndarray] = []
     canonical_meta: Optional[List[Dict[str, Any]]] = None
@@ -106,12 +105,19 @@ def load_eval_data(
                     "source": r.get("source", "").strip(),
                     "true_idx": int(r.get("true_idx", -1)),
                     "pred_idx": int(r.get("pred_idx", -1)),
-                    "correct": int(r.get("correct", 0)) if r.get("correct") not in ("", None) else int(int(r.get("pred_idx", -2)) == int(r.get("true_idx", -1))),
+                    "correct": (
+                        int(r.get("correct", 0))
+                        if r.get("correct") not in ("", None)
+                        else int(int(r.get("pred_idx", -2)) == int(r.get("true_idx", -1)))
+                    ),
                     "group_id": r.get("group_id", "").strip() or p_norm,
                 })
 
         if len(probs) != len(rows):
-            raise ValueError(f"Row count mismatch in {ed} for set '{set_name}': {len(probs)} probs vs {len(rows)} CSV rows")
+            raise ValueError(
+                f"Row count mismatch in {ed} for set '{set_name}': "
+                f"{len(probs)} probs vs {len(rows)} CSV rows"
+            )
 
         if canonical_paths is None:
             canonical_paths = paths
@@ -120,19 +126,126 @@ def load_eval_data(
             if len(paths) != len(canonical_paths):
                 raise AssertionError(f"Row count mismatch between eval dirs for set '{set_name}'")
             if paths != canonical_paths:
-                raise AssertionError(f"Row order mismatch (paths differ) between eval dirs for set '{set_name}'")
+                raise AssertionError(
+                    f"Row order mismatch (paths differ) between eval dirs for set '{set_name}'"
+                )
 
         all_probs.append(probs)
 
     # Assert shape alignment
     first_shape = all_probs[0].shape
-    for i, p_arr in enumerate(all_probs[1:], start=1):
+    for p_arr in all_probs[1:]:
         if p_arr.shape != first_shape:
-            raise AssertionError(f"Probability shape mismatch for set '{set_name}': {first_shape} vs {p_arr.shape}")
+            raise AssertionError(
+                f"Probability shape mismatch for set '{set_name}': {first_shape} vs {p_arr.shape}"
+            )
 
-    # Average probabilities across ensemble members
-    ensemble_probs = np.mean(all_probs, axis=0)
-    return ensemble_probs, canonical_meta or []
+    return all_probs, canonical_meta or []
+
+
+def combine_member_probs(
+    member_probs: List[np.ndarray],
+    weights: Optional[List[float]] = None,
+) -> np.ndarray:
+    """Combines per-member probability matrices using normalized weights (default uniform)."""
+    if len(member_probs) == 1:
+        return member_probs[0]
+    if weights is None:
+        return np.mean(member_probs, axis=0)
+    if len(weights) != len(member_probs):
+        raise ValueError(
+            f"Weights length ({len(weights)}) must match ensemble member count ({len(member_probs)})."
+        )
+    w = np.asarray(weights, dtype=np.float64)
+    w_sum = float(np.sum(w))
+    if w_sum <= 0.0 or np.any(w < 0.0):
+        raise ValueError("Ensemble weights must be non-negative with positive sum.")
+    w /= w_sum
+    combined = np.zeros_like(member_probs[0], dtype=np.float64)
+    for weight, p_arr in zip(w, member_probs):
+        combined += weight * p_arr
+    return combined
+
+
+def load_eval_data(
+    eval_dirs: List[Path],
+    set_name: str,
+) -> Tuple[np.ndarray, List[Dict[str, Any]]]:
+    """
+    Loads probs_<set>.npy and predictions_<set>.csv across member eval dirs and averages them.
+    """
+    all_probs, canonical_meta = load_eval_members_data(eval_dirs, set_name)
+    ensemble_probs = combine_member_probs(all_probs, weights=None)
+    return ensemble_probs, canonical_meta
+
+
+def fit_ensemble_weights(
+    member_val_probs: List[np.ndarray],
+    val_targets: np.ndarray,
+) -> List[float]:
+    """
+    Fits simplex-constrained ensemble weights (sum w = 1, w >= 0) on field_val
+    by minimizing negative log-likelihood via SciPy SLSQP.
+    """
+    m = len(member_val_probs)
+    if m == 0:
+        return []
+    if m == 1:
+        return [1.0]
+
+    num_classes = member_val_probs[0].shape[1]
+    valid_mask = (val_targets >= 0) & (val_targets < num_classes)
+    if not np.any(valid_mask):
+        return [1.0 / m] * m
+
+    v_targets = val_targets[valid_mask]
+    row_idx = np.arange(len(v_targets))
+    # Shape: (M, N_valid)
+    p_correct = np.stack([p[valid_mask][row_idx, v_targets] for p in member_val_probs], axis=0)
+
+    def nll_obj(w: np.ndarray) -> float:
+        mix = np.dot(w, p_correct)
+        return float(-np.mean(np.log(np.clip(mix, 1e-12, 1.0))))
+
+    w0 = np.full(m, 1.0 / m, dtype=np.float64)
+    init_nll = nll_obj(w0)
+    res = minimize(
+        nll_obj,
+        x0=w0,
+        method="SLSQP",
+        bounds=[(0.0, 1.0)] * m,
+        constraints=[{"type": "eq", "fun": lambda w: float(np.sum(w) - 1.0)}],
+        options={"ftol": 1e-9, "maxiter": 200},
+    )
+
+    if res.success and np.all(np.isfinite(res.x)):
+        cand = np.maximum(res.x, 0.0)
+        cand_sum = float(np.sum(cand))
+        if cand_sum > 0.0:
+            cand /= cand_sum
+            if nll_obj(cand) <= init_nll + 1e-12:
+                return [float(x) for x in cand]
+
+    return [float(x) for x in w0]
+
+
+def compute_energy_score(logits: np.ndarray, temperature: float = 1.0) -> np.ndarray:
+    """Computes Helmholtz free energy E(x) = -T * log sum_i exp(z_i / T) (lower = known)."""
+    t_val = max(1e-5, float(temperature))
+    return -t_val * logsumexp(logits / t_val, axis=1)
+
+
+def compute_energy_ood_auroc(
+    known_logits: np.ndarray,
+    unknown_logits: np.ndarray,
+    temperature: float = 1.0,
+) -> float:
+    """Computes Known (1) vs Unknown (0) AUROC using -E(x) as the in-distribution score."""
+    known_scores = -compute_energy_score(known_logits, temperature=temperature)
+    unknown_scores = -compute_energy_score(unknown_logits, temperature=temperature)
+    y_domain = np.concatenate([np.ones_like(known_scores), np.zeros_like(unknown_scores)])
+    scores = np.concatenate([known_scores, unknown_scores])
+    return float(roc_auc_score(y_domain, scores))
 
 
 def compute_nll(probs: np.ndarray, targets: np.ndarray) -> float:
@@ -556,11 +669,16 @@ def print_summary_tables(
     operating_points: Dict[str, Dict[str, Any]],
     risk_table: List[Dict[str, Any]],
     auroc: float,
+    energy_auroc: Optional[float] = None,
+    weights: Optional[List[float]] = None,
 ) -> None:
     """Prints all formatted results tables to stdout."""
     print("\n" + "=" * 90)
     print(" 1. TEMPERATURE SCALING & CALIBRATION METRICS")
     print("=" * 90)
+    if weights is not None:
+        w_str = ", ".join(f"{w:.4f}" for w in weights)
+        print(f"Optimized Ensemble Weights (fitted on field_val): [{w_str}]")
     t_val = calibration_summary["temperature"]
     print(f"Optimal Temperature (fitted strictly on field_val): T = {t_val:.4f}\n")
 
@@ -582,7 +700,10 @@ def print_summary_tables(
     print(sep)
 
     print("\n" + "=" * 105)
-    print(f" 2. OUT-OF-DOMAIN UNKNOWN HANDLING (Known-vs-Unknown AUROC on Test = {auroc:.4f})")
+    energy_str = f" | Energy AUROC = {energy_auroc:.4f}" if energy_auroc is not None else ""
+    print(
+        f" 2. OUT-OF-DOMAIN UNKNOWN HANDLING (MSP AUROC on Test = {auroc:.4f}{energy_str})"
+    )
     print("=" * 105)
     op_hdr = f"{'Operating Point':<32} | {'Threshold':>9} | {'Val Known Cov':>13} | {'Test Known Cov':>14} | {'Test Acc (Acc.)':>15} | {'Test Unk. Rej.':>14}"
     sep_op = "-" * len(op_hdr)
@@ -658,6 +779,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=1000,
         help="Number of cluster bootstrap resamples (default: 1000).",
     )
+    parser.add_argument(
+        "--optimize-weights",
+        action="store_true",
+        help="Fit simplex-constrained ensemble weights on field_val to minimize NLL.",
+    )
     return parser
 
 
@@ -678,12 +804,21 @@ def main() -> None:
     logger.info("Starting calibration pipeline for '%s' across %d eval dirs", name, len(eval_dirs))
 
     # 1. Load data
-    val_probs, val_meta = load_eval_data(eval_dirs, "field_val")
-    test_probs, test_meta = load_eval_data(eval_dirs, "field_test")
-    other_probs, other_meta = load_eval_data(eval_dirs, "other_pool")
+    val_member_probs, val_meta = load_eval_members_data(eval_dirs, "field_val")
+    test_member_probs, test_meta = load_eval_members_data(eval_dirs, "field_test")
+    other_member_probs, other_meta = load_eval_members_data(eval_dirs, "other_pool")
 
     val_targets = np.array([r["true_idx"] for r in val_meta], dtype=int)
     test_targets = np.array([r["true_idx"] for r in test_meta], dtype=int)
+
+    optimized_weights: Optional[List[float]] = None
+    if args.optimize_weights:
+        optimized_weights = fit_ensemble_weights(val_member_probs, val_targets)
+        logger.info("Fitted ensemble weights on field_val: %s", optimized_weights)
+
+    val_probs = combine_member_probs(val_member_probs, weights=optimized_weights)
+    test_probs = combine_member_probs(test_member_probs, weights=optimized_weights)
+    other_probs = combine_member_probs(other_member_probs, weights=optimized_weights)
 
     # 2. Step 1: Fit temperature T on field_val ONLY
     val_logits = probs_to_logits(val_probs)
@@ -726,6 +861,9 @@ def main() -> None:
     u_val_probs, u_test_probs, u_val_meta, u_test_meta = split_other_pool_by_group(
         other_cal_probs, other_meta, seed=args.seed
     )
+    _, u_test_logits, _, _ = split_other_pool_by_group(
+        other_logits, other_meta, seed=args.seed
+    )
     logger.info(
         "other_pool split: unknown_val=%d samples, unknown_test=%d samples",
         len(u_val_probs), len(u_test_probs)
@@ -746,12 +884,13 @@ def main() -> None:
         cal_test_unknown_probs=u_test_probs,
     )
 
-    # Known vs Unknown AUROC on test
+    # Known vs Unknown AUROC on test (MSP + Free Energy E(x) = -T log sum exp(z / T))
     test_known_conf = np.max(test_cal_probs, axis=1)
     test_unknown_conf = np.max(u_test_probs, axis=1)
     y_test_domain = np.concatenate([np.ones_like(test_known_conf), np.zeros_like(test_unknown_conf)])
     scores_test_domain = np.concatenate([test_known_conf, test_unknown_conf])
     auroc = float(roc_auc_score(y_test_domain, scores_test_domain))
+    energy_auroc = compute_energy_ood_auroc(test_logits, u_test_logits, temperature=T_opt)
 
     # Risk-coverage curve with group_id cluster bootstrap
     risk_table = compute_risk_coverage_curve(
@@ -768,25 +907,30 @@ def main() -> None:
         operating_points=test_eval_points,
         risk_table=risk_table,
         auroc=auroc,
+        energy_auroc=energy_auroc,
+        weights=optimized_weights,
     )
 
     # 6. Step 5: Save outputs
     out_dir = Path(args.out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    json_payload = {
+    json_payload: Dict[str, Any] = {
         "name": name,
         "eval_dirs": [str(d) for d in eval_dirs],
         "temperature": T_opt,
         "calibration": cal_summary,
         "operating_points": test_eval_points,
         "auroc_known_vs_unknown": auroc,
+        "energy_auroc_known_vs_unknown": energy_auroc,
         "other_pool_split": {
             "unknown_val_samples": len(u_val_probs),
             "unknown_test_samples": len(u_test_probs),
         },
         "risk_coverage_curve": risk_table,
     }
+    if optimized_weights is not None:
+        json_payload["weights"] = optimized_weights
 
     json_file = out_dir / f"{name}.json"
     with open(json_file, "w", encoding="utf-8") as f:

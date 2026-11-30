@@ -1,0 +1,31 @@
+# Regime B v2 (EfficientNetV2-S): 40 epochs, cosine LR, Model EMA, light CutMix, phone-camera aug.
+# Saves checkpoints under runs/b_v2_efficientnet_v2_s/<timestamp>/ (distinct from runs/b_mixed_*).
+
+base: "b_mixed.yaml"
+exp_name: "b_v2"
+
+model:
+  architecture: "efficientnet_v2_s"
+
+training:
+  epochs: 40
+  batch_size: 32
+  learning_rate: 0.0001
+  lr_scheduler: "cosine"
+  label_smoothing: 0.1
+
+ema:
+  enabled: true
+  decay: 0.999
+
+cutmix:
+  enabled: true
+  alpha: 0.4
+  prob: 0.3
+
+phone_aug:
+  enabled: true
+  blur_prob: 0.2
+  jpeg_prob: 0.25
+  jpeg_quality_min: 45
+  jpeg_quality_max: 85

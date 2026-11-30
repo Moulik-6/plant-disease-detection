@@ -39,6 +39,7 @@ Features:
 """
 
 import argparse
+import copy
 import csv
 import json
 import logging
@@ -64,7 +65,11 @@ _repo_root = str(Path(__file__).resolve().parents[1])
 if _repo_root not in sys.path:
     sys.path.insert(0, _repo_root)
 
-from ml.src.datasets import ManifestDataset, load_unified_class_to_idx  # noqa: E402
+from ml.src.datasets import (  # noqa: E402
+    ManifestDataset,
+    build_phone_aug_transform,
+    load_unified_class_to_idx,
+)
 from ml.src.model_zoo import build_any_model, load_checkpoint_model  # noqa: E402
 from ml.src.sampling import build_weighted_sampler  # noqa: E402
 from ml.src.utils import deep_update, set_seed  # noqa: E402
@@ -182,15 +187,102 @@ def resolve_precision(raw_precision: Any, use_cuda: bool) -> str:
     raise ValueError(f"Unknown training.precision '{raw_precision}'. Allowed: auto, fp16, bf16, fp32")
 
 
+class ModelEMA:
+    """Maintains an exponential moving average copy of model parameters and buffers."""
+
+    def __init__(self, model: nn.Module, decay: float = 0.999) -> None:
+        if not (0.0 < decay < 1.0):
+            raise ValueError(f"EMA decay must be in (0, 1), got {decay}")
+        self.decay = float(decay)
+        self.module = copy.deepcopy(model).eval()
+        for param in self.module.parameters():
+            param.requires_grad_(False)
+
+    @torch.no_grad()
+    def update(self, model: nn.Module) -> None:
+        msd = model.state_dict()
+        for name, ema_val in self.module.state_dict().items():
+            model_val = msd[name].detach()
+            if ema_val.is_floating_point():
+                ema_val.mul_(self.decay).add_(
+                    model_val.to(device=ema_val.device, dtype=ema_val.dtype),
+                    alpha=1.0 - self.decay,
+                )
+            else:
+                ema_val.copy_(model_val.to(device=ema_val.device))
+
+    def state_dict(self) -> Dict[str, Any]:
+        return self.module.state_dict()
+
+    def load_state_dict(self, state_dict: Dict[str, Any]) -> None:
+        self.module.load_state_dict(state_dict)
+
+
+def sample_cutmix_bbox(height: int, width: int, lam: float) -> Tuple[int, int, int, int]:
+    """Samples CutMix bounding box (x1, y1, x2, y2) covering roughly (1 - lam) area."""
+    cut_rat = math.sqrt(max(0.0, 1.0 - lam))
+    cut_w = int(round(width * cut_rat))
+    cut_h = int(round(height * cut_rat))
+    cx = int(torch.randint(0, width, (1,)).item())
+    cy = int(torch.randint(0, height, (1,)).item())
+    x1 = max(0, cx - cut_w // 2)
+    y1 = max(0, cy - cut_h // 2)
+    x2 = min(width, cx + (cut_w + 1) // 2)
+    y2 = min(height, cy + (cut_h + 1) // 2)
+    return x1, y1, x2, y2
+
+
+def apply_cutmix_batch(
+    images: torch.Tensor,
+    targets: torch.Tensor,
+    alpha: float = 0.4,
+    prob: float = 0.3,
+) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, float, bool]:
+    """Applies batch-level CutMix using Beta(alpha, alpha) with probability `prob`."""
+    batch_size = images.size(0)
+    if prob <= 0.0 or alpha <= 0.0 or batch_size < 2 or random.random() >= prob:
+        return images, targets, targets, 1.0, False
+
+    lam = float(np.random.beta(alpha, alpha))
+    perm = torch.randperm(batch_size, device=images.device)
+    targets_b = targets[perm]
+
+    _, _, h, w = images.shape
+    x1, y1, x2, y2 = sample_cutmix_bbox(h, w, lam)
+    if x2 <= x1 or y2 <= y1:
+        return images, targets, targets, 1.0, False
+
+    mixed = images.clone()
+    mixed[:, :, y1:y2, x1:x2] = images[perm, :, y1:y2, x1:x2]
+    lam_adj = 1.0 - float((x2 - x1) * (y2 - y1)) / float(h * w)
+    return mixed, targets, targets_b, lam_adj, True
+
+
+def compute_cutmix_loss(
+    criterion: nn.Module,
+    logits: torch.Tensor,
+    targets_a: torch.Tensor,
+    targets_b: torch.Tensor,
+    lam: float,
+    was_applied: bool,
+) -> torch.Tensor:
+    """Computes standard CE loss or CutMix weighted CE loss preserving label smoothing."""
+    if not was_applied:
+        return criterion(logits, targets_a)
+    return lam * criterion(logits, targets_a) + (1.0 - lam) * criterion(logits, targets_b)
+
+
 def build_transforms(config: Dict[str, Any]) -> Tuple[transforms.Compose, transforms.Compose]:
     """
     Builds training and evaluation transforms based on:
       - config preprocess: squash | crop
       - config augmentation preset: baseline | field
+      - optional phone_aug training transform block
     """
     img_size = int(config.get("img_size") or config.get("dataset", {}).get("img_size", 224))
     preprocess = str(config.get("preprocess", "squash")).lower().strip()
     aug_preset = str(config.get("augmentation", "baseline")).lower().strip()
+    phone_aug_tf = build_phone_aug_transform(config.get("phone_aug"))
 
     mean = [0.485, 0.456, 0.406]
     std = [0.229, 0.224, 0.225]
@@ -217,7 +309,7 @@ def build_transforms(config: Dict[str, Any]) -> Tuple[transforms.Compose, transf
 
     # Augmentation presets
     if aug_preset == "field":
-        train_transform = transforms.Compose([
+        train_ops: List[Any] = [
             transforms.RandomResizedCrop(
                 img_size,
                 scale=(0.4, 1.0),
@@ -233,6 +325,10 @@ def build_transforms(config: Dict[str, Any]) -> Tuple[transforms.Compose, transf
             ),
             transforms.GaussianBlur(kernel_size=5, sigma=(0.1, 2.0)),
             transforms.TrivialAugmentWide(),
+        ]
+        if phone_aug_tf is not None:
+            train_ops.append(phone_aug_tf)
+        train_ops.extend([
             transforms.ToTensor(),
             transforms.Normalize(mean=mean, std=std),
             transforms.RandomErasing(
@@ -240,8 +336,9 @@ def build_transforms(config: Dict[str, Any]) -> Tuple[transforms.Compose, transf
                 scale=(0.02, 0.33),
                 ratio=(0.3, 3.3),
                 value="random"
-            )
+            ),
         ])
+        train_transform = transforms.Compose(train_ops)
     else:
         # Baseline preset: identical to get_transforms in ml/src/dataset.py
         aug_cfg = config.get("augmentation_cfg", {})
@@ -254,15 +351,20 @@ def build_transforms(config: Dict[str, Any]) -> Tuple[transforms.Compose, transf
         s = cj.get("saturation", 0.2)
         h = cj.get("hue", 0.05)
 
-        train_transform = transforms.Compose([
+        train_ops = [
             base_resize,
             transforms.RandomRotation(degrees=rot),
             transforms.RandomHorizontalFlip(p=hflip),
             transforms.RandomVerticalFlip(p=vflip),
             transforms.ColorJitter(brightness=b, contrast=c, saturation=s, hue=h),
+        ]
+        if phone_aug_tf is not None:
+            train_ops.append(phone_aug_tf)
+        train_ops.extend([
             transforms.ToTensor(),
-            transforms.Normalize(mean=mean, std=std)
+            transforms.Normalize(mean=mean, std=std),
         ])
+        train_transform = transforms.Compose(train_ops)
 
     return train_transform, eval_transform
 
@@ -1132,6 +1234,26 @@ def main():
 
     scaler = torch.amp.GradScaler("cuda") if (precision == "fp16" and use_cuda) else None
 
+    # Optional EMA & CutMix configuration (default disabled for v1 compatibility)
+    ema_cfg = config.get("ema", {}) or {}
+    ema_enabled = bool(ema_cfg.get("enabled", False))
+    ema_decay = float(ema_cfg.get("decay", 0.999))
+    model_ema: Optional[ModelEMA] = ModelEMA(model, decay=ema_decay) if ema_enabled else None
+
+    cutmix_cfg = config.get("cutmix", {}) or {}
+    cutmix_enabled = bool(cutmix_cfg.get("enabled", False))
+    cutmix_alpha = float(cutmix_cfg.get("alpha", 0.4))
+    cutmix_prob = float(cutmix_cfg.get("prob", 0.3))
+
+    logger.info(
+        "Training enhancements: EMA=%s (decay=%.4f), CutMix=%s (alpha=%.2f, prob=%.2f)",
+        ema_enabled,
+        ema_decay,
+        cutmix_enabled,
+        cutmix_alpha,
+        cutmix_prob,
+    )
+
     # 9. Output Directory Setup
     if resume_path:
         run_dir = resume_path.parent
@@ -1175,6 +1297,15 @@ def main():
         logger.info("Resuming full training state from: %s", resume_path)
         ckpt_full = torch.load(resume_path, map_location=device, weights_only=False)
         model.load_state_dict(ckpt_full["model_state_dict"])
+        if model_ema is not None:
+            ema_sd = ckpt_full.get("ema_state_dict")
+            if ema_sd is not None:
+                model_ema.load_state_dict(ema_sd)
+            else:
+                logger.warning(
+                    "Resume checkpoint lacks ema_state_dict; initializing EMA from model weights."
+                )
+                model_ema.load_state_dict(model.state_dict())
         restore_optimizer_and_scheduler(optimizer, scheduler, ckpt_full)
         if scaler is not None:
             scaler_sd = ckpt_full.get("scaler_state_dict") or ckpt_full.get("scaler")
@@ -1290,17 +1421,33 @@ def main():
 
             optimizer.zero_grad(set_to_none=True)
 
+            if cutmix_enabled:
+                images, targets_a, targets_b, cutmix_lam, cutmix_applied = apply_cutmix_batch(
+                    images,
+                    targets,
+                    alpha=cutmix_alpha,
+                    prob=cutmix_prob,
+                )
+            else:
+                targets_a, targets_b, cutmix_lam, cutmix_applied = targets, targets, 1.0, False
+
             if precision == "fp16":
                 with torch.autocast(device_type="cuda" if use_cuda else "cpu", dtype=torch.float16, enabled=True):
                     outputs = model(images)
-                    loss = criterion(outputs, targets)
+                    loss = compute_cutmix_loss(
+                        criterion, outputs, targets_a, targets_b, cutmix_lam, cutmix_applied
+                    )
             elif precision == "bf16":
                 with torch.autocast(device_type="cuda" if use_cuda else "cpu", dtype=torch.bfloat16, enabled=use_cuda):
                     outputs = model(images)
-                    loss = criterion(outputs, targets)
+                    loss = compute_cutmix_loss(
+                        criterion, outputs, targets_a, targets_b, cutmix_lam, cutmix_applied
+                    )
             else:  # fp32
                 outputs = model(images)
-                loss = criterion(outputs, targets)
+                loss = compute_cutmix_loss(
+                    criterion, outputs, targets_a, targets_b, cutmix_lam, cutmix_applied
+                )
 
             if is_fusion and getattr(model, "mode", None) == "gated":
                 if getattr(model, "last_gate_mean", None) is not None:
@@ -1311,12 +1458,17 @@ def main():
                 scaler.scale(loss).backward()
                 scaler.unscale_(optimizer)
                 torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=grad_clip)
+                prev_scale = scaler.get_scale()
                 scaler.step(optimizer)
                 scaler.update()
+                if model_ema is not None and scaler.get_scale() >= prev_scale:
+                    model_ema.update(model)
             else:
                 loss.backward()
                 torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=grad_clip)
                 optimizer.step()
+                if model_ema is not None:
+                    model_ema.update(model)
 
             batch_sz = targets.size(0)
             train_loss_sum += loss.item() * batch_sz
@@ -1363,11 +1515,12 @@ def main():
         logger.info("Epoch [%d/%d] Distinct field images drawn: %d",
                     epoch + 1, total_epochs, num_distinct_field)
 
-        # Evaluate validation splits
+        # Evaluate validation splits (use EMA shadow weights when enabled)
+        eval_model = model_ema.module if model_ema is not None else model
         epoch_metrics: Dict[str, float] = {}
         for v_split, v_loader in val_loaders.items():
             v_loss, v_acc, v_f1, v_covered = evaluate_split(
-                model=model,
+                model=eval_model,
                 dataloader=v_loader,
                 criterion=criterion,
                 device=device,
@@ -1445,6 +1598,7 @@ def main():
         last_ckpt = {
             "model_state_dict": model.state_dict(),
             "state_dict": model.state_dict(),
+            "ema_state_dict": model_ema.state_dict() if model_ema is not None else None,
             "optimizer_state_dict": optimizer.state_dict(),
             "scheduler_state_dict": scheduler.state_dict(),
             "scaler_state_dict": scaler.state_dict() if scaler is not None else None,
@@ -1482,10 +1636,12 @@ def main():
             best_snapshot["train_acc"] = train_acc
             patience_counter = 0
 
-            # Save best.pth: state_dict, architecture, class_to_idx, and config
+            # Save best.pth: store EMA weights when enabled so inference/eval load directly
+            best_weights = model_ema.state_dict() if model_ema is not None else model.state_dict()
             best_payload = {
-                "state_dict": model.state_dict(),
-                "model_state": model.state_dict(),
+                "model_state_dict": best_weights,
+                "state_dict": best_weights,
+                "model_state": best_weights,
                 "architecture": architecture,
                 "mode": getattr(model, "mode", None) if is_fusion else None,
                 "class_to_idx": class_to_idx,

@@ -8,13 +8,15 @@ cached 512px images or original source paths, and returns (image, label_idx, row
 """
 
 import csv
+import io
 import logging
+import random
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple, Union
 
 import torch
 import yaml
-from PIL import Image
+from PIL import Image, ImageEnhance, ImageFilter
 from torch.utils.data import Dataset
 
 logger = logging.getLogger("datasets")
@@ -27,6 +29,77 @@ DEFAULT_SOURCE_ROOTS: Dict[str, str] = {
 }
 
 DEFAULT_UNIFIED_CLASSES_YAML = "ml/configs/labels/unified_classes.yaml"
+
+DEFAULT_PHONE_AUG_CONFIG: Dict[str, Any] = {
+    "enabled": False,
+    "blur_prob": 0.2,
+    "jpeg_prob": 0.25,
+    "jpeg_quality_min": 45,
+    "jpeg_quality_max": 85,
+    "exposure_prob": 0.25,
+}
+
+
+class PhoneCameraAugmentation:
+    """
+    Simulates smartphone capture artifacts on PIL training images:
+    mild exposure/shadow jitter, subtle focus blur, and in-memory JPEG recompression.
+    """
+
+    def __init__(
+        self,
+        blur_prob: float = 0.2,
+        jpeg_prob: float = 0.25,
+        jpeg_quality_min: int = 45,
+        jpeg_quality_max: int = 85,
+        exposure_prob: float = 0.25,
+    ) -> None:
+        self.blur_prob = float(blur_prob)
+        self.jpeg_prob = float(jpeg_prob)
+        self.jpeg_quality_min = int(max(1, min(95, jpeg_quality_min)))
+        self.jpeg_quality_max = int(max(self.jpeg_quality_min, min(95, jpeg_quality_max)))
+        self.exposure_prob = float(exposure_prob)
+
+    def __call__(self, img: Image.Image) -> Image.Image:
+        out = img.convert("RGB") if img.mode != "RGB" else img
+
+        if random.random() < self.exposure_prob:
+            out = ImageEnhance.Brightness(out).enhance(random.uniform(0.85, 1.15))
+            out = ImageEnhance.Contrast(out).enhance(random.uniform(0.90, 1.12))
+
+        if random.random() < self.blur_prob:
+            out = out.filter(ImageFilter.GaussianBlur(radius=random.uniform(0.4, 1.2)))
+
+        if random.random() < self.jpeg_prob:
+            quality = random.randint(self.jpeg_quality_min, self.jpeg_quality_max)
+            buf = io.BytesIO()
+            out.save(buf, format="JPEG", quality=quality)
+            buf.seek(0)
+            with Image.open(buf) as recompressed:
+                out = recompressed.convert("RGB")
+
+        return out
+
+
+def build_phone_aug_transform(
+    phone_aug_cfg: Optional[Dict[str, Any]] = None,
+) -> Optional[PhoneCameraAugmentation]:
+    """Returns PhoneCameraAugmentation when phone_aug.enabled is true, else None."""
+    if not isinstance(phone_aug_cfg, dict) or not bool(phone_aug_cfg.get("enabled", False)):
+        return None
+    return PhoneCameraAugmentation(
+        blur_prob=float(phone_aug_cfg.get("blur_prob", DEFAULT_PHONE_AUG_CONFIG["blur_prob"])),
+        jpeg_prob=float(phone_aug_cfg.get("jpeg_prob", DEFAULT_PHONE_AUG_CONFIG["jpeg_prob"])),
+        jpeg_quality_min=int(
+            phone_aug_cfg.get("jpeg_quality_min", DEFAULT_PHONE_AUG_CONFIG["jpeg_quality_min"])
+        ),
+        jpeg_quality_max=int(
+            phone_aug_cfg.get("jpeg_quality_max", DEFAULT_PHONE_AUG_CONFIG["jpeg_quality_max"])
+        ),
+        exposure_prob=float(
+            phone_aug_cfg.get("exposure_prob", DEFAULT_PHONE_AUG_CONFIG["exposure_prob"])
+        ),
+    )
 
 
 def load_unified_class_to_idx(classes_yaml_path: str = DEFAULT_UNIFIED_CLASSES_YAML) -> Dict[str, int]:
