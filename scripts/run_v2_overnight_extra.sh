@@ -12,6 +12,7 @@
 # Optional Environment Overrides:
 #   S3_BUCKET      Target S3 bucket (default: s3://plantdoc-checkpoints-results-2026)
 #   AUTO_SHUTDOWN  Set to 1 to run `sudo shutdown -h now` on EXIT (default: 0)
+#   NTFY_TOPIC     Optional ntfy.sh topic for phone push alerts (default: disabled)
 #   MANIFEST       Manifest CSV path (default: data/manifest_v2.csv)
 #   LOG_DIR        Local log directory (default: logs/v2_overnight_extra)
 #   PYTHON_BIN     Python executable (default: python, or python3)
@@ -29,9 +30,11 @@ if [[ "$S3_BUCKET" != s3://* ]]; then
 fi
 
 AUTO_SHUTDOWN="${AUTO_SHUTDOWN:-0}"
+NTFY_TOPIC="${NTFY_TOPIC:-}"
 MANIFEST="${MANIFEST:-data/manifest_v2.csv}"
 LOG_DIR="${LOG_DIR:-logs/v2_overnight_extra}"
 EVAL_SETS="pv_clean_test,field_val,field_test,other_pool"
+CURRENT_STEP="init"
 
 if [ -z "${PYTHON_BIN:-}" ]; then
     if command -v python >/dev/null 2>&1; then
@@ -74,14 +77,42 @@ sync_run_dir() {
     aws s3 sync "${run_dir}/" "${S3_BUCKET}/${run_dir}/" --exclude "*last.pth"
 }
 
+notify_phone() {
+    local title="$1"
+    local message="$2"
+    local priority="${3:-default}"
+    if [ -z "${NTFY_TOPIC:-}" ]; then
+        return 0
+    fi
+    curl -fsS --max-time 10 \
+        -H "Title: $title" \
+        -H "Priority: $priority" \
+        -d "$message" \
+        "https://ntfy.sh/${NTFY_TOPIC}" >/dev/null 2>&1 || true
+}
+
 cleanup() {
     local exit_status=$?
     set +e
     restore_notta_evals
     echo "================================================================================"
     echo "[*] Overnight extra pipeline exiting (status: ${exit_status}) at $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
-    aws s3 sync "${LOG_DIR}/" "${S3_BUCKET}/logs/v2_overnight_extra/" || true
-    aws s3 sync "results/stage3/" "${S3_BUCKET}/results/stage3/" || true
+    local logs_sync_status="ok"
+    local stage3_sync_status="ok"
+    aws s3 sync "${LOG_DIR}/" "${S3_BUCKET}/logs/v2_overnight_extra/" || logs_sync_status="failed"
+    aws s3 sync "results/stage3/" "${S3_BUCKET}/results/stage3/" || stage3_sync_status="failed"
+    local s3_status="logs=${logs_sync_status}, stage3=${stage3_sync_status}"
+    if [ "$exit_status" -eq 0 ]; then
+        notify_phone \
+            "AgriScan v2 Extra Complete" \
+            "Finished cleanly (exit=${exit_status}). S3 sync: ${s3_status}. Auto-shutdown=${AUTO_SHUTDOWN:-0}." \
+            "default"
+    else
+        notify_phone \
+            "AgriScan v2 Extra Failed" \
+            "Exited with code ${exit_status} during '${CURRENT_STEP}'. S3 sync: ${s3_status}. Auto-shutdown=${AUTO_SHUTDOWN:-0}." \
+            "urgent"
+    fi
     if [ "${AUTO_SHUTDOWN:-0}" = "1" ]; then
         echo "[*] AUTO_SHUTDOWN=1 set. Initiating poweroff..."
         sudo shutdown -h now || true
@@ -149,7 +180,15 @@ run_step_logged() {
     local log_file="$1"
     shift
     echo "[*] Logging to ${log_file}"
-    "$@" 2>&1 | tee -a "$log_file"
+    local rc=0
+    "$@" 2>&1 | tee -a "$log_file" || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        notify_phone \
+            "AgriScan Step Failed" \
+            "${CURRENT_STEP} failed (exit=${rc}). Log: ${log_file}." \
+            "high"
+        return "$rc"
+    fi
 }
 
 echo "================================================================================"
@@ -161,10 +200,17 @@ echo "Eval Sets:     ${EVAL_SETS}"
 echo "S3 Bucket:     ${S3_BUCKET}"
 echo "Log Dir:       ${LOG_DIR}"
 echo "Auto Shutdown: ${AUTO_SHUTDOWN}"
+echo "ntfy Alerts:   $([ -n "${NTFY_TOPIC:-}" ] && echo "enabled" || echo "disabled")"
 echo "Started (UTC): $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
 echo "================================================================================"
 
+notify_phone \
+    "AgriScan v2 Extra Started" \
+    "Overnight pipeline started (AUTO_SHUTDOWN=${AUTO_SHUTDOWN}, S3=${S3_BUCKET})." \
+    "low"
+
 # Resolve baseline v2 ensemble member runs (pull from S3 only if missing locally)
+CURRENT_STEP="resolve baseline v2 runs"
 RESNET_RUN="$(ensure_v2_run "b_v2_resnet50")"
 EFFNET_RUN="$(ensure_v2_run "b_v2_efficientnet_v2_s")"
 VIT_RUN="$(ensure_v2_run "b_v2_vit_b_16")"
@@ -177,6 +223,7 @@ echo "  - ViT-B/16:         ${VIT_RUN}"
 # ------------------------------------------------------------------------------
 # Step 1: Ablation - No Phone-Camera Augmentations
 # ------------------------------------------------------------------------------
+CURRENT_STEP="Step 1/5: Ablation - No Phone-Camera Augmentations"
 STEP1_LOG="${LOG_DIR}/step1_ablation_no_phone.log"
 : > "$STEP1_LOG"
 echo "[*] [Step 1/5] Training & evaluating b_v2_ablation_no_phone.yaml..." | tee -a "$STEP1_LOG"
@@ -188,10 +235,12 @@ run_step_logged "$STEP1_LOG" "$PYTHON_BIN" -u ml/evaluate.py \
     --manifest "$MANIFEST"
 sync_run_dir "$RUN_NO_PHONE" | tee -a "$STEP1_LOG"
 sync_logs
+notify_phone "AgriScan Step 1/5 Done" "No-phone ablation finished and synced (${RUN_NO_PHONE})." "default"
 
 # ------------------------------------------------------------------------------
 # Step 2: Ablation - No EMA & No CutMix
 # ------------------------------------------------------------------------------
+CURRENT_STEP="Step 2/5: Ablation - No EMA & No CutMix"
 STEP2_LOG="${LOG_DIR}/step2_ablation_no_ema_cutmix.log"
 : > "$STEP2_LOG"
 echo "[*] [Step 2/5] Training & evaluating b_v2_ablation_no_ema_cutmix.yaml..." | tee -a "$STEP2_LOG"
@@ -203,10 +252,12 @@ run_step_logged "$STEP2_LOG" "$PYTHON_BIN" -u ml/evaluate.py \
     --manifest "$MANIFEST"
 sync_run_dir "$RUN_NO_EMA_CUTMIX" | tee -a "$STEP2_LOG"
 sync_logs
+notify_phone "AgriScan Step 2/5 Done" "No-EMA/CutMix ablation finished and synced (${RUN_NO_EMA_CUTMIX})." "default"
 
 # ------------------------------------------------------------------------------
 # Step 3: Lightweight Mobile-Ready Baseline (EfficientNet-B0) + Calibration
 # ------------------------------------------------------------------------------
+CURRENT_STEP="Step 3/5: EfficientNet-B0 + Calibration"
 STEP3_LOG="${LOG_DIR}/step3_efficientnet_b0.log"
 : > "$STEP3_LOG"
 echo "[*] [Step 3/5] Training, evaluating & calibrating b_v2_efficientnet_b0.yaml..." | tee -a "$STEP3_LOG"
@@ -223,10 +274,12 @@ run_step_logged "$STEP3_LOG" "$PYTHON_BIN" -u ml/analysis/calibrate.py \
 sync_run_dir "$RUN_EFFNET_B0" | tee -a "$STEP3_LOG"
 sync_stage3 | tee -a "$STEP3_LOG"
 sync_logs
+notify_phone "AgriScan Step 3/5 Done" "EfficientNet-B0 training, eval, and calibration synced." "default"
 
 # ------------------------------------------------------------------------------
 # Step 4: 2x Horizontal-Flip TTA 3-Model Ensemble Evaluation
 # ------------------------------------------------------------------------------
+CURRENT_STEP="Step 4/5: 2x TTA 3-Model Ensemble Evaluation"
 STEP4_LOG="${LOG_DIR}/step4_ensemble_tta.log"
 : > "$STEP4_LOG"
 echo "[*] [Step 4/5] Evaluating 3-model v2 ensemble with --tta..." | tee -a "$STEP4_LOG"
@@ -252,10 +305,12 @@ run_step_logged "$STEP4_LOG" "$PYTHON_BIN" -u ml/evaluate.py \
 restore_notta_evals
 sync_stage3 | tee -a "$STEP4_LOG"
 sync_logs
+notify_phone "AgriScan Step 4/5 Done" "2x TTA 3-model ensemble evaluation synced." "default"
 
 # ------------------------------------------------------------------------------
 # Step 5: Error Analysis (v2 Ensemble) & Grad-CAM Panels (v2 EfficientNetV2-S)
 # ------------------------------------------------------------------------------
+CURRENT_STEP="Step 5/5: Error Analysis & Grad-CAM"
 STEP5_LOG="${LOG_DIR}/step5_error_analysis.log"
 : > "$STEP5_LOG"
 echo "[*] [Step 5/5] Running error analysis & Grad-CAM diagnostics..." | tee -a "$STEP5_LOG"
@@ -281,5 +336,7 @@ run_step_logged "$STEP5_LOG" "$PYTHON_BIN" -u ml/analysis/error_analysis.py \
 
 sync_stage3 | tee -a "$STEP5_LOG"
 sync_logs
+CURRENT_STEP="completed"
+notify_phone "AgriScan Step 5/5 Done" "Error analysis and Grad-CAM panels synced." "default"
 
 echo "[*] All 5 overnight extra steps completed successfully."
