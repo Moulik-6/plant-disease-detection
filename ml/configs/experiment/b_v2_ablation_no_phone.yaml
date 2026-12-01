@@ -1,0 +1,9 @@
+# Regime B v2 Ablation (No Phone-Camera Augmentation):
+# Inherits b_v2_efficientnet_v2_s.yaml and disables phone_aug to isolate its impact.
+# Saves checkpoints under runs/b_v2_ablation_no_phone_efficientnet_v2_s/<timestamp>/.
+
+base: "b_v2_efficientnet_v2_s.yaml"
+exp_name: "b_v2_ablation_no_phone"
+
+phone_aug:
+  enabled: false

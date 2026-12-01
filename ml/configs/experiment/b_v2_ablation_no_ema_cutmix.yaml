@@ -1,0 +1,12 @@
+# Regime B v2 Ablation (No EMA & No CutMix):
+# Inherits b_v2_efficientnet_v2_s.yaml and disables ModelEMA and CutMix to isolate their impact.
+# Saves checkpoints under runs/b_v2_ablation_no_ema_cutmix_efficientnet_v2_s/<timestamp>/.
+
+base: "b_v2_efficientnet_v2_s.yaml"
+exp_name: "b_v2_ablation_no_ema_cutmix"
+
+ema:
+  enabled: false
+
+cutmix:
+  enabled: false

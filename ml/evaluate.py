@@ -515,6 +515,16 @@ def build_dataset_for_split(
     return ds
 
 
+def _forward_logits(model: nn.Module, images: torch.Tensor, tta: bool) -> torch.Tensor:
+    """Computes logits for a batch, averaging original and horizontal-flip logits when TTA is enabled."""
+    logits = model(images)
+    if not tta:
+        return logits
+    flipped = torch.flip(images, dims=[-1])
+    logits_flip = model(flipped)
+    return 0.5 * (logits + logits_flip)
+
+
 def run_inference(
     model: nn.Module,
     dataset: ManifestDataset,
@@ -524,10 +534,12 @@ def run_inference(
     precision: str = "fp32",
     batch_size: int = 32,
     num_workers: int = 0,
+    tta: bool = False,
 ) -> np.ndarray:
     """
     Runs model inference over dataset, returning float32 probabilities of shape (N, 38).
     Autocast is used only when precision is 'bf16'.
+    When tta is True, averages logits of original and horizontally flipped images before softmax.
     """
     if len(dataset) == 0:
         num_classes = len(dataset.class_to_idx)
@@ -558,10 +570,10 @@ def run_inference(
                     dtype=torch.bfloat16,
                     enabled=True,
                 ):
-                    logits = model(images)
+                    logits = _forward_logits(model, images, tta=tta)
                     probs = torch.softmax(logits, dim=-1)
             else:
-                logits = model(images)
+                logits = _forward_logits(model, images, tta=tta)
                 probs = torch.softmax(logits, dim=-1)
 
             all_probs.append(probs.cpu().float().numpy())
@@ -841,6 +853,12 @@ Examples:
         default="fp32",
         help="Inference precision: 'fp32' or 'bf16' (default: 'fp32'). Autocast is enabled only when 'bf16'.",
     )
+    parser.add_argument(
+        "--tta",
+        action="store_true",
+        default=False,
+        help="Enable 2x horizontal-flip TTA (average original and horizontally flipped logits before softmax).",
+    )
 
     args = parser.parse_args()
 
@@ -946,7 +964,13 @@ Examples:
     else:
         num_workers = int(args.num_workers)
 
-    logger.info("Evaluation device: %s | num_workers: %d | sets: %s", device, num_workers, requested_sets)
+    logger.info(
+        "Evaluation device: %s | num_workers: %d | tta: %s | sets: %s",
+        device,
+        num_workers,
+        args.tta,
+        requested_sets,
+    )
 
     # Dictionary storing probabilities per set per run/checkpoint: probs_by_set[set_name][id_str] = np.ndarray
     probs_by_set: Dict[str, Dict[str, np.ndarray]] = {s: {} for s in requested_sets}
@@ -1034,6 +1058,7 @@ Examples:
             "architecture": arch,
             "checkpoint": str(ckpt_path),
             "precision": args.precision,
+            "tta": bool(args.tta),
             "timestamp": datetime.now().isoformat(),
             "skipped_sets": {},
             "sets": {},
@@ -1131,6 +1156,7 @@ Examples:
                 precision=args.precision,
                 batch_size=args.batch_size,
                 num_workers=num_workers,
+                tta=args.tta,
             )
 
             # Record probabilities for ensemble
@@ -1224,6 +1250,7 @@ Examples:
         ensemble_metrics_output: Dict[str, Any] = {
             "ensemble_targets": [t["name"] for t in eval_targets],
             "precision": args.precision,
+            "tta": bool(args.tta),
             "timestamp": datetime.now().isoformat(),
             "sets": {},
         }
@@ -1335,7 +1362,7 @@ Examples:
         out_p.mkdir(parents=True, exist_ok=True)
         summary_file = out_p / "comparison_summary.json"
         with open(summary_file, "w", encoding="utf-8") as f:
-            json.dump({"comparison_table": comparison_rows}, f, indent=2)
+            json.dump({"tta": bool(args.tta), "comparison_table": comparison_rows}, f, indent=2)
         logger.info("Consolidated comparison summary written to: %s", summary_file)
 
 

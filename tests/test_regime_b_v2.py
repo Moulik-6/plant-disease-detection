@@ -29,7 +29,10 @@ from ml.analysis.calibrate import (
     compute_nll,
     fit_ensemble_weights,
 )
-from ml.src.datasets import PhoneCameraAugmentation, build_phone_aug_transform
+from ml.analysis.gradcam import get_target_layers_and_transform
+from ml.evaluate import main as evaluate_main
+from ml.evaluate import run_inference
+from ml.src.datasets import ManifestDataset, PhoneCameraAugmentation, build_phone_aug_transform
 from ml.src.model_zoo import load_checkpoint_model
 from ml.src.models import build_model
 from ml.train import (
@@ -38,6 +41,7 @@ from ml.train import (
     build_transforms,
     compute_cutmix_loss,
     load_inherited_config,
+    resolve_channels_last,
     sample_cutmix_bbox,
 )
 
@@ -295,3 +299,190 @@ def test_simplex_ensemble_weight_optimization_and_energy_ood(tmp_path):
         apply_env_overrides=False,
     )
     assert cfg_check.normalized_weights() == pytest.approx(saved["weights"])
+
+
+def test_ablation_and_lightweight_configs_load_expected_overrides():
+    """Validates the 3 new v2 ablation/lightweight YAML configs inherit and override cleanly."""
+    no_phone = load_inherited_config(
+        REPO_ROOT / "ml" / "configs" / "experiment" / "b_v2_ablation_no_phone.yaml"
+    )
+    assert no_phone["exp_name"] == "b_v2_ablation_no_phone"
+    assert no_phone["manifest_path"] == "data/manifest_v2.csv"
+    assert no_phone["model"]["architecture"] == "efficientnet_v2_s"
+    assert no_phone["training"]["epochs"] == 40
+    assert no_phone["ema"] == {"enabled": True, "decay": 0.999}
+    assert no_phone["cutmix"] == {"enabled": True, "alpha": 0.4, "prob": 0.3}
+    assert no_phone["phone_aug"]["enabled"] is False
+    train_np, eval_np = build_transforms(no_phone)
+    assert not any(isinstance(t, PhoneCameraAugmentation) for t in train_np.transforms)
+    assert not any(isinstance(t, PhoneCameraAugmentation) for t in eval_np.transforms)
+
+    no_ema_cutmix = load_inherited_config(
+        REPO_ROOT / "ml" / "configs" / "experiment" / "b_v2_ablation_no_ema_cutmix.yaml"
+    )
+    assert no_ema_cutmix["exp_name"] == "b_v2_ablation_no_ema_cutmix"
+    assert no_ema_cutmix["manifest_path"] == "data/manifest_v2.csv"
+    assert no_ema_cutmix["model"]["architecture"] == "efficientnet_v2_s"
+    assert no_ema_cutmix["ema"]["enabled"] is False
+    assert no_ema_cutmix["cutmix"]["enabled"] is False
+    assert no_ema_cutmix["phone_aug"]["enabled"] is True
+
+    light_cfg = load_inherited_config(
+        REPO_ROOT / "ml" / "configs" / "experiment" / "b_v2_efficientnet_b0.yaml"
+    )
+    assert light_cfg["exp_name"] == "b_v2_light"
+    assert light_cfg["manifest_path"] == "data/manifest_v2.csv"
+    assert light_cfg["model"]["architecture"] == "efficientnet_b0"
+    assert light_cfg["ema"] == {"enabled": True, "decay": 0.999}
+    assert light_cfg["cutmix"] == {"enabled": True, "alpha": 0.4, "prob": 0.3}
+    assert light_cfg["phone_aug"]["enabled"] is True
+
+
+def test_efficientnet_b0_build_and_gradcam_target_layer():
+    """Verifies efficientnet_b0 builds cleanly, skips channels_last, and supports Grad-CAM."""
+    from pytorch_grad_cam import GradCAM
+    from pytorch_grad_cam.utils.model_targets import ClassifierOutputTarget
+
+    cfg = {"model": {"architecture": "efficientnet_b0", "dropout": 0.2}}
+    model = build_model(cfg, num_classes=38, pretrained=False).eval()
+    assert resolve_channels_last("auto", "efficientnet_b0") is False
+
+    x = torch.randn(1, 3, 224, 224)
+    with torch.no_grad():
+        out = model(x)
+    assert out.shape == (1, 38)
+
+    target_layers, reshape_transform = get_target_layers_and_transform(model, "efficientnet_b0")
+    assert target_layers == [model.features[-1]]
+    assert reshape_transform is None
+
+    with GradCAM(model=model, target_layers=target_layers, reshape_transform=reshape_transform) as cam:
+        heatmap = cam(input_tensor=x, targets=[ClassifierOutputTarget(0)])
+    assert heatmap.shape == (1, 224, 224)
+    assert np.all(np.isfinite(heatmap))
+
+
+def test_evaluate_tta_logit_averaging_and_cli_metadata(tmp_path, monkeypatch):
+    """Verifies 2x horizontal-flip TTA math in run_inference and --tta CLI metadata output."""
+    from torchvision import transforms
+
+    class AsymmetricSpatialModel(nn.Module):
+        def forward(self, x: torch.Tensor) -> torch.Tensor:
+            # Left-half mean vs right-half mean produces asymmetric logits under horizontal flip
+            w = x.shape[-1]
+            left = x[..., : w // 2].mean(dim=(1, 2, 3))
+            right = x[..., w // 2 :].mean(dim=(1, 2, 3))
+            return torch.stack([left - right, right - left, 0.5 * left], dim=-1)
+
+    class_to_idx = {"c_0": 0, "c_1": 1, "c_2": 2}
+    img_path = tmp_path / "asymmetric.png"
+    img = Image.new("RGB", (32, 32), color=(0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    draw.rectangle([0, 0, 15, 31], fill=(240, 20, 20))
+    draw.rectangle([16, 0, 31, 31], fill=(10, 20, 200))
+    img.save(img_path)
+
+    manifest_path = tmp_path / "manifest.csv"
+    with open(manifest_path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(
+            f,
+            fieldnames=["path", "source", "unified_label", "split", "group_id", "confidence_level", "pv_dup"],
+        )
+        writer.writeheader()
+        writer.writerow({
+            "path": str(img_path),
+            "source": "plantdoc",
+            "unified_label": "c_0",
+            "split": "field_test",
+            "group_id": "g_0",
+            "confidence_level": "high",
+            "pv_dup": "0",
+        })
+
+    tf = transforms.Compose([transforms.Resize((32, 32)), transforms.ToTensor()])
+    ds = ManifestDataset(
+        manifest_path=manifest_path,
+        splits=["field_test"],
+        transform=tf,
+        class_to_idx=class_to_idx,
+        use_cache=False,
+    )
+    asym_model = AsymmetricSpatialModel().eval()
+    tensor_x = ds[0][0].unsqueeze(0)
+    with torch.no_grad():
+        logits_orig = asym_model(tensor_x)
+        logits_flip = asym_model(torch.flip(tensor_x, dims=[-1]))
+        expected_notta = torch.softmax(logits_orig, dim=-1).numpy()
+        expected_tta = torch.softmax(0.5 * (logits_orig + logits_flip), dim=-1).numpy()
+
+    probs_notta = run_inference(asym_model, ds, torch.device("cpu"), use_cuda=False, tta=False)
+    probs_tta = run_inference(asym_model, ds, torch.device("cpu"), use_cuda=False, tta=True)
+    np.testing.assert_allclose(probs_notta, expected_notta, atol=1e-6)
+    np.testing.assert_allclose(probs_tta, expected_tta, atol=1e-6)
+    assert not np.allclose(probs_notta, probs_tta)
+
+    # CLI end-to-end test: default (--no-tta) vs --tta with --ensemble --out
+    run_dir = tmp_path / "runs" / "b_v2_light_efficientnet_b0" / "20261201_000000"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    ckpt_model = build_model({"model": {"architecture": "efficientnet_b0"}}, num_classes=3, pretrained=False)
+    ckpt_cfg = {"model": {"architecture": "efficientnet_b0"}, "img_size": 224, "preprocess": "squash"}
+    (run_dir / "config.yaml").write_text(
+        "model:\n  architecture: efficientnet_b0\nimg_size: 224\npreprocess: squash\nuse_cache: false\n",
+        encoding="utf-8",
+    )
+    torch.save(
+        {
+            "state_dict": ckpt_model.state_dict(),
+            "architecture": "efficientnet_b0",
+            "class_to_idx": class_to_idx,
+            "config": ckpt_cfg,
+        },
+        run_dir / "best.pth",
+    )
+
+    out_notta = tmp_path / "out_notta"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "ml/evaluate.py",
+            "--run",
+            str(run_dir),
+            "--sets",
+            "field_test",
+            "--manifest",
+            str(manifest_path),
+            "--device",
+            "cpu",
+            "--out",
+            str(out_notta),
+        ],
+    )
+    evaluate_main()
+    assert json.loads((run_dir / "eval" / "metrics.json").read_text(encoding="utf-8"))["tta"] is False
+    assert json.loads((out_notta / "comparison_summary.json").read_text(encoding="utf-8"))["tta"] is False
+
+    out_tta = tmp_path / "out_tta"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "ml/evaluate.py",
+            "--run",
+            str(run_dir),
+            "--ensemble",
+            "--tta",
+            "--sets",
+            "field_test",
+            "--manifest",
+            str(manifest_path),
+            "--device",
+            "cpu",
+            "--out",
+            str(out_tta),
+        ],
+    )
+    evaluate_main()
+    assert json.loads((run_dir / "eval" / "metrics.json").read_text(encoding="utf-8"))["tta"] is True
+    assert json.loads((out_tta / "eval" / "metrics.json").read_text(encoding="utf-8"))["tta"] is True
+    assert json.loads((out_tta / "comparison_summary.json").read_text(encoding="utf-8"))["tta"] is True
