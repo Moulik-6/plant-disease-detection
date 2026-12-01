@@ -646,6 +646,7 @@ def test_predict_rejects_flat_and_dark_frames_without_db_or_upload_storage(
             "store_images": 1,
             "upload_dir": str(upload_dir),
             "device": "cpu",
+            "quality_gate": {"enabled": False},
             "plant_gate": {"enabled": True},
         }),
         encoding="utf-8",
@@ -733,16 +734,239 @@ def test_static_ui_safety_and_localization():
         "error_load_history",
         "capture_tip",
         "request_gradcam_toggle",
+        "request_weather_toggle",
+        "plot_id_label",
+        "plot_id_placeholder",
         "status_not_a_plant",
+        "status_poor_quality",
+        "poor_quality_title",
         "not_a_plant_title",
         "not_a_plant_message",
+        "severity_heading",
+        "weather_heading",
+        "weather_safe",
+        "weather_hold",
+        "advisory_heading",
+        "feedback_prompt",
+        "feedback_correct",
+        "feedback_incorrect",
+        "history_plot_placeholder",
+        "history_filter_btn",
     )
     for lang in ("en", "te", "hi"):
         for key in required_keys:
             assert key in strings[lang] and strings[lang][key].strip()
 
     js_text = app_js_path.read_text(encoding="utf-8")
+    html_text = index_html_path.read_text(encoding="utf-8")
     assert "innerHTML" not in js_text
     assert "not_a_plant" in js_text
-    assert 'data-i18n="capture_tip"' in index_html_path.read_text(encoding="utf-8")
-    assert 'id="gradcam-request-toggle"' in index_html_path.read_text(encoding="utf-8")
+    assert "poor_quality" in js_text
+    assert "/feedback" in js_text
+    assert 'data-i18n="capture_tip"' in html_text
+    assert 'id="gradcam-request-toggle"' in html_text
+    assert 'id="weather-request-toggle"' in html_text
+    assert 'id="plot-id-input"' in html_text
+    assert 'id="feedback-section"' in html_text
+    assert 'id="history-plot-filter"' in html_text
+
+
+def test_predict_rejects_poor_quality_without_db_and_populates_severity(client, sample_leaf_bytes):
+    """Poor-quality photos return status='poor_quality' with retake_tip and skip DB; valid leaves return severity."""
+    from PIL import ImageFilter
+
+    client.delete("/history")
+
+    blurry_leaf = _make_leaf_image((160, 160), lesioned=True).filter(ImageFilter.GaussianBlur(radius=6))
+    blurry_bytes = _encode_image(blurry_leaf, fmt="PNG")
+    rej_resp = client.post("/predict", files={"image": ("blurry.png", blurry_bytes, "image/png")})
+    assert rej_resp.status_code == 200
+    rej_data = rej_resp.json()
+    assert rej_data["status"] == "poor_quality"
+    assert rej_data["is_plant"] is None
+    assert rej_data["rejection_reason"] == "image_too_blurry"
+    assert rej_data["message"]
+    assert rej_data["retake_tip"]
+    assert rej_data["severity"] is None
+    assert client.get("/history").json() == []
+
+    ok_resp = client.post(
+        "/predict",
+        files={"image": ("leaf.jpg", sample_leaf_bytes, "image/jpeg")},
+        data={"gradcam": "true"},
+    )
+    assert ok_resp.status_code == 200
+    ok_data = ok_resp.json()
+    assert ok_data["status"] in ("confident", "uncertain", "not_recognised")
+    assert ok_data["retake_tip"] is None
+    assert ok_data["severity"] is not None
+    assert ok_data["severity"]["tier"] in ("healthy", "mild", "moderate", "severe", "unknown")
+    assert ok_data["advisory"] is not None
+    assert ok_data["weather"] is None
+
+
+def test_plot_id_history_migration_and_filtering(synthetic_checkpoints_dir, tmp_path, monkeypatch, sample_leaf_bytes):
+    """Legacy SQLite DB without plot_id migrates safely and GET /history filters by plot_id."""
+    import sqlite3
+
+    legacy_db = tmp_path / "legacy.db"
+    with sqlite3.connect(str(legacy_db)) as conn:
+        conn.execute(
+            """
+            CREATE TABLE history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at TEXT NOT NULL,
+                predicted_class TEXT NOT NULL,
+                confidence REAL NOT NULL,
+                status TEXT NOT NULL,
+                model_name TEXT NOT NULL,
+                image_path TEXT
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO history (created_at, predicted_class, confidence, status, model_name, image_path)
+            VALUES ('2026-01-01T00:00:00+00:00', 'Tomato___healthy', 0.91, 'confident', 'resnet50', NULL)
+            """
+        )
+        conn.commit()
+
+    monkeypatch.setenv("APP_CHECKPOINTS", synthetic_checkpoints_dir["resnet_path"])
+    monkeypatch.setenv("APP_CALIBRATION", synthetic_checkpoints_dir["calib_path"])
+    monkeypatch.setenv("APP_DB", str(legacy_db))
+    monkeypatch.setenv("APP_FEEDBACK_DIR", str(tmp_path / "fb"))
+    monkeypatch.setenv("APP_DEVICE", "cpu")
+
+    test_app = create_app()
+    with TestClient(test_app) as c:
+        r_a = c.post(
+            "/predict",
+            files={"image": ("leaf.jpg", sample_leaf_bytes, "image/jpeg")},
+            data={"plot_id": "plot-A"},
+        )
+        assert r_a.status_code == 200
+
+        r_b = c.post(
+            "/predict",
+            files={"image": ("leaf.jpg", sample_leaf_bytes, "image/jpeg")},
+            data={"plot_id": "plot-B"},
+        )
+        assert r_b.status_code == 200
+
+        all_hist = c.get("/history").json()
+        assert len(all_hist) == 3
+
+        only_a = c.get("/history", params={"plot_id": "plot-A"}).json()
+        assert len(only_a) == 1
+        assert only_a[0]["plot_id"] == "plot-A"
+
+        only_b = c.get("/history", params={"plot_id": "plot-B"}).json()
+        assert len(only_b) == 1
+        assert only_b[0]["plot_id"] == "plot-B"
+
+
+def test_predict_with_mocked_weather_and_graceful_fallback(client, sample_leaf_bytes, monkeypatch):
+    """Optional lat/lon populates weather on /predict and degrades gracefully on error."""
+    import urllib.error
+    import urllib.request
+
+    class _FakeResp:
+        def __init__(self, payload: dict):
+            self._raw = json.dumps(payload).encode("utf-8")
+
+        def read(self):
+            return self._raw
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    monkeypatch.setattr(
+        urllib.request,
+        "urlopen",
+        lambda req, timeout=2.5: _FakeResp({
+            "hourly": {
+                "precipitation_probability": [15] * 48,
+                "wind_speed_10m": [10.0] * 48,
+                "relative_humidity_2m": [84] * 48,
+            }
+        }),
+    )
+
+    resp = client.post(
+        "/predict",
+        files={"image": ("leaf.jpg", sample_leaf_bytes, "image/jpeg")},
+        data={"lat": "17.385", "lon": "78.4867"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["weather"] is not None
+    assert body["weather"]["available"] is True
+    assert body["weather"]["spray_safe"] is True
+    assert body["weather"]["fungal_risk_alert"] is True
+    assert body["weather"]["source"] == "open-meteo"
+
+    # Network failure still returns 200 with available=False
+    monkeypatch.setattr(
+        urllib.request,
+        "urlopen",
+        lambda req, timeout=2.5: (_ for _ in ()).throw(urllib.error.URLError("offline")),
+    )
+    resp_offline = client.post(
+        "/predict",
+        files={"image": ("leaf.jpg", sample_leaf_bytes, "image/jpeg")},
+        data={"lat": "17.385", "lon": "78.4867"},
+    )
+    assert resp_offline.status_code == 200
+    body_offline = resp_offline.json()
+    assert body_offline["weather"]["available"] is False
+    assert body_offline["weather"]["spray_safe"] is None
+
+
+def test_feedback_endpoint_persists_sqlite_and_jsonl(synthetic_checkpoints_dir, tmp_path, monkeypatch):
+    """POST /feedback writes to SQLite feedback table and appends JSONL to feedback_dir."""
+    from app.db import get_feedback
+
+    db_file = tmp_path / "fb_app.db"
+    fb_dir = tmp_path / "feedback_out"
+    monkeypatch.setenv("APP_CHECKPOINTS", synthetic_checkpoints_dir["resnet_path"])
+    monkeypatch.setenv("APP_CALIBRATION", synthetic_checkpoints_dir["calib_path"])
+    monkeypatch.setenv("APP_DB", str(db_file))
+    monkeypatch.setenv("APP_FEEDBACK_DIR", str(fb_dir))
+    monkeypatch.setenv("APP_DEVICE", "cpu")
+
+    test_app = create_app()
+    with TestClient(test_app) as fb_client:
+        res = fb_client.post(
+            "/feedback",
+            json={
+                "request_id": "req-123",
+                "predicted_class": "Tomato___Early_blight",
+                "is_correct": False,
+                "corrected_label": "Tomato___Septoria_leaf_spot",
+                "notes": "Small gray centers with black pycnidia",
+                "plot_id": "north-plot-2",
+            },
+        )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["status"] == "recorded"
+        assert body["is_correct"] is False
+        assert body["corrected_label"] == "Tomato___Septoria_leaf_spot"
+        assert body["plot_id"] == "north-plot-2"
+        assert body["queued_jsonl"] is True
+
+        rows = get_feedback(str(db_file), plot_id="north-plot-2")
+        assert len(rows) == 1
+        assert rows[0]["request_id"] == "req-123"
+        assert rows[0]["corrected_label"] == "Tomato___Septoria_leaf_spot"
+
+        jsonl_path = fb_dir / "feedback_queue.jsonl"
+        assert jsonl_path.is_file()
+        lines = [json.loads(line) for line in jsonl_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        assert len(lines) == 1
+        assert lines[0]["predicted_class"] == "Tomato___Early_blight"
+        assert lines[0]["plot_id"] == "north-plot-2"

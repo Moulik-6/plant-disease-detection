@@ -36,6 +36,12 @@ store_images: 0
 # Upload directory when store_images is 1
 upload_dir: "app/uploads"
 
+# Directory for active-learning feedback queue JSONL (app/feedback_queue.jsonl). Overridden by APP_FEEDBACK_DIR.
+feedback_dir: "app"
+
+# Timeout (seconds) for optional Open-Meteo spray-window check when lat/lon are provided
+weather_timeout_sec: 2.5
+
 # Security constraints
 max_upload_bytes: 5242880 # 5 MB (5 * 1024 * 1024)
 max_image_pixels: 25000000 # 25 Megapixels (5000 x 5000)
@@ -53,6 +59,18 @@ light_default_uncertain_threshold: 0.5024
 
 # CORS Origins (empty list = disabled). Overridden by env var APP_CORS_ORIGINS.
 cors_origins: []
+
+# Photo quality gatekeeper (Stage 1 brightness, exposure clipping, and focus blur check)
+quality_gate:
+  enabled: true
+  analysis_size: 160
+  min_mean_brightness: 35.0
+  max_mean_brightness: 242.0
+  underexposed_pixel_max: 20.0
+  overexposed_pixel_min: 250.0
+  max_underexposed_ratio: 0.70
+  max_overexposed_ratio: 0.60
+  min_blur_score: 3.0
 
 # Non-plant image gatekeeper (fast HSV/ExG/texture pre-check before ensemble inference)
 plant_gate:

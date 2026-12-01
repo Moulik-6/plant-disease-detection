@@ -73,6 +73,39 @@ def _validate_weight_list(weights: List[float], label: str = "weights") -> List[
     return cleaned
 
 
+class QualityGateSettings(BaseModel):
+    """Typed configuration for the pre-inference photo quality gatekeeper."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    analysis_size: int = Field(default=160, ge=16, le=2048)
+    min_mean_brightness: float = Field(default=35.0, ge=0.0, le=255.0)
+    max_mean_brightness: float = Field(default=242.0, ge=0.0, le=255.0)
+    underexposed_pixel_max: float = Field(default=20.0, ge=0.0, le=255.0)
+    overexposed_pixel_min: float = Field(default=250.0, ge=0.0, le=255.0)
+    max_underexposed_ratio: float = Field(default=0.70, ge=0.0, le=1.0)
+    max_overexposed_ratio: float = Field(default=0.60, ge=0.0, le=1.0)
+    min_blur_score: float = Field(default=3.0, ge=0.0)
+
+    @field_validator("enabled", mode="before")
+    @classmethod
+    def _validate_enabled(cls, v: Any) -> bool:
+        return parse_bool_value(v, "quality_gate.enabled")
+
+    @model_validator(mode="after")
+    def _validate_ranges(self) -> "QualityGateSettings":
+        if self.min_mean_brightness > self.max_mean_brightness:
+            raise ValueError(
+                "quality_gate.min_mean_brightness must be <= quality_gate.max_mean_brightness."
+            )
+        if self.underexposed_pixel_max > self.overexposed_pixel_min:
+            raise ValueError(
+                "quality_gate.underexposed_pixel_max must be <= quality_gate.overexposed_pixel_min."
+            )
+        return self
+
+
 class PlantGateSettings(BaseModel):
     """Typed configuration for the pre-inference HSV/ExG non-plant gatekeeper."""
 
@@ -209,9 +242,12 @@ class AppSettings(BaseModel):
     device: str = "auto"
     store_images: bool = False
     upload_dir: str = "app/uploads"
+    feedback_dir: str = "app"
+    weather_timeout_sec: float = Field(default=2.5, gt=0.0, le=30.0)
     max_upload_bytes: int = Field(default=5242880, gt=0)
     max_image_pixels: int = Field(default=25000000, gt=0)
     cors_origins: List[str] = Field(default_factory=list)
+    quality_gate: QualityGateSettings = Field(default_factory=QualityGateSettings)
     plant_gate: PlantGateSettings = Field(default_factory=PlantGateSettings)
     caution_text: str = DEFAULT_CAUTION_TEXT
 
@@ -472,6 +508,8 @@ def load_settings(
             data["db_path"] = environ["APP_DB"].strip()
         if "APP_UPLOAD_DIR" in environ and environ["APP_UPLOAD_DIR"].strip() != "":
             data["upload_dir"] = environ["APP_UPLOAD_DIR"].strip()
+        if "APP_FEEDBACK_DIR" in environ and environ["APP_FEEDBACK_DIR"].strip() != "":
+            data["feedback_dir"] = environ["APP_FEEDBACK_DIR"].strip()
         if "APP_STORE_IMAGES" in environ and environ["APP_STORE_IMAGES"].strip() != "":
             data["store_images"] = environ["APP_STORE_IMAGES"].strip()
         if "APP_TTA" in environ and environ["APP_TTA"].strip() != "":

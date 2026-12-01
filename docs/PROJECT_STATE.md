@@ -1,9 +1,9 @@
 # Project State
 
-> Updated: 2026-11-30 | Branch: `main` (Step 2B: PlantWild v2 ingestion)
+> Updated: 2026-12-01 | Branch: `main` (Real-World Decision-Support Backend & UI Complete)
 
 ## Current Architecture & Defaults (`app/config.yaml`)
-- **Stack**: Python 3.12 (`.venv`), PyTorch 2.5.1, FastAPI (`app/main.py`, `app/pipeline.py`, `app/settings.py`, `app/predictor.py`, `app/plant_gate.py`), SQLite (`app/db.py`), localized vanilla JS/HTML/CSS UI (`app/static/`, `en`/`te`/`hi`).
+- **Stack**: Python 3.12 (`.venv`), PyTorch 2.5.1, FastAPI (`app/main.py`, `app/pipeline.py`, `app/settings.py`, `app/predictor.py`, `app/quality_gate.py`, `app/plant_gate.py`, `app/severity.py`, `app/advisory.py`, `app/weather.py`), SQLite (`app/db.py`), localized vanilla JS/HTML/CSS UI (`app/static/`, `en`/`te`/`hi`).
 - **Default (`ensemble`)**: Regime-B 3-model ensemble (`b_mixed_resnet50`, `b_mixed_efficientnet_v2_s`, `b_mixed_vit_b_16`), calibration `results/stage2/calibration/b_ensemble.json` ($T = 0.9078$, `confident >= 0.6782`, `uncertain >= 0.4290`).
 - **Light (`APP_MODE=light`)**: Single `b_mixed_efficientnet_v2_s`, `results/stage2/calibration/b_effnet.json` ($T = 1.0675$, `confident >= 0.8042`, `uncertain >= 0.5024`).
 
@@ -21,7 +21,10 @@
 - **`20a6814` + `38e7836` (Restructure Step 1B complete)**: Added Pydantic v2 settings validation (`app/settings.py`), decoupled `DiagnosisPipeline` (`app/pipeline.py`) + single structured JSON `/predict` logs, weighted ensemble + 2x TTA (`tta: false` default), and CI env isolation.
 - **`e366e98` (Step 2A)**: Added `ModelEMA` (`ml/train.py`), light CutMix (`alpha: 0.4, prob: 0.3`), phone-camera training augmentations (`ml/src/datasets.py`), 40-epoch `b_v2_*` configs, simplex ensemble weight optimization (`--optimize-weights`), and Energy OOD scoring (`ml/analysis/calibrate.py`).
 - **Step 2B (PlantWild v2 ingestion & manifest wiring)**: Added `ml/data/ingest_plantwild_v2.py` for SHA256 + 64-bit pHash deduplicated ingestion strictly into `field_train` (skipping unmapped classes, tracking missing existing files without crashing), registered `plantwild_v2` in `ml/src/datasets.py`, and wired `b_v2_*` configs to `data/manifest_v2.csv`.
-- **Verification**: `ruff check app ml tests` clean (`0` errors); `85/85` tests passing (`43` in `tests/app/` + `42` in `--ignore=tests/app`).
+- **Stage 1 & Stage 3 Decision-Support (`quality_gate` + `severity`)**: Added `app/quality_gate.py` (`QualityGateSettings`, `enabled: true`, `poor_quality` short-circuit with `retake_tip`) and `app/severity.py` (HSV/ExG + optional Grad-CAM severity proxy) wired into `DiagnosisPipeline`, `PredictionResponse`, and structured `/predict` logs.
+- **Stage 4 IPM Advisory, Weather Guard & Feedback (`advisory` + `weather` + `db`)**: Added 38-class `app/knowledge/ipm_cards.yaml` + `app/advisory.py` (severity/confidence-gated IPM & safe triage), `app/weather.py` (Open-Meteo spray-window & 48h humidity risk with graceful fallback), `plot_id` history migration/filtering, and `POST /feedback` (SQLite + `feedback_queue.jsonl`).
+- **Decision-Support UI (`app/static/`)**: Added optional `plot_id` & geolocation weather toggle, `poor_quality` retake banner, severity badge, weather spray-window banner, grounded IPM/triage advisory blocks, feedback widget (`POST /feedback`), and `plot_id` history filter localized across `en`/`te`/`hi` with XSS-safe DOM updates.
+- **Verification**: `ruff check app/ tests/` clean (`0` errors); `110/110` tests passing (`68` in `tests/app/` + `42` ML/regression tests).
 
 ## Next Planned Milestones (Target code/model freeze: 2026-12-12)
 1. **Regime B v2 training sprint (AWS)**: Run `b_v2_*` 40-epoch training with deduplicated PlantWild v2, calibrate with `--optimize-weights`, and freeze weights.

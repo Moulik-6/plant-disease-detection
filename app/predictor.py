@@ -449,10 +449,12 @@ class PlantDiseasePredictor:
             "gradcam_image": gradcam_b64,
         }
 
-    def generate_gradcam(self, pil_image: Image.Image, target_class: Optional[int] = None) -> bytes:
+    def generate_gradcam_with_heatmap(
+        self, pil_image: Image.Image, target_class: Optional[int] = None
+    ) -> Tuple[bytes, np.ndarray]:
         """
-        Generates Grad-CAM heatmap overlay for the input image.
-        Returns PNG bytes directly.
+        Generates Grad-CAM heatmap overlay and returns both PNG bytes and the
+        (224, 224) float32 grayscale saliency map.
         Raises NotImplementedError if any model is a dual-backbone fusion model.
         """
         if not self.models:
@@ -495,4 +497,13 @@ class PlantDiseasePredictor:
         buf = io.BytesIO()
         pil_vis = Image.fromarray(visualization)
         pil_vis.save(buf, format="PNG")
-        return buf.getvalue()
+        return buf.getvalue(), np.asarray(grayscale_cam, dtype=np.float32)
+
+    def generate_gradcam(self, pil_image: Image.Image, target_class: Optional[int] = None) -> bytes:
+        """
+        Generates Grad-CAM heatmap overlay for the input image.
+        Returns PNG bytes directly.
+        Raises NotImplementedError if any model is a dual-backbone fusion model.
+        """
+        cam_bytes, _ = self.generate_gradcam_with_heatmap(pil_image, target_class=target_class)
+        return cam_bytes

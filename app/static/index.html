@@ -69,6 +69,17 @@
                 <span class="slider" aria-hidden="true"></span>
               </span>
             </div>
+            <div class="request-option-row">
+              <label for="weather-request-toggle" data-i18n="request_weather_toggle">Include local weather check</label>
+              <span class="switch">
+                <input type="checkbox" id="weather-request-toggle" role="switch">
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </div>
+            <div class="request-input-row">
+              <label for="plot-id-input" data-i18n="plot_id_label">Plot / Field ID (optional)</label>
+              <input type="text" id="plot-id-input" maxlength="64" data-i18n-placeholder="plot_id_placeholder" placeholder="e.g., North-Block-2">
+            </div>
             <button class="btn btn-primary" id="btn-classify">
               <span id="classify-btn-text" data-i18n="classify_button">Analyze Crop Health</span>
             </button>
@@ -97,16 +108,46 @@
           </div>
         </div>
 
-        <!-- Low-Confidence Capture Tip -->
+        <!-- Low-Confidence / Rejection Capture Tip -->
         <div class="capture-tip-banner" id="capture-tip-banner" role="status" style="display: none;">
           <span class="caution-icon" aria-hidden="true">💡</span>
-          <span id="capture-tip-text" data-i18n="capture_tip">Tip: Center a single leaf in clear light and avoid cluttered backgrounds.</span>
+          <div class="capture-tip-body">
+            <span id="capture-tip-text" data-i18n="capture_tip">Tip: Center a single leaf in clear light and avoid cluttered backgrounds.</span>
+            <p class="retake-tip-text" id="retake-tip-text" style="display: none;"></p>
+          </div>
+        </div>
+
+        <!-- Heuristic Severity Badge -->
+        <div class="severity-box" id="severity-box" style="display: none;">
+          <div class="severity-header">
+            <span class="section-subtitle" style="margin: 0;" data-i18n="severity_heading">Estimated Leaf Severity</span>
+            <span class="severity-badge" id="severity-badge"></span>
+          </div>
+          <p class="severity-note" id="severity-note"></p>
+        </div>
+
+        <!-- Local Weather Spray-Window Banner -->
+        <div class="weather-banner" id="weather-banner" style="display: none;">
+          <div class="weather-header">
+            <span class="section-subtitle" style="margin: 0;" data-i18n="weather_heading">Local Spray-Window Check</span>
+            <span class="weather-badge" id="weather-badge"></span>
+          </div>
+          <p class="weather-advice" id="weather-advice"></p>
+          <div class="weather-chips" id="weather-chips"></div>
         </div>
 
         <!-- Top 3 Differential Diagnoses -->
         <div class="differential-section">
           <h3 class="section-subtitle" data-i18n="differential_diagnoses">Top 3 Differential Diagnoses</h3>
           <div class="diff-list" id="diff-list-container"></div>
+        </div>
+
+        <!-- IPM Field Advisory -->
+        <div class="advisory-section" id="advisory-section" style="display: none;">
+          <h3 class="section-subtitle" data-i18n="advisory_heading">IPM Field Advisory</h3>
+          <p class="advisory-summary" id="advisory-summary"></p>
+          <div id="advisory-blocks"></div>
+          <div class="advisory-safety-note" id="advisory-safety-note" style="display: none;"></div>
         </div>
 
         <!-- Grad-CAM Saliency Explanation -->
@@ -129,6 +170,27 @@
             </div>
           </div>
         </div>
+
+        <!-- Active-Learning Feedback Widget -->
+        <div class="feedback-section" id="feedback-section" style="display: none;">
+          <p class="section-subtitle" data-i18n="feedback_prompt">Was this diagnosis helpful?</p>
+          <div class="feedback-actions">
+            <button type="button" class="btn btn-secondary feedback-btn" id="btn-feedback-correct">
+              <span>👍</span>
+              <span data-i18n="feedback_correct">Correct</span>
+            </button>
+            <button type="button" class="btn btn-secondary feedback-btn" id="btn-feedback-incorrect">
+              <span>👎</span>
+              <span data-i18n="feedback_incorrect">Incorrect</span>
+            </button>
+          </div>
+          <div class="feedback-correction-box" id="feedback-correction-box" style="display: none;">
+            <select id="feedback-corrected-select" aria-label="Corrected class"></select>
+            <textarea id="feedback-notes-input" rows="2" maxlength="400" data-i18n-placeholder="feedback_notes_placeholder" placeholder="Add field observations (optional)..."></textarea>
+            <button type="button" class="btn btn-primary" id="btn-feedback-submit" data-i18n="feedback_submit">Submit Feedback</button>
+          </div>
+          <p class="feedback-status-msg" id="feedback-status-msg" style="display: none;"></p>
+        </div>
       </section>
     </main>
 
@@ -140,6 +202,10 @@
           <button class="btn btn-secondary" id="btn-clear-history" style="min-height: 36px; padding: 6px 12px; font-size: 0.8rem; width: auto;" data-i18n="clear_history">
             Clear History
           </button>
+        </div>
+        <div class="history-filter-row">
+          <input type="text" id="history-plot-filter" maxlength="64" data-i18n-placeholder="history_plot_placeholder" placeholder="Filter by Plot / Field ID">
+          <button type="button" class="btn btn-secondary" id="btn-filter-history" data-i18n="history_filter_btn">Filter</button>
         </div>
         <div id="history-container">
           <div class="empty-state" data-i18n="history_empty">No prior scans recorded yet.</div>

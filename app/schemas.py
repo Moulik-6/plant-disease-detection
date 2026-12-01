@@ -53,9 +53,44 @@ class Top3Item(BaseModel):
     probability: float = Field(..., examples=[0.9234])
 
 
+class SeverityInfo(BaseModel):
+    tier: str = Field(..., examples=["moderate"])
+    affected_area_pct: Optional[float] = Field(default=None, examples=[24.5])
+    method: str = Field(..., examples=["hsv_foliage_proxy"])
+    note: str
+
+
+class AdvisoryInfo(BaseModel):
+    class_name: str
+    crop: str
+    condition: str
+    healthy: bool
+    advisory_mode: str = Field(..., examples=["cultural_first"])
+    summary: str
+    symptoms_to_verify: List[str] = Field(default_factory=list)
+    cultural_controls: List[str] = Field(default_factory=list)
+    organic_biological: List[str] = Field(default_factory=list)
+    chemical_active_ingredients: List[str] = Field(default_factory=list)
+    prevention: List[str] = Field(default_factory=list)
+    triage_steps: List[str] = Field(default_factory=list)
+    safety_note: str
+
+
+class WeatherInfo(BaseModel):
+    available: bool
+    spray_safe: Optional[bool] = None
+    spray_advice: str
+    fungal_risk_alert: bool = False
+    max_precip_prob_24h: Optional[float] = None
+    max_wind_kmh_24h: Optional[float] = None
+    max_humidity_48h: Optional[float] = None
+    source: str = "open-meteo"
+    note: Optional[str] = None
+
+
 class PredictionResponse(BaseModel):
     request_id: Optional[str] = Field(default=None, examples=["f81d4fae-7dec-11d0-a765-00a0c91e6bf6"])
-    is_plant: bool = Field(
+    is_plant: Optional[bool] = Field(
         default=True,
         description="Whether the uploaded image passed the pre-inference non-plant leaf gatekeeper",
     )
@@ -67,7 +102,7 @@ class PredictionResponse(BaseModel):
     status: str = Field(
         ...,
         examples=["confident"],
-        description="'confident', 'uncertain', 'not_recognised', or 'not_a_plant'",
+        description="'confident', 'uncertain', 'not_recognised', 'not_a_plant', or 'poor_quality'",
     )
     top3: List[Top3Item] = Field(default_factory=list)
     top_3: Optional[List[Top3Item]] = Field(default=None)
@@ -85,11 +120,27 @@ class PredictionResponse(BaseModel):
     )
     rejection_reason: Optional[str] = Field(
         default=None,
-        description="Short reason code when rejected as non-plant before model inference",
+        description="Short reason code when rejected before model inference",
     )
     message: Optional[str] = Field(
         default=None,
-        description="Human-readable guidance message when rejected as non-plant",
+        description="Human-readable guidance message when rejected before model inference",
+    )
+    retake_tip: Optional[str] = Field(
+        default=None,
+        description="Actionable photography retake tip when rejected by the quality gate",
+    )
+    severity: Optional[SeverityInfo] = Field(
+        default=None,
+        description="Heuristic leaf severity proxy for diagnosed images",
+    )
+    advisory: Optional[AdvisoryInfo] = Field(
+        default=None,
+        description="Grounded 38-class IPM advisory or uncertain triage guidance",
+    )
+    weather: Optional[WeatherInfo] = Field(
+        default=None,
+        description="Optional Open-Meteo local spray-window and humidity risk advisory",
     )
 
 
@@ -105,6 +156,7 @@ class HistoryItem(BaseModel):
     status: str
     model_name: str
     image_path: Optional[str] = None
+    plot_id: Optional[str] = None
 
 
 class HistoryResponse(BaseModel):
@@ -115,6 +167,28 @@ class HistoryResponse(BaseModel):
 class DeleteHistoryResponse(BaseModel):
     status: str = Field("deleted", examples=["deleted"])
     count: int = Field(..., examples=[5])
+
+
+class FeedbackRequest(BaseModel):
+    request_id: Optional[str] = None
+    predicted_class: str = Field(..., min_length=1)
+    is_correct: bool
+    corrected_label: Optional[str] = None
+    notes: Optional[str] = None
+    plot_id: Optional[str] = None
+
+
+class FeedbackResponse(BaseModel):
+    id: int
+    status: str = Field("recorded", examples=["recorded"])
+    request_id: Optional[str] = None
+    predicted_class: str
+    corrected_label: Optional[str] = None
+    is_correct: bool
+    notes: Optional[str] = None
+    plot_id: Optional[str] = None
+    created_at: str
+    queued_jsonl: bool = True
 
 
 class ErrorResponse(BaseModel):

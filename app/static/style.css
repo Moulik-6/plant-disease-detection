@@ -288,6 +288,37 @@ p.app-subtitle {
   cursor: pointer;
 }
 
+.request-input-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  background-color: var(--bg-color);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  text-align: left;
+}
+
+.request-input-row label {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.request-input-row input,
+.history-filter-row input,
+.feedback-correction-box select,
+.feedback-correction-box textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background-color: var(--surface-color);
+  color: var(--text-main);
+  font-size: 0.9rem;
+  font-family: inherit;
+}
+
 .capture-tip-banner {
   display: flex;
   align-items: flex-start;
@@ -300,6 +331,17 @@ p.app-subtitle {
   font-size: 0.85rem;
   font-weight: 500;
   margin-bottom: 14px;
+}
+
+.capture-tip-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.retake-tip-text {
+  font-size: 0.85rem;
+  font-weight: 600;
 }
 
 /* Results Card */
@@ -343,7 +385,8 @@ p.app-subtitle {
   color: var(--status-not-rec-text);
 }
 
-.status-not_a_plant {
+.status-not_a_plant,
+.status-poor_quality {
   background-color: var(--caution-bg);
   color: var(--caution-text);
   border: 1px solid var(--caution-border);
@@ -398,8 +441,182 @@ p.app-subtitle {
 }
 
 .progress-fill.not_recognised,
-.progress-fill.not_a_plant {
+.progress-fill.not_a_plant,
+.progress-fill.poor_quality {
   background-color: var(--status-not-rec-bar);
+}
+
+/* Severity & Weather Banners */
+.severity-box,
+.weather-banner {
+  padding: 12px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-color);
+}
+
+.severity-header,
+.weather-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.severity-badge,
+.weather-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.severity-healthy,
+.weather-safe {
+  background-color: var(--status-confident-bg);
+  color: var(--status-confident-text);
+}
+
+.severity-mild,
+.severity-moderate {
+  background-color: var(--status-uncertain-bg);
+  color: var(--status-uncertain-text);
+}
+
+.severity-severe,
+.weather-hold {
+  background-color: var(--status-not-rec-bg);
+  color: var(--status-not-rec-text);
+}
+
+.severity-note,
+.weather-advice {
+  font-size: 0.83rem;
+  color: var(--text-muted);
+}
+
+.weather-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.weather-chip {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background-color: var(--surface-color);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+}
+
+.weather-chip-alert {
+  background-color: var(--caution-bg);
+  border-color: var(--caution-border);
+  color: var(--caution-text);
+}
+
+/* Advisory Section */
+.advisory-section {
+  border-top: 1px solid var(--border-color);
+  padding-top: 14px;
+  margin-top: 14px;
+}
+
+.advisory-summary {
+  font-size: 0.88rem;
+  color: var(--text-main);
+  margin-bottom: 10px;
+  font-weight: 500;
+}
+
+.advisory-block {
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-color);
+  border: 1px solid var(--border-color);
+}
+
+.advisory-block-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-main);
+  margin-bottom: 6px;
+}
+
+.advisory-list {
+  margin-left: 18px;
+  font-size: 0.84rem;
+  color: var(--text-main);
+}
+
+.advisory-list li {
+  margin-bottom: 4px;
+}
+
+.advisory-safety-note {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background-color: var(--caution-bg);
+  border: 1px solid var(--caution-border);
+  color: var(--caution-text);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+/* Feedback Widget */
+.feedback-section {
+  border-top: 1px solid var(--border-color);
+  padding-top: 14px;
+  margin-top: 14px;
+}
+
+.feedback-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.feedback-btn {
+  min-height: 40px;
+  padding: 8px 12px;
+  font-size: 0.88rem;
+}
+
+.feedback-correction-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.feedback-status-msg {
+  margin-top: 10px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.history-filter-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.history-filter-row .btn {
+  width: auto;
+  min-height: 38px;
+  padding: 6px 14px;
+  font-size: 0.85rem;
 }
 
 /* Top 3 Differential Diagnoses */

@@ -1,12 +1,15 @@
 /**
  * AgriScan Client Application
- * Mobile-first responsive frontend logic and localization engine.
+ * Mobile-first responsive frontend logic, decision-support views, and localization engine.
  */
 
 let currentLang = "en";
 let stringsData = {};
 let selectedFile = null;
 let currentPrediction = null;
+let lastSubmittedPlotId = null;
+let classesCache = null;
+let feedbackSubmitted = false;
 
 // Initialize on DOM load
 document.addEventListener("DOMContentLoaded", async () => {
@@ -31,7 +34,7 @@ async function loadStrings() {
 }
 
 /**
- * Updates DOM text contents based on current language.
+ * Updates DOM text contents and placeholders based on current language.
  */
 function applyTranslations() {
   document.documentElement.lang = currentLang;
@@ -42,6 +45,17 @@ function applyTranslations() {
       el.textContent = langTable[key];
     }
   });
+
+  document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+    const key = el.getAttribute("data-i18n-placeholder");
+    if (langTable[key]) {
+      el.placeholder = langTable[key];
+    }
+  });
+
+  if (classesCache) {
+    populateCorrectedSelect(classesCache);
+  }
 
   if (currentPrediction) {
     updateResultCard(currentPrediction);
@@ -65,7 +79,12 @@ function initUIEvents() {
   const tabDiagnose = document.getElementById("tab-btn-diagnose");
   const tabHistory = document.getElementById("tab-btn-history");
   const btnClearHistory = document.getElementById("btn-clear-history");
+  const btnFilterHistory = document.getElementById("btn-filter-history");
+  const historyPlotInput = document.getElementById("history-plot-filter");
   const gradcamToggle = document.getElementById("gradcam-toggle");
+  const btnFeedbackCorrect = document.getElementById("btn-feedback-correct");
+  const btnFeedbackIncorrect = document.getElementById("btn-feedback-incorrect");
+  const btnFeedbackSubmit = document.getElementById("btn-feedback-submit");
 
   btnCamera.addEventListener("click", () => cameraInput.click());
   btnUpload.addEventListener("click", () => fileInput.click());
@@ -82,11 +101,32 @@ function initUIEvents() {
   });
 
   btnClearHistory.addEventListener("click", handleClearHistory);
+  if (btnFilterHistory) {
+    btnFilterHistory.addEventListener("click", loadHistory);
+  }
+  if (historyPlotInput) {
+    historyPlotInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        loadHistory();
+      }
+    });
+  }
 
   gradcamToggle.addEventListener("change", (e) => {
     const viewers = document.getElementById("gradcam-viewers");
     viewers.style.display = e.target.checked ? "grid" : "none";
   });
+
+  if (btnFeedbackCorrect) {
+    btnFeedbackCorrect.addEventListener("click", () => submitFeedback(true));
+  }
+  if (btnFeedbackIncorrect) {
+    btnFeedbackIncorrect.addEventListener("click", handleIncorrectFeedbackClick);
+  }
+  if (btnFeedbackSubmit) {
+    btnFeedbackSubmit.addEventListener("click", () => submitFeedback(false));
+  }
 }
 
 /**
@@ -139,6 +179,7 @@ function handleFileSelect(file) {
 
   resultsCard.style.display = "none";
   currentPrediction = null;
+  feedbackSubmitted = false;
 
   const reader = new FileReader();
   reader.onload = (e) => {
@@ -162,6 +203,27 @@ function formatDiagnosisLabel(crop, condition, predictedClass = "") {
 }
 
 /**
+ * Requests browser geolocation only when opted in; resolves null if denied/unavailable.
+ */
+function getOptionalCoordinates() {
+  if (!navigator.geolocation) {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        resolve({
+          lat: pos.coords.latitude,
+          lon: pos.coords.longitude,
+        });
+      },
+      () => resolve(null),
+      { enableHighAccuracy: false, timeout: 4000, maximumAge: 300000 }
+    );
+  });
+}
+
+/**
  * Executes API diagnosis request.
  */
 async function handleClassification() {
@@ -170,9 +232,14 @@ async function handleClassification() {
   const btnClassify = document.getElementById("btn-classify");
   const btnText = document.getElementById("classify-btn-text");
   const gradcamRequestToggle = document.getElementById("gradcam-request-toggle");
+  const weatherRequestToggle = document.getElementById("weather-request-toggle");
+  const plotIdInput = document.getElementById("plot-id-input");
+
   const originalText = getTranslation("classify_button", "Analyze Crop Health");
   const analyzingText = getTranslation("analyzing", "Analyzing leaf symptoms...");
   const includeGradcam = gradcamRequestToggle ? Boolean(gradcamRequestToggle.checked) : false;
+  const includeWeather = weatherRequestToggle ? Boolean(weatherRequestToggle.checked) : false;
+  const plotIdVal = plotIdInput ? plotIdInput.value.trim() : "";
 
   btnClassify.disabled = true;
   const spinner = document.createElement("span");
@@ -182,8 +249,19 @@ async function handleClassification() {
   const formData = new FormData();
   formData.append("image", selectedFile);
   formData.append("gradcam", includeGradcam ? "true" : "false");
+  if (plotIdVal) {
+    formData.append("plot_id", plotIdVal);
+  }
 
   try {
+    if (includeWeather) {
+      const coords = await getOptionalCoordinates();
+      if (coords) {
+        formData.append("lat", String(coords.lat));
+        formData.append("lon", String(coords.lon));
+      }
+    }
+
     const res = await fetch("/predict", {
       method: "POST",
       body: formData,
@@ -196,6 +274,9 @@ async function handleClassification() {
 
     const data = await res.json();
     currentPrediction = data;
+    lastSubmittedPlotId = plotIdVal || null;
+    resetFeedbackWidget();
+
     const gradcamToggle = document.getElementById("gradcam-toggle");
     if (gradcamToggle) {
       gradcamToggle.checked = Boolean(includeGradcam && data.gradcam_image);
@@ -214,7 +295,162 @@ async function handleClassification() {
 }
 
 /**
- * Populates results card with prediction metrics and Grad-CAM preview.
+ * Renders severity badge and proxy note.
+ */
+function renderSeverity(severity) {
+  const box = document.getElementById("severity-box");
+  const badge = document.getElementById("severity-badge");
+  const noteEl = document.getElementById("severity-note");
+  if (!box || !badge || !noteEl) return;
+
+  if (!severity || !severity.tier || severity.tier === "unknown") {
+    box.style.display = "none";
+    return;
+  }
+
+  const tierKey = `severity_${severity.tier}`;
+  const tierLabel = getTranslation(tierKey, severity.tier);
+  const pctSuffix =
+    typeof severity.affected_area_pct === "number"
+      ? ` (${severity.affected_area_pct}%)`
+      : "";
+
+  badge.className = `severity-badge severity-${severity.tier}`;
+  badge.textContent = `${tierLabel}${pctSuffix}`;
+  noteEl.textContent = severity.note || "";
+  box.style.display = "block";
+}
+
+/**
+ * Renders Open-Meteo spray-window banner when weather.available === true.
+ */
+function renderWeather(weather) {
+  const banner = document.getElementById("weather-banner");
+  const badge = document.getElementById("weather-badge");
+  const adviceEl = document.getElementById("weather-advice");
+  const chipsEl = document.getElementById("weather-chips");
+  if (!banner || !badge || !adviceEl || !chipsEl) return;
+
+  if (!weather || weather.available !== true) {
+    banner.style.display = "none";
+    chipsEl.replaceChildren();
+    return;
+  }
+
+  const isSafe = weather.spray_safe === true;
+  badge.className = `weather-badge ${isSafe ? "weather-safe" : "weather-hold"}`;
+  badge.textContent = isSafe
+    ? getTranslation("weather_safe", "Spray Window Safe")
+    : getTranslation("weather_hold", "Hold Spraying");
+
+  adviceEl.textContent = weather.spray_advice || "";
+  chipsEl.replaceChildren();
+
+  if (typeof weather.max_precip_prob_24h === "number") {
+    const rainChip = document.createElement("span");
+    rainChip.className = "weather-chip";
+    rainChip.textContent = `Rain 24h: ${weather.max_precip_prob_24h}%`;
+    chipsEl.appendChild(rainChip);
+  }
+  if (typeof weather.max_wind_kmh_24h === "number") {
+    const windChip = document.createElement("span");
+    windChip.className = "weather-chip";
+    windChip.textContent = `Wind 24h: ${weather.max_wind_kmh_24h} km/h`;
+    chipsEl.appendChild(windChip);
+  }
+  if (typeof weather.max_humidity_48h === "number") {
+    const humChip = document.createElement("span");
+    humChip.className = "weather-chip";
+    humChip.textContent = `Humidity 48h: ${weather.max_humidity_48h}%`;
+    chipsEl.appendChild(humChip);
+  }
+  if (weather.fungal_risk_alert) {
+    const alertChip = document.createElement("span");
+    alertChip.className = "weather-chip weather-chip-alert";
+    alertChip.textContent = `⚠️ ${getTranslation("weather_fungal_alert", "High Humidity Fungal Risk")}`;
+    chipsEl.appendChild(alertChip);
+  }
+
+  banner.style.display = "block";
+}
+
+/**
+ * Helper to create a titled advisory list block via safe DOM nodes.
+ */
+function createAdvisoryBlock(titleText, items) {
+  if (!Array.isArray(items) || items.length === 0) return null;
+  const block = document.createElement("div");
+  block.className = "advisory-block";
+
+  const title = document.createElement("div");
+  title.className = "advisory-block-title";
+  title.textContent = titleText;
+
+  const ul = document.createElement("ul");
+  ul.className = "advisory-list";
+  items.forEach((entry) => {
+    const li = document.createElement("li");
+    li.textContent = entry;
+    ul.appendChild(li);
+  });
+
+  block.appendChild(title);
+  block.appendChild(ul);
+  return block;
+}
+
+/**
+ * Renders grounded IPM advisory sections or uncertain triage guidance.
+ */
+function renderAdvisory(advisory) {
+  const section = document.getElementById("advisory-section");
+  const summaryEl = document.getElementById("advisory-summary");
+  const blocksEl = document.getElementById("advisory-blocks");
+  const safetyEl = document.getElementById("advisory-safety-note");
+  if (!section || !summaryEl || !blocksEl || !safetyEl) return;
+
+  if (!advisory) {
+    section.style.display = "none";
+    blocksEl.replaceChildren();
+    safetyEl.style.display = "none";
+    return;
+  }
+
+  summaryEl.textContent = advisory.summary || "";
+  blocksEl.replaceChildren();
+
+  const sections = [
+    [getTranslation("advisory_symptoms", "Field Symptoms to Verify"), advisory.symptoms_to_verify],
+    [getTranslation("advisory_triage", "Safe Triage Steps"), advisory.triage_steps],
+    [getTranslation("advisory_cultural", "Cultural Controls"), advisory.cultural_controls],
+    [getTranslation("advisory_organic", "Organic & Biological Options"), advisory.organic_biological],
+    [getTranslation("advisory_chemical", "Extension-Approved Active Ingredients"), advisory.chemical_active_ingredients],
+    [getTranslation("advisory_prevention", "Prevention & Scouting"), advisory.prevention],
+  ];
+
+  sections.forEach(([title, items]) => {
+    const node = createAdvisoryBlock(title, items);
+    if (node) {
+      blocksEl.appendChild(node);
+    }
+  });
+
+  const hasChemical =
+    Array.isArray(advisory.chemical_active_ingredients) &&
+    advisory.chemical_active_ingredients.length > 0;
+  if (hasChemical && advisory.safety_note) {
+    safetyEl.textContent = advisory.safety_note;
+    safetyEl.style.display = "block";
+  } else {
+    safetyEl.textContent = "";
+    safetyEl.style.display = "none";
+  }
+
+  section.style.display = "block";
+}
+
+/**
+ * Populates results card with prediction metrics, decision-support cards, and Grad-CAM preview.
  */
 function updateResultCard(pred) {
   const badge = document.getElementById("result-status-badge");
@@ -226,6 +462,7 @@ function updateResultCard(pred) {
   const progFill = document.getElementById("result-progress-fill");
   const captureTipBanner = document.getElementById("capture-tip-banner");
   const captureTipText = document.getElementById("capture-tip-text");
+  const retakeTipText = document.getElementById("retake-tip-text");
   const diffSection = document.querySelector(".differential-section");
   const diffContainer = document.getElementById("diff-list-container");
   const gradcamToggle = document.getElementById("gradcam-toggle");
@@ -233,50 +470,74 @@ function updateResultCard(pred) {
   const gradcamOverlay = document.getElementById("gradcam-overlay-img");
   const gradcamViewers = document.getElementById("gradcam-viewers");
   const gradcamSection = document.querySelector(".gradcam-section");
+  const feedbackSection = document.getElementById("feedback-section");
 
+  const isPoorQuality = pred.status === "poor_quality";
   const isNotPlant = pred.status === "not_a_plant" || pred.is_plant === false;
 
   // Latency
   const latMs = pred.latency_ms ?? pred.inference_latency_ms ?? 0;
   latency.textContent = `${latMs} ms`;
 
-  // Status Badge
+  // Rejected pre-inference (poor_quality or not_a_plant)
   badge.className = "status-badge";
-  if (isNotPlant) {
-    badge.classList.add("status-not_a_plant");
-    badge.textContent = getTranslation("status_not_a_plant", "Not a Plant Leaf");
+  if (isPoorQuality || isNotPlant) {
+    if (isPoorQuality) {
+      badge.classList.add("status-poor_quality");
+      badge.textContent = getTranslation("status_poor_quality", "Photo Quality Too Low");
+      primaryTitle.textContent = getTranslation(
+        "poor_quality_title",
+        "Retake Photo for Clearer Inspection"
+      );
+      if (captureTipBanner && captureTipText) {
+        captureTipText.textContent =
+          pred.message || "Uploaded photo quality is too low for reliable screening.";
+        if (retakeTipText) {
+          if (pred.retake_tip) {
+            const label = getTranslation("retake_tip_label", "Retake Tip");
+            retakeTipText.textContent = `${label}: ${pred.retake_tip}`;
+            retakeTipText.style.display = "block";
+          } else {
+            retakeTipText.style.display = "none";
+          }
+        }
+        captureTipBanner.style.display = "flex";
+      }
+    } else {
+      badge.classList.add("status-not_a_plant");
+      badge.textContent = getTranslation("status_not_a_plant", "Not a Plant Leaf");
+      primaryTitle.textContent = getTranslation("not_a_plant_title", "Not a Plant Leaf Image");
+      if (captureTipBanner && captureTipText) {
+        captureTipText.textContent = getTranslation(
+          "not_a_plant_message",
+          pred.message || "Please upload a clear, well-lit photo of a single plant leaf."
+        );
+        if (retakeTipText) {
+          retakeTipText.style.display = "none";
+        }
+        captureTipBanner.style.display = "flex";
+      }
+    }
 
-    primaryTitle.textContent = getTranslation("not_a_plant_title", "Not a Plant Leaf Image");
     cropMeta.textContent = "";
     cropMeta.style.display = "none";
-
     confVal.textContent = "N/A";
     progFill.style.width = "0%";
-    progFill.className = "progress-fill not_a_plant";
+    progFill.className = `progress-fill ${isPoorQuality ? "poor_quality" : "not_a_plant"}`;
     if (confidenceBox) {
       confidenceBox.style.display = "none";
     }
 
-    if (captureTipBanner && captureTipText) {
-      captureTipText.textContent = getTranslation(
-        "not_a_plant_message",
-        pred.message || "Please upload a clear, well-lit photo of a single plant leaf."
-      );
-      captureTipBanner.style.display = "flex";
-    }
+    renderSeverity(null);
+    renderWeather(null);
+    renderAdvisory(null);
 
     diffContainer.replaceChildren();
-    if (diffSection) {
-      diffSection.style.display = "none";
-    }
-
+    if (diffSection) diffSection.style.display = "none";
     gradcamOverlay.removeAttribute("src");
-    if (gradcamSection) {
-      gradcamSection.style.display = "none";
-    }
-    if (gradcamViewers) {
-      gradcamViewers.style.display = "none";
-    }
+    if (gradcamSection) gradcamSection.style.display = "none";
+    if (gradcamViewers) gradcamViewers.style.display = "none";
+    if (feedbackSection) feedbackSection.style.display = "none";
     return;
   }
 
@@ -311,8 +572,9 @@ function updateResultCard(pred) {
   progFill.style.width = `${Math.min(100, Math.max(0, confPct))}%`;
   progFill.className = `progress-fill ${pred.status}`;
 
-  // Low-confidence / rejected band capture tip
+  // Low-confidence capture tip
   if (captureTipBanner && captureTipText) {
+    if (retakeTipText) retakeTipText.style.display = "none";
     if (pred.status === "not_recognised") {
       captureTipText.textContent = getTranslation(
         "capture_tip",
@@ -323,6 +585,10 @@ function updateResultCard(pred) {
       captureTipBanner.style.display = "none";
     }
   }
+
+  // Severity, Weather, Advisory
+  renderSeverity(pred.severity);
+  renderWeather(pred.weather);
 
   // Differential Diagnoses (Top 3) via safe DOM construction
   if (diffSection) {
@@ -348,6 +614,8 @@ function updateResultCard(pred) {
     diffContainer.appendChild(row);
   });
 
+  renderAdvisory(pred.advisory);
+
   // Grad-CAM visualization
   const imagePreview = document.getElementById("image-preview");
   gradcamOrig.src = imagePreview.src;
@@ -364,6 +632,141 @@ function updateResultCard(pred) {
     gradcamSection.style.display = "none";
     gradcamViewers.style.display = "none";
   }
+
+  // Feedback widget
+  if (feedbackSection) {
+    feedbackSection.style.display = "block";
+  }
+}
+
+/**
+ * Resets feedback UI controls before displaying a new prediction.
+ */
+function resetFeedbackWidget() {
+  feedbackSubmitted = false;
+  const corrBox = document.getElementById("feedback-correction-box");
+  const statusMsg = document.getElementById("feedback-status-msg");
+  const notesInput = document.getElementById("feedback-notes-input");
+  const btnCorrect = document.getElementById("btn-feedback-correct");
+  const btnIncorrect = document.getElementById("btn-feedback-incorrect");
+  const btnSubmit = document.getElementById("btn-feedback-submit");
+
+  if (corrBox) corrBox.style.display = "none";
+  if (statusMsg) {
+    statusMsg.style.display = "none";
+    statusMsg.textContent = "";
+  }
+  if (notesInput) notesInput.value = "";
+  if (btnCorrect) btnCorrect.disabled = false;
+  if (btnIncorrect) btnIncorrect.disabled = false;
+  if (btnSubmit) btnSubmit.disabled = false;
+}
+
+/**
+ * Loads /classes once and populates the correction dropdown.
+ */
+async function handleIncorrectFeedbackClick() {
+  if (feedbackSubmitted) return;
+  const corrBox = document.getElementById("feedback-correction-box");
+  if (corrBox) {
+    corrBox.style.display = "flex";
+  }
+  if (!classesCache) {
+    try {
+      const res = await fetch("/classes");
+      if (res.ok) {
+        classesCache = await res.json();
+      }
+    } catch (e) {
+      console.warn("Could not load /classes for feedback selector.", e);
+    }
+  }
+  if (classesCache) {
+    populateCorrectedSelect(classesCache);
+  }
+}
+
+function populateCorrectedSelect(classesList) {
+  const select = document.getElementById("feedback-corrected-select");
+  if (!select || !Array.isArray(classesList)) return;
+
+  const prevVal = select.value;
+  select.replaceChildren();
+
+  const defaultOpt = document.createElement("option");
+  defaultOpt.value = "";
+  defaultOpt.textContent = getTranslation(
+    "feedback_select_label",
+    "Select correct diagnosis (optional)"
+  );
+  select.appendChild(defaultOpt);
+
+  classesList.forEach((cls) => {
+    const opt = document.createElement("option");
+    opt.value = cls.class_name;
+    opt.textContent = formatDiagnosisLabel(cls.crop, cls.condition, cls.class_name);
+    select.appendChild(opt);
+  });
+
+  if (prevVal) {
+    select.value = prevVal;
+  }
+}
+
+/**
+ * Submits user verification or correction to POST /feedback.
+ */
+async function submitFeedback(isCorrect) {
+  if (!currentPrediction || feedbackSubmitted) return;
+
+  const btnCorrect = document.getElementById("btn-feedback-correct");
+  const btnIncorrect = document.getElementById("btn-feedback-incorrect");
+  const btnSubmit = document.getElementById("btn-feedback-submit");
+  const selectEl = document.getElementById("feedback-corrected-select");
+  const notesEl = document.getElementById("feedback-notes-input");
+  const statusMsg = document.getElementById("feedback-status-msg");
+  const corrBox = document.getElementById("feedback-correction-box");
+
+  if (btnCorrect) btnCorrect.disabled = true;
+  if (btnIncorrect) btnIncorrect.disabled = true;
+  if (btnSubmit) btnSubmit.disabled = true;
+
+  const body = {
+    request_id: currentPrediction.request_id || null,
+    predicted_class: currentPrediction.predicted_class,
+    is_correct: Boolean(isCorrect),
+    corrected_label: !isCorrect && selectEl && selectEl.value ? selectEl.value : null,
+    notes: !isCorrect && notesEl && notesEl.value.trim() ? notesEl.value.trim() : null,
+    plot_id: lastSubmittedPlotId,
+  };
+
+  try {
+    const res = await fetch("/feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      throw new Error(getTranslation("feedback_error", "Could not save feedback."));
+    }
+    feedbackSubmitted = true;
+    if (corrBox) corrBox.style.display = "none";
+    if (statusMsg) {
+      statusMsg.textContent = getTranslation(
+        "feedback_thanks",
+        "Thank you! Your feedback has been queued for model improvement."
+      );
+      statusMsg.style.display = "block";
+    }
+  } catch (err) {
+    if (btnCorrect) btnCorrect.disabled = false;
+    if (btnIncorrect) btnIncorrect.disabled = false;
+    if (btnSubmit) btnSubmit.disabled = false;
+    if (statusMsg) {
+      statusMsg.textContent = err.message || getTranslation("feedback_error", "Could not save feedback.");
+      statusMsg.style.display = "block";
+    }
+  }
 }
 
 /**
@@ -371,8 +774,16 @@ function updateResultCard(pred) {
  */
 async function loadHistory() {
   const container = document.getElementById("history-container");
+  const plotInput = document.getElementById("history-plot-filter");
+  const plotFilter = plotInput ? plotInput.value.trim() : "";
+
+  const params = new URLSearchParams({ limit: "50" });
+  if (plotFilter) {
+    params.set("plot_id", plotFilter);
+  }
+
   try {
-    const res = await fetch("/history?limit=50");
+    const res = await fetch(`/history?${params.toString()}`);
     if (!res.ok) {
       throw new Error(getTranslation("error_load_history", "Could not load history"));
     }
@@ -417,7 +828,8 @@ async function loadHistory() {
 
       const dateDiv = document.createElement("div");
       dateDiv.className = "history-item-date";
-      dateDiv.textContent = `${dt} • Model: ${item.model_name || "unknown"}`;
+      const plotPart = item.plot_id ? ` • Plot: ${item.plot_id}` : "";
+      dateDiv.textContent = `${dt} • Model: ${item.model_name || "unknown"}${plotPart}`;
 
       card.appendChild(topRow);
       card.appendChild(dateDiv);

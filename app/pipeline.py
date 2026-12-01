@@ -1,18 +1,23 @@
 """
-Decoupled inference pipeline orchestrating non-plant pre-screening, ensemble inference,
-optional Grad-CAM generation, and per-stage latency telemetry.
+Decoupled inference pipeline orchestrating image quality pre-screening,
+non-plant gatekeeping, ensemble inference, optional Grad-CAM generation,
+heuristic severity estimation, and per-stage latency telemetry.
 """
 
 import base64
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any, Dict, Mapping, Optional
 
+import numpy as np
 from PIL import Image
 
+from app.advisory import AdvisoryResult, get_advisory
 from app.plant_gate import PlantGateResult, check_is_plant
+from app.quality_gate import QualityGateResult, check_image_quality
 from app.settings import DEFAULT_CAUTION_TEXT, AppSettings
+from app.severity import SeverityResult, estimate_severity
 
 
 @dataclass(frozen=True)
@@ -23,6 +28,9 @@ class StageTimings:
     inference_ms: float
     gradcam_ms: float
     total_ms: float
+    quality_ms: float = 0.0
+    severity_ms: float = 0.0
+    advisory_ms: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -34,10 +42,13 @@ class PipelineResult:
     timings: StageTimings
     should_persist: bool
     gate_result: Optional[PlantGateResult] = None
+    quality_result: Optional[QualityGateResult] = None
+    severity_result: Optional[SeverityResult] = None
+    advisory_result: Optional[AdvisoryResult] = None
 
 
 class DiagnosisPipeline:
-    """Runs plant gatekeeper -> predictor inference -> optional Grad-CAM with stage timings."""
+    """Runs quality gate -> plant gatekeeper -> predictor -> optional Grad-CAM -> severity."""
 
     def __init__(
         self,
@@ -45,9 +56,20 @@ class DiagnosisPipeline:
         settings: Optional[AppSettings] = None,
         gate_config: Optional[Mapping[str, Any]] = None,
         caution_text: Optional[str] = None,
+        quality_config: Optional[Mapping[str, Any]] = None,
     ) -> None:
         self.predictor = predictor
         self.settings = settings
+
+        if quality_config is not None:
+            self.quality_config: Dict[str, Any] = dict(quality_config)
+        elif settings is not None:
+            self.quality_config = settings.quality_gate.model_dump()
+        elif isinstance(getattr(predictor, "raw_config", None), Mapping):
+            qg = predictor.raw_config.get("quality_gate")
+            self.quality_config = dict(qg) if isinstance(qg, Mapping) else {}
+        else:
+            self.quality_config = {}
 
         if gate_config is not None:
             self.gate_config: Dict[str, Any] = dict(gate_config)
@@ -80,6 +102,58 @@ class DiagnosisPipeline:
         req_id = request_id or str(uuid.uuid4())
         t_total_0 = time.perf_counter()
 
+        quality_ms = 0.0
+        quality_result: Optional[QualityGateResult] = None
+        if self.quality_config.get("enabled", True):
+            t_qual_0 = time.perf_counter()
+            quality_result = check_image_quality(pil_image, self.quality_config)
+            quality_ms = round((time.perf_counter() - t_qual_0) * 1000.0, 2)
+
+            if not quality_result.passed:
+                total_ms = round((time.perf_counter() - t_total_0) * 1000.0, 2)
+                poor_quality_payload: Dict[str, Any] = {
+                    "request_id": req_id,
+                    "is_plant": None,
+                    "predicted_class": "Poor_quality",
+                    "crop": "Unknown",
+                    "condition": "Poor image quality",
+                    "healthy": False,
+                    "confidence": 0.0,
+                    "status": "poor_quality",
+                    "top3": [],
+                    "top_3": [],
+                    "top_predictions": [],
+                    "latency_ms": total_ms,
+                    "inference_latency_ms": 0.0,
+                    "model_names": [],
+                    "caution": self.caution_text,
+                    "gradcam_image": None,
+                    "rejection_reason": quality_result.reason,
+                    "message": quality_result.message,
+                    "retake_tip": quality_result.retake_tip,
+                    "severity": None,
+                    "advisory": None,
+                    "weather": None,
+                }
+                return PipelineResult(
+                    request_id=req_id,
+                    payload=poor_quality_payload,
+                    timings=StageTimings(
+                        gate_ms=0.0,
+                        inference_ms=0.0,
+                        gradcam_ms=0.0,
+                        total_ms=total_ms,
+                        quality_ms=quality_ms,
+                        severity_ms=0.0,
+                        advisory_ms=0.0,
+                    ),
+                    should_persist=False,
+                    gate_result=None,
+                    quality_result=quality_result,
+                    severity_result=None,
+                    advisory_result=None,
+                )
+
         gate_ms = 0.0
         gate_result: Optional[PlantGateResult] = None
         if self.gate_config.get("enabled", True):
@@ -108,6 +182,10 @@ class DiagnosisPipeline:
                     "gradcam_image": None,
                     "rejection_reason": gate_result.reason,
                     "message": gate_result.message,
+                    "retake_tip": None,
+                    "severity": None,
+                    "advisory": None,
+                    "weather": None,
                 }
                 return PipelineResult(
                     request_id=req_id,
@@ -117,9 +195,15 @@ class DiagnosisPipeline:
                         inference_ms=0.0,
                         gradcam_ms=0.0,
                         total_ms=total_ms,
+                        quality_ms=quality_ms,
+                        severity_ms=0.0,
+                        advisory_ms=0.0,
                     ),
                     should_persist=False,
                     gate_result=gate_result,
+                    quality_result=quality_result,
+                    severity_result=None,
+                    advisory_result=None,
                 )
 
         t_inf_0 = time.perf_counter()
@@ -128,6 +212,7 @@ class DiagnosisPipeline:
 
         gradcam_ms = 0.0
         gradcam_b64: Optional[str] = None
+        gradcam_heatmap: Optional[np.ndarray] = None
         if include_gradcam:
             t_cam_0 = time.perf_counter()
             class_to_idx = getattr(self.predictor, "class_to_idx", None)
@@ -136,9 +221,32 @@ class DiagnosisPipeline:
                 if isinstance(class_to_idx, Mapping)
                 else None
             )
-            cam_bytes = self.predictor.generate_gradcam(pil_image, target_class=target_idx)
+            cam_with_map = getattr(self.predictor, "generate_gradcam_with_heatmap", None)
+            if callable(cam_with_map):
+                cam_bytes, gradcam_heatmap = cam_with_map(pil_image, target_class=target_idx)
+            else:
+                cam_bytes = self.predictor.generate_gradcam(pil_image, target_class=target_idx)
             gradcam_b64 = f"data:image/png;base64,{base64.b64encode(cam_bytes).decode('utf-8')}"
             gradcam_ms = round((time.perf_counter() - t_cam_0) * 1000.0, 2)
+
+        t_sev_0 = time.perf_counter()
+        severity_result = estimate_severity(
+            image=pil_image,
+            predicted_class=str(pred.get("predicted_class", "")),
+            healthy=bool(pred.get("healthy", False)),
+            status=str(pred.get("status", "")),
+            gradcam_heatmap=gradcam_heatmap,
+        )
+        severity_ms = round((time.perf_counter() - t_sev_0) * 1000.0, 2)
+
+        t_adv_0 = time.perf_counter()
+        advisory_result = get_advisory(
+            predicted_class=str(pred.get("predicted_class", "")),
+            healthy=bool(pred.get("healthy", False)),
+            status=str(pred.get("status", "")),
+            severity_tier=severity_result.tier,
+        )
+        advisory_ms = round((time.perf_counter() - t_adv_0) * 1000.0, 2)
 
         total_ms = round((time.perf_counter() - t_total_0) * 1000.0, 2)
         payload = dict(pred)
@@ -147,6 +255,10 @@ class DiagnosisPipeline:
         payload["gradcam_image"] = gradcam_b64
         payload["inference_latency_ms"] = inference_ms
         payload["latency_ms"] = total_ms
+        payload["retake_tip"] = None
+        payload["severity"] = asdict(severity_result)
+        payload["advisory"] = asdict(advisory_result) if advisory_result is not None else None
+        payload["weather"] = None
 
         return PipelineResult(
             request_id=req_id,
@@ -156,7 +268,13 @@ class DiagnosisPipeline:
                 inference_ms=inference_ms,
                 gradcam_ms=gradcam_ms,
                 total_ms=total_ms,
+                quality_ms=quality_ms,
+                severity_ms=severity_ms,
+                advisory_ms=advisory_ms,
             ),
             should_persist=True,
             gate_result=gate_result,
+            quality_result=quality_result,
+            severity_result=severity_result,
+            advisory_result=advisory_result,
         )

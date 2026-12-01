@@ -1,0 +1,694 @@
+# Grounded 38-Class Integrated Pest Management (IPM) Knowledge Base
+# Keys strictly match canonical classes in ml/configs/labels/unified_classes.yaml.
+# Chemical entries list active ingredients only (no commercial brands or fabricated dosages).
+
+safety_note: >-
+  Active ingredients are listed for preliminary IPM guidance only. Always verify the diagnosis
+  in the field and strictly follow local agricultural extension label rates, crop-stage
+  restrictions, protective equipment rules, and pre-harvest intervals (PHI).
+
+uncertain_triage:
+  summary: >-
+    Confidence is too low for a reliable disease identification. Do not apply chemical sprays
+    based on an uncertain scan.
+  triage_steps:
+    - "Retake a close-up, sharp photo of a single affected leaf in bright indirect daylight."
+    - "Inspect leaf undersides, stems, crown/collar, and roots for insects, webbing, ooze, or rot."
+    - "Check recent irrigation, fertilizer burn, or micronutrient deficiency patterns across the field."
+    - "Share clear photos and field history with a local agronomist or Krishi Vigyan Kendra (KVK) before treating."
+
+cards:
+  "Apple___Apple_scab":
+    healthy: false
+    symptoms_to_verify:
+      - "Velvety olive-green to dark brown lesions on upper or lower leaf surfaces."
+      - "Puckered, curled, or prematurely yellowing and dropping leaves."
+      - "Corked, dark scabby spots on developing fruit if infection is advanced."
+    cultural_controls:
+      - "Rake and destroy or compost fallen infected leaves after leaf drop to reduce overwintering inoculum."
+      - "Prune dense canopy branches to improve airflow and speed foliage drying after rain."
+    organic_biological:
+      - "Wettable sulfur or potassium bicarbonate sprays during early infection windows."
+      - "Bacillus subtilis-based biofungicide applications as a preventive foliar protectant."
+    chemical_active_ingredients:
+      - "captan"
+      - "mancozeb"
+      - "myclobutanil"
+    prevention:
+      - "Plant scab-resistant apple cultivars where available."
+      - "Avoid overhead sprinkler irrigation that wets foliage overnight."
+
+  "Apple___Black_rot":
+    healthy: false
+    symptoms_to_verify:
+      - "Circular purple-bordered leaf spots expanding into brown frog-eye lesions."
+      - "Sunken reddish-brown bark cankers on twigs or limbs."
+      - "Shriveled mummified fruits remaining attached to branches."
+    cultural_controls:
+      - "Prune out dead wood, fire-blight strikes, and cankered branches well below visible margins."
+      - "Remove all mummified fruits from the tree and orchard floor."
+    organic_biological:
+      - "Copper hydroxide or copper oxychloride protectant sprays during dormant-to-early growth stages."
+      - "Bacillus amyloliquefaciens biofungicide for foliar protection."
+    chemical_active_ingredients:
+      - "captan"
+      - "thiophanate-methyl"
+      - "pyraclostrobin"
+    prevention:
+      - "Sanitize pruning shears between cuts on symptomatic trees."
+      - "Maintain balanced tree vigor and avoid bark wounding."
+
+  "Apple___Cedar_apple_rust":
+    healthy: false
+    symptoms_to_verify:
+      - "Bright yellow-orange spots on upper leaf surfaces, often with tiny black pycnia."
+      - "Raised tubular aecia (cup-like spore horns) on the underside of leaves directly below upper spots."
+      - "Premature defoliation on susceptible cultivars."
+    cultural_controls:
+      - "Remove nearby wild juniper/cedar galls within orchard proximity if feasible before spring spore release."
+      - "Prune heavily infected shoots to open canopy airflow."
+    organic_biological:
+      - "Wettable sulfur applied preventively around pink-bud to petal-fall stages."
+      - "Neem-based or potassium bicarbonate protectants where sulfur sensitivity is absent."
+    chemical_active_ingredients:
+      - "myclobutanil"
+      - "mancozeb"
+      - "fenbuconazole"
+    prevention:
+      - "Select rust-tolerant apple rootstocks and scion varieties."
+      - "Monitor spring rain events when orange gelatinous galls appear on nearby junipers."
+
+  "Apple___healthy":
+    healthy: true
+    symptoms_to_verify:
+      - "Uniform green foliage without olive scab spots, frog-eye rings, or orange rust pustules."
+      - "Clean shoot tips and intact leaf margins."
+    cultural_controls:
+      - "Maintain annual dormant pruning for light penetration and rapid leaf drying."
+      - "Keep orchard floor clear of fallen leaf litter and mummified fruit."
+    organic_biological:
+      - "Support beneficial orchard predators and apply composted mulch around the drip line."
+    chemical_active_ingredients: []
+    prevention:
+      - "Scout weekly during warm spring rains for early scab or rust lesions."
+      - "Irrigate at the root zone early in the day rather than overhead at dusk."
+
+  "Blueberry___healthy":
+    healthy: true
+    symptoms_to_verify:
+      - "Vibrant green leaves free of necrotic blotches, scorch margins, or powdery coatings."
+      - "Healthy woody canes without dieback or sunken stem lesions."
+    cultural_controls:
+      - "Maintain acidic soil pH (4.5-5.5) and well-drained organic mulch (pine bark or sawdust)."
+      - "Prune out old, weak, or crossing canes during dormancy."
+    organic_biological:
+      - "Use pine-needle or bark mulch to suppress weed competition and splash-borne spores."
+    chemical_active_ingredients: []
+    prevention:
+      - "Use drip irrigation to keep foliage dry and inspect leaves weekly during humid weather."
+      - "Source certified disease-free nursery stock for new plantings."
+
+  "Cherry_(including_sour)___Powdery_mildew":
+    healthy: false
+    symptoms_to_verify:
+      - "White powdery fungal patches on young leaves and shoot tips, especially on leaf undersides."
+      - "Upward curling, cupping, or puckering of tender terminal leaves."
+      - "Stunted shoot growth or dusty white coating on green fruit."
+    cultural_controls:
+      - "Prune water sprouts and dense interior shoots to improve air circulation."
+      - "Avoid excessive nitrogen fertilization that drives lush, mildew-susceptible flushes."
+    organic_biological:
+      - "Horticultural mineral oil or neem oil sprays applied thoroughly to leaf undersides."
+      - "Potassium bicarbonate or wettable sulfur (verify temperature/cultivar safety)."
+    chemical_active_ingredients:
+      - "myclobutanil"
+      - "trifloxystrobin"
+      - "sulfur"
+    prevention:
+      - "Avoid late-season overhead irrigation in humid conditions."
+      - "Scout inner shaded shoots first after warm, dry days followed by humid nights."
+
+  "Cherry_(including_sour)___healthy":
+    healthy: true
+    symptoms_to_verify:
+      - "Flat, uncurled leaves with no white powdery patches on undersides or shoot tips."
+      - "Clean bark and vigorous, unblemished terminal growth."
+    cultural_controls:
+      - "Prune during dry dormancy to keep an open canopy and prevent shaded moisture pockets."
+      - "Balance nitrogen and potassium inputs to avoid overly succulent shoot flushes."
+    organic_biological:
+      - "Maintain orchard floor hygiene and mulch root zones without piling mulch against trunks."
+    chemical_active_ingredients: []
+    prevention:
+      - "Inspect young sucker shoots weekly in spring and early summer."
+      - "Use drip or under-tree micro-sprinklers rather than overhead wetting."
+
+  "Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot":
+    healthy: false
+    symptoms_to_verify:
+      - "Rectangular, matchstick-shaped tan-to-gray lesions strictly bounded by parallel leaf veins."
+      - "Lesions starting on lower leaves and progressing upward toward the ear leaf."
+      - "Grayish spore cast visible on lesions under high humidity."
+    cultural_controls:
+      - "Rotate out of continuous maize to non-host crops (soybean, pulses, or small grains) for 1-2 years."
+      - "Incorporate or manage heavy surface corn residue where soil erosion risk allows."
+    organic_biological:
+      - "Trichoderma or Bacillus-based seed/foliar biologicals as supplemental suppression."
+    chemical_active_ingredients:
+      - "azoxystrobin"
+      - "propiconazole"
+      - "pyraclostrobin"
+    prevention:
+      - "Plant hybrids with strong Gray Leaf Spot resistance ratings."
+      - "Scout ear-leaf level at tasseling/silking (VT-R1) in humid, minimum-till fields."
+
+  "Corn_(maize)___Common_rust_":
+    healthy: false
+    symptoms_to_verify:
+      - "Small, elongated cinnamon-brown pustules scattered on both upper and lower leaf surfaces."
+      - "Pustules rupturing the leaf epidermis and releasing powdery rusty spores when rubbed."
+      - "Yellow halos surrounding pustules as tissue ages."
+    cultural_controls:
+      - "Plant early within the recommended regional window to escape peak windborne spore arrival."
+      - "Control volunteer corn and alternate Oxalis weeds near field margins."
+    organic_biological:
+      - "Sulfur-based protectants in high-value sweet corn before pustules proliferate."
+    chemical_active_ingredients:
+      - "azoxystrobin"
+      - "tebuconazole"
+      - "mancozeb"
+    prevention:
+      - "Use rust-resistant maize hybrids, especially for sweet corn and late-planted crops."
+      - "Monitor lower and mid-canopy leaves after cool, dewy nights (16-23 C)."
+
+  "Corn_(maize)___Northern_Leaf_Blight":
+    healthy: false
+    symptoms_to_verify:
+      - "Long, elliptical, cigar-shaped gray-green to tan lesions (2.5-15 cm) not restricted by veins."
+      - "Dark olive-gray sporulation in lesion centers during wet weather."
+      - "Coalescing blighted areas causing premature leaf senescence."
+    cultural_controls:
+      - "Rotate corn with non-cereal crops and reduce infested crop residue on the soil surface."
+      - "Avoid excessive plant density that traps dew inside the mid-canopy."
+    organic_biological:
+      - "Bacillus subtilis foliar biofungicides applied preventively in organic sweet corn."
+    chemical_active_ingredients:
+      - "azoxystrobin"
+      - "propiconazole"
+      - "mancozeb"
+    prevention:
+      - "Choose hybrids carrying Ht resistance genes or high polygenic NLB scores."
+      - "Inspect fields prior to tasseling following prolonged leaf wetness."
+
+  "Corn_(maize)___healthy":
+    healthy: true
+    symptoms_to_verify:
+      - "Intact green leaves without cigar-shaped blight, rectangular gray spots, or rusty pustules."
+      - "Uniform stand vigor and clean ear-leaf canopy."
+    cultural_controls:
+      - "Follow 2-year crop rotation with legumes or oilseeds and maintain balanced NPK + zinc nutrition."
+      - "Control grass weeds that harbor foliar pathogens and insect vectors."
+    organic_biological:
+      - "Use Trichoderma-treated seed and conserve beneficial field insects."
+    chemical_active_ingredients: []
+    prevention:
+      - "Scout lower canopy and ear leaves weekly from V8 through R2."
+      - "Ensure good field drainage to avoid root stress that predisposes plants to blight."
+
+  "Grape___Black_rot":
+    healthy: false
+    symptoms_to_verify:
+      - "Circular reddish-brown leaf lesions with dark brown margins and tiny black pycnidia dots."
+      - "Elongated black sunken lesions on tendrils and young shoots."
+      - "Shriveled, hard, black raisin-like berry mummies in clusters."
+    cultural_controls:
+      - "Remove and destroy all mummified clusters and infected tendrils during winter pruning."
+      - "Open the fruiting zone via leaf pulling and shoot positioning for rapid drying."
+    organic_biological:
+      - "Copper hydroxide or wettable sulfur (check cultivar sulfur sensitivity) early in the season."
+    chemical_active_ingredients:
+      - "mancozeb"
+      - "captan"
+      - "myclobutanil"
+    prevention:
+      - "Protect new shoots from 5-10 cm growth through 4 weeks post-bloom during warm rain."
+      - "Control wild Vitis species along vineyard borders."
+
+  "Grape___Esca_(Black_Measles)":
+    healthy: false
+    symptoms_to_verify:
+      - "Distinctive 'tiger-stripe' interveinal yellowing or reddening bordered by green veins."
+      - "Small dark purple-black 'measles' speckles on ripening berry skins."
+      - "Dark vascular streaking or spongy white wood decay inside pruned cordons."
+    cultural_controls:
+      - "Prune out dead spurs/cordons well below discolored wood and burn or remove prunings."
+      - "Delay pruning until late winter when bleeding sap reduces wound colonization, and prune in dry weather."
+    organic_biological:
+      - "Apply Trichoderma-based wound protectants onto large fresh pruning cuts immediately after pruning."
+    chemical_active_ingredients:
+      - "thiophanate-methyl"
+    prevention:
+      - "Avoid large pruning wounds where possible and seal major trunk/cordon cuts promptly."
+      - "Mark symptomatic vines and prune them last while disinfecting tools between vines."
+
+  "Grape___Leaf_blight_(Isariopsis_Leaf_Spot)":
+    healthy: false
+    symptoms_to_verify:
+      - "Irregular dark brown to reddish-brown blotches starting on older lower leaves."
+      - "Yellowing halo around coalescing necrotic patches and premature leaf drop."
+      - "Dark olive spore tufts visible on lower leaf surfaces in humid weather."
+    cultural_controls:
+      - "Collect and remove fallen infected leaves to lower overwintering inoculum."
+      - "Improve trellis airflow and avoid excessive canopy shading."
+    organic_biological:
+      - "Copper-based protectant sprays or Bacillus subtilis biofungicide."
+    chemical_active_ingredients:
+      - "mancozeb"
+      - "copper hydroxide"
+      - "azoxystrobin"
+    prevention:
+      - "Avoid overhead irrigation late in the day."
+      - "Maintain balanced vine potassium nutrition to reduce late-season foliar susceptibility."
+
+  "Grape___healthy":
+    healthy: true
+    symptoms_to_verify:
+      - "Clean green leaves free of tiger-stripe chlorosis, dark pycnidia spots, or necrotic blight."
+      - "Healthy shoots, tendrils, and developing flower/berry clusters."
+    cultural_controls:
+      - "Maintain proper shoot spacing, canopy thinning, and drip irrigation."
+      - "Remove old cluster mummies and prunings from vineyard rows."
+    organic_biological:
+      - "Cover crops between rows and Trichoderma pruning-wound care on mature vines."
+    chemical_active_ingredients: []
+    prevention:
+      - "Scout shaded interior leaves weekly after rain events."
+      - "Disinfect pruning tools when moving between vineyard blocks."
+
+  "Orange___Haunglongbing_(Citrus_greening)":
+    healthy: false
+    symptoms_to_verify:
+      - "Asymmetric blotchy mottle across the leaf midrib (yellowing does not mirror both halves)."
+      - "Upright, small, leathery leaves resembling zinc deficiency plus twig dieback."
+      - "Lopsided, small, bitter fruit staying green at the stylar end."
+    cultural_controls:
+      - "Immediately remove and destroy confirmed infected trees to protect surrounding groves (no cure exists)."
+      - "Control Asian citrus psyllid (ACP) vectors and inspect flush growth on neighboring trees."
+    organic_biological:
+      - "Horticultural mineral oil and kaolin clay barriers to deter psyllid settling on new flushes."
+      - "Conserve Tamarixia radiata parasitoids and ladybird beetles."
+    chemical_active_ingredients:
+      - "imidacloprid"
+      - "spinetoram"
+      - "abamectin"
+    prevention:
+      - "Plant only certified pathogen-free nursery trees grown in psyllid-proof screenhouses."
+      - "Note: Fungicides/bactericides cannot cure HLB; chemical entries target the psyllid insect vector under local extension guidance."
+
+  "Peach___Bacterial_spot":
+    healthy: false
+    symptoms_to_verify:
+      - "Small angular water-soaked spots on leaves turning purple-brown and dropping out ('shot-hole' appearance)."
+      - "Tip yellowing and early defoliation on tender shoots."
+      - "Sunken, cracked dark lesions on developing fruit."
+    cultural_controls:
+      - "Prune out twig cankers during dormancy and open canopy to wind and sunlight."
+      - "Avoid sandy wind-exposed sites without windbreaks, as wind-blown sand wounds tissue."
+    organic_biological:
+      - "Low-rate copper hydroxide or copper octanoate sprays (use caution on peach foliage to avoid phytotoxicity)."
+      - "Bacillus amyloliquefaciens bio-bactericide applications."
+    chemical_active_ingredients:
+      - "copper hydroxide"
+      - "oxytetracycline"
+    prevention:
+      - "Select bacterial-spot-resistant peach cultivars."
+      - "Establish windbreaks and avoid excessive nitrogen fertilizer."
+
+  "Peach___healthy":
+    healthy: true
+    symptoms_to_verify:
+      - "Smooth green leaves without angular shot-hole perforations or gummy twig cankers."
+      - "Strong shoot extension and clean fruit skin."
+    cultural_controls:
+      - "Practice annual open-center pruning and remove fallen leaves and fruit mummies."
+      - "Irrigate at soil level and avoid wet foliage overnight."
+    organic_biological:
+      - "Apply compost mulch outside the trunk flare and support beneficial predators."
+    chemical_active_ingredients: []
+    prevention:
+      - "Scout young flush leaves after spring wind-driven rain."
+      - "Maintain soil calcium and balanced nitrogen."
+
+  "Pepper,_bell___Bacterial_spot":
+    healthy: false
+    symptoms_to_verify:
+      - "Water-soaked greasy spots on leaf undersides turning dark brown with yellow halos."
+      - "Ragged leaf margins and severe lower-leaf yellowing/drop."
+      - "Raised corky scab lesions on pepper fruit."
+    cultural_controls:
+      - "Remove heavily infected plants early; never work in wet pepper rows."
+      - "Rotate away from Solanaceous crops (tomato, pepper, eggplant) for at least 2-3 years."
+    organic_biological:
+      - "Copper hydroxide tank-mixed with biological Bacillus subtilis protectants (check local copper-resistance status)."
+    chemical_active_ingredients:
+      - "copper hydroxide"
+      - "mancozeb"
+    prevention:
+      - "Use hot-water-treated or certified pathogen-free seed and clean transplants."
+      - "Switch from overhead sprinklers to drip irrigation and plastic/organic mulch."
+
+  "Pepper,_bell___healthy":
+    healthy: true
+    symptoms_to_verify:
+      - "Glossy dark green leaves free of greasy water-soaked spots or curling."
+      - "Healthy flower buds and unblemished fruit set."
+    cultural_controls:
+      - "Use drip irrigation with mulched beds to eliminate soil splash onto lower leaves."
+      - "Maintain 2-3 year rotation away from tomato, potato, and eggplant."
+    organic_biological:
+      - "Apply Trichoderma or neem-cake soil amendments at transplanting."
+    chemical_active_ingredients: []
+    prevention:
+      - "Inspect nursery seedlings thoroughly before field transplanting."
+      - "Sanitize stakes, trays, and hands between field blocks."
+
+  "Potato___Early_blight":
+    healthy: false
+    symptoms_to_verify:
+      - "Dark brown circular lesions with concentric 'target-board' rings on older lower leaves."
+      - "Narrow yellow chlorotic halo bordering lesions, bounded occasionally by large veins."
+      - "Premature lower canopy senescence progressing upward."
+    cultural_controls:
+      - "Maintain adequate nitrogen and potassium fertility so older foliage resists early senescence."
+      - "Destroy cull piles, volunteer potatoes, and nightshade weeds; rotate 3 years."
+    organic_biological:
+      - "Copper hydroxide or Bacillus subtilis protectants initiated before row closure."
+    chemical_active_ingredients:
+      - "mancozeb"
+      - "chlorothalonil"
+      - "azoxystrobin"
+    prevention:
+      - "Hill rows properly and irrigate early in the morning so foliage dries rapidly."
+      - "Harvest tubers only after skin set and avoid bruising."
+
+  "Potato___Late_blight":
+    healthy: false
+    symptoms_to_verify:
+      - "Rapidly expanding irregular water-soaked pale-green to black lesions on leaves and stems."
+      - "Delicate white cottony mold ring on leaf undersides at lesion borders in cool damp mornings."
+      - "Foul odor from rapid soft-tissue collapse under wet weather."
+    cultural_controls:
+      - "Immediately rogue and bag/bury isolated hotspot plants before spores blow field-wide."
+      - "Kill vines 2 weeks prior to harvest to prevent tuber infection; eliminate cull piles."
+    organic_biological:
+      - "Preventive copper hydroxide sprays prior to cool, wet weather (protective only, not curative)."
+    chemical_active_ingredients:
+      - "mancozeb"
+      - "cymoxanil"
+      - "fluopicolide"
+    prevention:
+      - "Plant only certified late-blight-free seed tubers."
+      - "Monitor regional blight forecasts during cool (10-22 C), humid (>85% RH) periods."
+
+  "Potato___healthy":
+    healthy: true
+    symptoms_to_verify:
+      - "Crisp green compound leaves without target-ring spots or water-soaked black lesions."
+      - "Sturdy stems without dark girdle lesions."
+    cultural_controls:
+      - "Plant certified seed tubers in well-drained hilled ridges with 3-year crop rotation."
+      - "Irrigate early in the day and avoid prolonged evening leaf wetness."
+    organic_biological:
+      - "Use Trichoderma tuber/soil treatment and eliminate volunteer potatoes."
+    chemical_active_ingredients: []
+    prevention:
+      - "Scout lower shaded leaves twice weekly during cool rainy spells."
+      - "Control aphids and solanaceous weeds around field edges."
+
+  "Raspberry___healthy":
+    healthy: true
+    symptoms_to_verify:
+      - "Clean serrated trifoliate leaves without rust pustules, mosaic mottling, or cane blight."
+      - "Healthy primocanes and upright floricanes."
+    cultural_controls:
+      - "Thin canes to recommended spacing and remove spent floricanes promptly after harvest."
+      - "Use drip irrigation and maintain weed-free trellised rows for airflow."
+    organic_biological:
+      - "Mulch rows with clean straw or woodchips to prevent soil splash."
+    chemical_active_ingredients: []
+    prevention:
+      - "Source virus-indexed tissue-culture planting stock."
+      - "Scout undersides of leaves for mites and early rust spots."
+
+  "Soybean___healthy":
+    healthy: true
+    symptoms_to_verify:
+      - "Even green trifoliate canopy without brown spot, frogeye lesions, or rust pustules."
+      - "Well-nodulated roots and uniform pod set."
+    cultural_controls:
+      - "Rotate soybean with maize or small grains and ensure good soil drainage."
+      - "Use Rhizobium inoculant and balanced phosphorus/potassium."
+    organic_biological:
+      - "Conserve natural predators and use Trichoderma seed treatment in damp soils."
+    chemical_active_ingredients: []
+    prevention:
+      - "Scout from vegetative V4 through pod fill R5 for foliar diseases and defoliators."
+      - "Control weeds early to reduce canopy humidity."
+
+  "Squash___Powdery_mildew":
+    healthy: false
+    symptoms_to_verify:
+      - "Talcum-like white powdery spots on upper and lower surfaces of older shaded leaves."
+      - "Patches coalescing to turn whole leaves yellow, brown, and papery."
+      - "Premature vine defoliation exposing fruit to sunscald."
+    cultural_controls:
+      - "Prune heavily mildewed oldest crown leaves carefully into bags without shaking spores."
+      - "Space plants adequately and avoid excess nitrogen."
+    organic_biological:
+      - "Potassium bicarbonate, neem oil, or wettable sulfur (apply during cool hours; avoid >32 C)."
+      - "Bacillus pumilus or Bacillus subtilis foliar protectants."
+    chemical_active_ingredients:
+      - "sulfur"
+      - "myclobutanil"
+      - "azoxystrobin"
+    prevention:
+      - "Grow powdery-mildew-tolerant cucurbit hybrids."
+      - "Scout shaded older crown leaves weekly once vines begin running."
+
+  "Strawberry___Leaf_scorch":
+    healthy: false
+    symptoms_to_verify:
+      - "Numerous small dark purple spots on upper leaf surfaces lacking white centers."
+      - "Spots merging until entire leaf margins turn purplish-brown and curl upward ('scorched')."
+      - "Dark sunken lesions on petioles and fruit calyxes."
+    cultural_controls:
+      - "Renovate beds and remove old infected foliage after harvest in perennial plantings."
+      - "Space plants and use straw mulch to block rain-splash from soil."
+    organic_biological:
+      - "Copper hydroxide or Bacillus subtilis preventive sprays during active leaf emergence."
+    chemical_active_ingredients:
+      - "captan"
+      - "myclobutanil"
+      - "azoxystrobin"
+    prevention:
+      - "Plant scorch-resistant strawberry cultivars from clean nurseries."
+      - "Switch to drip irrigation and avoid working in wet beds."
+
+  "Strawberry___healthy":
+    healthy: true
+    symptoms_to_verify:
+      - "Bright green trifoliate leaves free of purple scorch spots or powdery curling."
+      - "Vigorous crowns and clean white-to-red blossoms/fruit."
+    cultural_controls:
+      - "Maintain clean plastic or straw mulch and drip irrigation."
+      - "Remove senescent older leaves periodically for crown airflow."
+    organic_biological:
+      - "Use Trichoderma root dips at planting and release predatory mites if spider mites appear."
+    chemical_active_ingredients: []
+    prevention:
+      - "Rotate strawberry beds every 2-3 years away from Verticillium-susceptible crops."
+      - "Inspect crowns and leaf undersides weekly."
+
+  "Tomato___Bacterial_spot":
+    healthy: false
+    symptoms_to_verify:
+      - "Small (<3 mm) dark brown-black water-soaked spots on leaves with faint yellow halos."
+      - "Shot-hole tearing or leaf scorch under warm wet weather."
+      - "Raised dark scabby spots with white halos on green tomato fruit."
+    cultural_controls:
+      - "Remove severely affected lower leaves or early-infected transplants; do not handle wet plants."
+      - "Stake/trellis tomatoes and mulch beds to minimize soil splash."
+    organic_biological:
+      - "Copper hydroxide paired with Bacillus subtilis bio-bactericides (apply before rain events)."
+    chemical_active_ingredients:
+      - "copper hydroxide"
+      - "mancozeb"
+    prevention:
+      - "Use certified pathogen-free or hot-water-treated seed."
+      - "Rotate 2-3 years out of tomato, pepper, and potato."
+
+  "Tomato___Early_blight":
+    healthy: false
+    symptoms_to_verify:
+      - "Brown-to-black circular lesions with distinct concentric bullseye rings on oldest lower leaves."
+      - "Surrounding bright yellow chlorosis causing lower leaves to drop."
+      - "Dark sunken stem lesions near the soil line (collar rot) on young plants."
+    cultural_controls:
+      - "Prune off the bottom 20-30 cm of lower leaves once plants are staked and mulched."
+      - "Apply straw or plastic mulch and water strictly at the base via drip."
+    organic_biological:
+      - "Copper octanoate, Bacillus subtilis, or Trichoderma foliar/soil protectants."
+    chemical_active_ingredients:
+      - "mancozeb"
+      - "chlorothalonil"
+      - "azoxystrobin"
+    prevention:
+      - "Maintain steady nitrogen/potassium nutrition during fruit load."
+      - "Rotate 3 years away from Solanaceous crops and remove crop debris after harvest."
+
+  "Tomato___Late_blight":
+    healthy: false
+    symptoms_to_verify:
+      - "Large irregular greasy dark-green/black blotches expanding rapidly across leaflets and petioles."
+      - "White fuzzy sporulation ring visible on leaf undersides under cool damp conditions."
+      - "Firm dark brown greasy rot on green or ripening tomato fruit."
+    cultural_controls:
+      - "Immediately pull, bag, and remove isolated infected plants away from the field (do not compost)."
+      - "Stop overhead irrigation and improve spacing/staking."
+    organic_biological:
+      - "Preventive copper hydroxide applications ahead of cool rainy weather."
+    chemical_active_ingredients:
+      - "mancozeb"
+      - "cymoxanil"
+      - "mandipropamid"
+    prevention:
+      - "Inspect transplants carefully and monitor neighboring potato fields."
+      - "Grow late-blight-tolerant tomato varieties in cool, humid regions."
+
+  "Tomato___Leaf_Mold":
+    healthy: false
+    symptoms_to_verify:
+      - "Pale greenish-yellow blotches on upper leaf surfaces with poorly defined margins."
+      - "Olive-green to grayish-purple velvety mold growth directly underneath on the lower leaf surface."
+      - "Affected leaves curling, drying, and hanging on the stem."
+    cultural_controls:
+      - "Ventilate greenhouses/polyhouses aggressively to keep relative humidity below 85%."
+      - "Prune lower leaves and increase row/plant spacing for airflow."
+    organic_biological:
+      - "Bacillus subtilis or copper-based protectant sprays targeting leaf undersides."
+    chemical_active_ingredients:
+      - "chlorothalonil"
+      - "mancozeb"
+      - "difenoconazole"
+    prevention:
+      - "Plant Cf-gene leaf-mold-resistant varieties in protected cultivation."
+      - "Water early in the morning and heat/vent greenhouses before nightfall to prevent condensation."
+
+  "Tomato___Septoria_leaf_spot":
+    healthy: false
+    symptoms_to_verify:
+      - "Numerous small (2-4 mm) circular spots with dark brown borders and light gray/tan centers."
+      - "Tiny black fruiting bodies (pycnidia) visible with a hand lens inside tan lesion centers."
+      - "Lower leaves turning yellow and dropping rapidly while fruit usually stays spot-free."
+    cultural_controls:
+      - "Remove infected lower leaves carefully and mulch soil thoroughly to block rain-splash."
+      - "Disinfect stakes and cages between seasons and eliminate horsenettle/nightshade weeds."
+    organic_biological:
+      - "Copper hydroxide or potassium bicarbonate protectants started at first lower-leaf symptoms."
+    chemical_active_ingredients:
+      - "chlorothalonil"
+      - "mancozeb"
+      - "azoxystrobin"
+    prevention:
+      - "Rotate out of tomatoes for 2-3 years and avoid overhead watering."
+      - "Stake and prune suckers early to accelerate canopy drying."
+
+  "Tomato___Spider_mites Two-spotted_spider_mite":
+    healthy: false
+    symptoms_to_verify:
+      - "Fine pale yellow stippling (pinprick dots) across upper leaf surfaces, turning bronzed."
+      - "Silky fine webbing on leaf undersides, petioles, and shoot tips."
+      - "Tiny moving two-spotted mites visible on leaf undersides under a 10x hand lens."
+    cultural_controls:
+      - "Rinse undersides with a gentle water stream in small plots and remove heavily webbed leaves."
+      - "Reduce dusty field borders and drought stress, which trigger mite outbreaks."
+    organic_biological:
+      - "Insecticidal potassium salts of fatty acids, neem oil, or horticultural oil sprayed onto undersides."
+      - "Release predatory mites (Phytoseiulus persimilis or Amblyseius californicus)."
+    chemical_active_ingredients:
+      - "abamectin"
+      - "spiromesifen"
+      - "bifenazate"
+    prevention:
+      - "Avoid broad-spectrum pyrethroid insecticides that kill natural predatory mites."
+      - "Maintain steady irrigation during hot, dry spells and scout undersides weekly."
+
+  "Tomato___Target_Spot":
+    healthy: false
+    symptoms_to_verify:
+      - "Dark brown lesions with subtle concentric rings and yellow halos, often starting in the lower/mid canopy."
+      - "Center of older lesions becoming papery and cracking out."
+      - "Small sunken brown specks on green fruit near the calyx."
+    cultural_controls:
+      - "Prune lower senescent foliage, mulch beds, and remove crop debris promptly post-harvest."
+      - "Avoid prolonged leaf wetness from late-day irrigation."
+    organic_biological:
+      - "Bacillus amyloliquefaciens or copper hydroxide protectants rotated cleanly."
+    chemical_active_ingredients:
+      - "azoxystrobin"
+      - "difenoconazole"
+      - "chlorothalonil"
+    prevention:
+      - "Rotate 2-3 years with non-host crops and maintain balanced fertility."
+      - "Ensure good spacing and trellis ventilation in humid seasons."
+
+  "Tomato___Tomato_Yellow_Leaf_Curl_Virus":
+    healthy: false
+    symptoms_to_verify:
+      - "Severe upward cupping and curling of young terminal leaflets with bright yellow leaf margins."
+      - "Marked stunting ('bushy/bonsai' top growth) and flower drop with minimal fruit set."
+      - "Presence of tiny whiteflies (Bemisia tabaci) flying from leaf undersides when disturbed."
+    cultural_controls:
+      - "Rogue and bag symptomatic plants immediately (no chemical spray can cure viral infection)."
+      - "Use reflective silver mulch and 50-mesh insect-proof nursery netting."
+    organic_biological:
+      - "Yellow sticky traps, neem/azadirachtin, or insecticidal soap targeting whitefly nymphs on undersides."
+      - "Encourage Encarsia formosa and Beauveria bassiana biological whitefly controls."
+    chemical_active_ingredients:
+      - "imidacloprid"
+      - "thiamethoxam"
+      - "pyriproxyfen"
+    prevention:
+      - "Plant TYLCV-resistant (Ty-gene) tomato hybrids."
+      - "Note: Viruses cannot be cured by sprays; listed active ingredients target whitefly vectors only per local extension label."
+
+  "Tomato___Tomato_mosaic_virus":
+    healthy: false
+    symptoms_to_verify:
+      - "Light-green and dark-green mosaic mottling across leaflets without whitefly buildup."
+      - "Narrow, distorted 'fern-leaf' or shoestring leaflet blades."
+      - "Uneven ripening or internal browning on fruit."
+    cultural_controls:
+      - "Rogue and destroy infected plants promptly; never compost ToMV-infected vines."
+      - "Wash hands with soap/skim-milk solution and sanitize stakes/tools (10% trisodium phosphate or bleach solution)."
+    organic_biological:
+      - "Strict sanitation and elimination of tobacco handling around plants (no chemical cures ToMV)."
+    chemical_active_ingredients: []
+    prevention:
+      - "Use ToMV-resistant (Tm-2^2) tomato cultivars and certified virus-indexed seed."
+      - "Rotate 2 years away from Solanaceae and sanitize greenhouse benches between crops."
+
+  "Tomato___healthy":
+    healthy: true
+    symptoms_to_verify:
+      - "Deep green compound leaves free of bullseye blight rings, mosaic mottling, curling, or webbing."
+      - "Clean stems, sturdy blossoms, and balanced lower-to-upper canopy color."
+    cultural_controls:
+      - "Maintain mulched beds, drip irrigation at the root zone, and lower-leaf pruning after fruit set."
+      - "Rotate tomato beds every 2-3 years away from potato, pepper, and eggplant."
+    organic_biological:
+      - "Use yellow sticky cards for early whitefly/thrips monitoring and support natural predators."
+    chemical_active_ingredients: []
+    prevention:
+      - "Scout lower leaves and undersides of terminal shoots twice weekly."
+      - "Keep tools sanitized and avoid working in wet foliage."

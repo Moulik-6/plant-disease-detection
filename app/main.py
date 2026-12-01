@@ -10,6 +10,7 @@ import logging
 import os
 import uuid
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -31,7 +32,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
 
-from app.db import clear_history, get_history, init_db, save_prediction
+from app.db import clear_history, get_history, init_db, save_feedback, save_prediction
 from app.labels import get_all_classes, parse_label
 from app.pipeline import DiagnosisPipeline
 from app.predictor import PlantDiseasePredictor
@@ -39,6 +40,8 @@ from app.schemas import (
     CalibrationInfo,
     ClassItem,
     DeleteHistoryResponse,
+    FeedbackRequest,
+    FeedbackResponse,
     HealthResponse,
     HistoryItem,
     LoadedModelInfo,
@@ -50,6 +53,7 @@ from app.settings import (
     load_settings,
     merge_cors_origins,
 )
+from app.weather import check_spray_weather
 
 logger = logging.getLogger("app.main")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
@@ -68,6 +72,8 @@ app_config: Dict[str, Any] = {}
 db_path: str = "app.db"
 store_images: bool = False
 upload_dir: Path = Path("app/uploads")
+feedback_dir: Path = Path("app")
+weather_timeout_sec: float = 2.5
 max_upload_bytes: int = 5 * 1024 * 1024  # 5 MB
 max_image_pixels: int = 25_000_000      # 25 MP
 
@@ -180,7 +186,7 @@ def _get_active_pipeline(active_predictor: PlantDiseasePredictor) -> DiagnosisPi
 async def lifespan(fastapi_app: FastAPI):
     """Application startup and shutdown lifecycle management."""
     global predictor, pipeline, app_settings, app_config
-    global db_path, store_images, upload_dir, max_upload_bytes, max_image_pixels
+    global db_path, store_images, upload_dir, feedback_dir, weather_timeout_sec, max_upload_bytes, max_image_pixels
 
     cfg_path = getattr(fastapi_app.state, "config_path", None)
     app_settings = load_settings(config_path=cfg_path)
@@ -196,6 +202,8 @@ async def lifespan(fastapi_app: FastAPI):
     if store_images:
         upload_dir.mkdir(parents=True, exist_ok=True)
 
+    feedback_dir = Path(app_settings.feedback_dir)
+    weather_timeout_sec = app_settings.weather_timeout_sec
     max_upload_bytes = app_settings.max_upload_bytes
     max_image_pixels = app_settings.max_image_pixels
 
@@ -328,6 +336,7 @@ def _persist_prediction(
     pil_img: Image.Image,
     active_predictor: PlantDiseasePredictor,
     payload: Dict[str, Any],
+    plot_id: Optional[str] = None,
 ) -> None:
     """Persists validated upload (when enabled) and diagnosis metadata to SQLite."""
     saved_img_path = None
@@ -350,6 +359,7 @@ def _persist_prediction(
         status=payload["status"],
         model_name=model_repr,
         image_path=saved_img_path,
+        plot_id=plot_id,
     )
 
 
@@ -365,9 +375,12 @@ def _emit_predict_log(
         "status": pipeline_res.payload["status"],
         "confidence": pipeline_res.payload["confidence"],
         "tta": bool(getattr(active_predictor, "tta", False)),
+        "quality_ms": pipeline_res.timings.quality_ms,
         "gate_ms": pipeline_res.timings.gate_ms,
         "inference_ms": pipeline_res.timings.inference_ms,
         "gradcam_ms": pipeline_res.timings.gradcam_ms,
+        "severity_ms": pipeline_res.timings.severity_ms,
+        "advisory_ms": pipeline_res.timings.advisory_ms,
         "total_ms": pipeline_res.timings.total_ms,
     }
     if pipeline_res.payload.get("rejection_reason") is not None:
@@ -379,10 +392,14 @@ def _emit_predict_log(
 async def predict_disease(
     image: UploadFile = File(...),
     gradcam: bool = Form(False),
+    plot_id: Optional[str] = Form(None),
+    lat: Optional[float] = Form(None),
+    lon: Optional[float] = Form(None),
 ):
     """
     Classifies a crop leaf image, returning predicted disease, confidence,
-    status classification, top-3 differential diagnoses, and optional Grad-CAM overlay.
+    status classification, top-3 differential diagnoses, severity proxy,
+    IPM advisory, optional local weather spray window, and optional Grad-CAM overlay.
     """
     active_predictor = _require_loaded_predictor()
     pil_img = await validate_and_load_image(image)
@@ -395,10 +412,21 @@ async def predict_disease(
     except RuntimeError as e:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
 
+    if lat is not None and lon is not None and pipeline_res.should_persist:
+        weather_res = await anyio.to_thread.run_sync(
+            check_spray_weather,
+            lat,
+            lon,
+            pipeline_res.payload.get("condition"),
+            weather_timeout_sec,
+        )
+        pipeline_res.payload["weather"] = asdict(weather_res)
+
     _emit_predict_log(pipeline_res, active_predictor)
 
+    norm_plot_id = plot_id.strip() if isinstance(plot_id, str) and plot_id.strip() else None
     if pipeline_res.should_persist:
-        _persist_prediction(pil_img, active_predictor, pipeline_res.payload)
+        _persist_prediction(pil_img, active_predictor, pipeline_res.payload, plot_id=norm_plot_id)
 
     return PredictionResponse(**pipeline_res.payload)
 
@@ -423,9 +451,12 @@ async def generate_gradcam_overlay(image: UploadFile = File(...)):
 
 
 @router.get("/history", response_model=List[HistoryItem])
-async def list_history(limit: int = Query(50, ge=1, le=500)):
-    """Retrieves recent diagnosis predictions from the SQLite database."""
-    raw_items = get_history(db_path, limit=limit)
+async def list_history(
+    limit: int = Query(50, ge=1, le=500),
+    plot_id: Optional[str] = Query(None),
+):
+    """Retrieves recent diagnosis predictions from the SQLite database, optionally filtered by plot_id."""
+    raw_items = get_history(db_path, limit=limit, plot_id=plot_id)
     history_items = []
     for item in raw_items:
         crop, cond, healthy = parse_label(item["predicted_class"])
@@ -443,6 +474,7 @@ async def list_history(limit: int = Query(50, ge=1, le=500)):
                 status=item["status"],
                 model_name=item["model_name"],
                 image_path=item.get("image_path"),
+                plot_id=item.get("plot_id"),
             )
         )
     return history_items
@@ -453,6 +485,47 @@ async def delete_history():
     """Clears all records from the diagnosis history database."""
     deleted_count = clear_history(db_path, upload_dir=str(upload_dir) if store_images else None)
     return DeleteHistoryResponse(status="deleted", count=deleted_count)
+
+
+@router.post("/feedback", response_model=FeedbackResponse)
+async def submit_feedback(payload: FeedbackRequest):
+    """Records diagnosis verification/correction to SQLite and appends an active-learning JSONL queue entry."""
+    pred_cls = payload.predicted_class.strip()
+    if not pred_cls:
+        raise HTTPException(status_code=400, detail="predicted_class must not be empty.")
+
+    record = save_feedback(
+        db_path=db_path,
+        predicted_class=pred_cls,
+        is_correct=payload.is_correct,
+        request_id=payload.request_id,
+        corrected_label=payload.corrected_label,
+        notes=payload.notes,
+        plot_id=payload.plot_id,
+    )
+
+    queued_jsonl = False
+    queue_path = feedback_dir / "feedback_queue.jsonl"
+    try:
+        queue_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(queue_path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(record, sort_keys=True) + "\n")
+        queued_jsonl = True
+    except Exception as exc:
+        logger.warning("Failed to append feedback JSONL to %s: %s", queue_path, exc)
+
+    return FeedbackResponse(
+        id=record["id"],
+        status="recorded",
+        request_id=record["request_id"],
+        predicted_class=record["predicted_class"],
+        corrected_label=record["corrected_label"],
+        is_correct=record["is_correct"],
+        notes=record["notes"],
+        plot_id=record["plot_id"],
+        created_at=record["created_at"],
+        queued_jsonl=queued_jsonl,
+    )
 
 
 def create_app(config_path: Optional[Path] = None) -> FastAPI:

@@ -60,6 +60,7 @@ def test_default_config_validates_with_pydantic_settings(monkeypatch):
     assert settings.tta is False
     assert settings.weights is None
     assert settings.normalized_weights() == pytest.approx([1.0 / 3.0] * 3)
+    assert settings.quality_gate.enabled is True
     assert settings.plant_gate.enabled is True
     assert settings.default_temperature == pytest.approx(0.9078)
 
@@ -78,6 +79,8 @@ def test_default_config_validates_with_pydantic_settings(monkeypatch):
         {"tta": "not_a_bool"},  # bad boolean type
         {"plant_gate": {"hue_min_deg": 200.0, "hue_max_deg": 100.0}},  # inverted hue range
         {"plant_gate": {"min_foliage_ratio": 1.5}},  # gate ratio > 1.0
+        {"quality_gate": {"min_mean_brightness": 220.0, "max_mean_brightness": 100.0}},
+        {"quality_gate": {"max_overexposed_ratio": 1.2}},
     ],
 )
 def test_settings_rejects_invalid_configs_with_validation_error(tmp_path, monkeypatch, bad_patch):
@@ -247,7 +250,11 @@ def test_diagnosis_pipeline_stage_timings_and_short_circuit():
             return _encode_png(Image.new("RGB", (16, 16), color=(0, 255, 0)))
 
     spy = SpyPredictor()
-    pipe = DiagnosisPipeline(predictor=spy, gate_config={"enabled": True})
+    pipe = DiagnosisPipeline(
+        predictor=spy,
+        gate_config={"enabled": True},
+        quality_config={"enabled": False},
+    )
 
     # 1. Flat non-plant frame short-circuits before predictor or Grad-CAM
     blank = Image.new("RGB", (64, 64), color=(250, 250, 250))
@@ -255,32 +262,135 @@ def test_diagnosis_pipeline_stage_timings_and_short_circuit():
     assert rej.should_persist is False
     assert rej.payload["status"] == "not_a_plant"
     assert rej.payload["request_id"] == "req-reject"
+    assert rej.timings.quality_ms == 0.0
     assert rej.timings.gate_ms >= 0.0
     assert rej.timings.inference_ms == 0.0
     assert rej.timings.gradcam_ms == 0.0
+    assert rej.timings.severity_ms == 0.0
     assert rej.timings.total_ms >= rej.timings.gate_ms
     assert spy.predict_calls == 0
     assert spy.gradcam_calls == 0
 
-    # 2. Valid leaf without Grad-CAM runs gate + predict only
+    # 2. Valid leaf without Grad-CAM runs gate + predict + healthy severity
     leaf = _make_textured_leaf((128, 128))
     ok = pipe.run(leaf, include_gradcam=False, request_id="req-ok")
     assert ok.should_persist is True
     assert ok.payload["status"] == "confident"
+    assert ok.payload["severity"]["tier"] == "healthy"
+    assert ok.payload["severity"]["affected_area_pct"] == 0.0
     assert ok.timings.gate_ms >= 0.0
     assert ok.timings.inference_ms >= 0.0
     assert ok.timings.gradcam_ms == 0.0
+    assert ok.timings.severity_ms >= 0.0
     assert ok.timings.total_ms >= 0.0
     assert spy.predict_calls == 1
     assert spy.gradcam_calls == 0
 
-    # 3. Valid leaf with Grad-CAM populates Stage 3 overlay and timing
+    # 3. Valid leaf with Grad-CAM populates overlay and timing
     ok_cam = pipe.run(leaf, include_gradcam=True, request_id="req-cam")
     assert ok_cam.should_persist is True
     assert ok_cam.payload["gradcam_image"].startswith("data:image/png;base64,")
     assert ok_cam.timings.gradcam_ms >= 0.0
     assert spy.predict_calls == 2
     assert spy.gradcam_calls == 1
+
+
+def test_diagnosis_pipeline_quality_short_circuit_and_diseased_severity():
+    """Quality gate short-circuits poor photos before plant gate, and diseased predictions get severity."""
+
+    class DiseasedSpyPredictor:
+        def __init__(self, healthy: bool = False):
+            self.predict_calls = 0
+            self.gradcam_calls = 0
+            self.healthy = healthy
+            self.class_to_idx = {"Tomato___Early_blight": 0, "Tomato___healthy": 1}
+            self.architectures = ["spy_net"]
+            self.mode = "ensemble"
+            self.tta = False
+
+        def predict(self, pil_image, include_gradcam=False):
+            self.predict_calls += 1
+            return {
+                "predicted_class": "Tomato___healthy" if self.healthy else "Tomato___Early_blight",
+                "crop": "Tomato",
+                "condition": "Healthy" if self.healthy else "Early blight",
+                "healthy": self.healthy,
+                "confidence": 0.91,
+                "status": "confident",
+                "top3": [],
+                "top_3": [],
+                "latency_ms": 1.0,
+                "inference_latency_ms": 1.0,
+                "model_names": ["spy_net"],
+                "caution": "test caution",
+                "gradcam_image": None,
+            }
+
+        def generate_gradcam_with_heatmap(self, pil_image, target_class=None):
+            self.gradcam_calls += 1
+            heatmap = np.zeros((224, 224), dtype=np.float32)
+            heatmap[50:170, 50:170] = 0.9
+            return _encode_png(Image.new("RGB", (16, 16), color=(0, 255, 0))), heatmap
+
+        def generate_gradcam(self, pil_image, target_class=None):
+            cam_bytes, _ = self.generate_gradcam_with_heatmap(pil_image, target_class=target_class)
+            return cam_bytes
+
+    diseased_spy = DiseasedSpyPredictor(healthy=False)
+    pipe = DiagnosisPipeline(
+        predictor=diseased_spy,
+        quality_config={"enabled": True},
+        gate_config={"enabled": True},
+    )
+
+    # 1. Dark photo fails Stage 1 quality gate before Stage 2 plant gate or Stage 3 inference
+    dark_photo = Image.new("RGB", (128, 128), color=(10, 10, 10))
+    poor = pipe.run(dark_photo, include_gradcam=True, request_id="req-dark")
+    assert poor.should_persist is False
+    assert poor.payload["status"] == "poor_quality"
+    assert poor.payload["is_plant"] is None
+    assert poor.payload["rejection_reason"] == "image_too_dark"
+    assert poor.payload["message"]
+    assert poor.payload["retake_tip"]
+    assert poor.payload["severity"] is None
+    assert poor.timings.quality_ms >= 0.0
+    assert poor.timings.gate_ms == 0.0
+    assert poor.timings.inference_ms == 0.0
+    assert poor.timings.gradcam_ms == 0.0
+    assert poor.timings.severity_ms == 0.0
+    assert diseased_spy.predict_calls == 0
+    assert diseased_spy.gradcam_calls == 0
+
+    # 2. Diseased leaf with lesions produces mild/moderate/severe severity and Grad-CAM blend
+    lesioned_leaf = _make_textured_leaf((160, 160))
+    draw = ImageDraw.Draw(lesioned_leaf)
+    draw.ellipse([52, 48, 108, 112], fill=(108, 72, 40))
+    res_diseased = pipe.run(lesioned_leaf, include_gradcam=True, request_id="req-diseased")
+    assert res_diseased.should_persist is True
+    assert res_diseased.payload["status"] == "confident"
+    assert res_diseased.payload["retake_tip"] is None
+    sev = res_diseased.payload["severity"]
+    assert sev["tier"] in ("mild", "moderate", "severe")
+    assert sev["affected_area_pct"] is not None and sev["affected_area_pct"] > 0.0
+    assert sev["method"] == "hsv_gradcam_proxy"
+    assert res_diseased.timings.severity_ms >= 0.0
+    assert res_diseased.timings.advisory_ms >= 0.0
+    assert res_diseased.payload["advisory"] is not None
+    assert res_diseased.payload["advisory"]["class_name"] == "Tomato___Early_blight"
+    assert diseased_spy.predict_calls == 1
+    assert diseased_spy.gradcam_calls == 1
+
+    # 3. Healthy prediction returns tier="healthy" and affected_area_pct=0.0
+    healthy_pipe = DiagnosisPipeline(
+        predictor=DiseasedSpyPredictor(healthy=True),
+        quality_config={"enabled": True},
+        gate_config={"enabled": True},
+    )
+    res_healthy = healthy_pipe.run(_make_textured_leaf((160, 160)), include_gradcam=False)
+    assert res_healthy.payload["severity"]["tier"] == "healthy"
+    assert res_healthy.payload["severity"]["affected_area_pct"] == 0.0
+    assert res_healthy.payload["advisory"]["advisory_mode"] == "healthy_maintenance"
+    assert res_healthy.payload["advisory"]["chemical_active_ingredients"] == []
 
 
 def test_predict_emits_structured_log_line_and_supports_tta_and_weights(
@@ -300,6 +410,7 @@ def test_predict_emits_structured_log_line_and_supports_tta_and_weights(
             "calibration_path": synthetic_checkpoints_dir["calib_path"],
             "db_path": str(tmp_path / "structured.db"),
             "device": "cpu",
+            "quality_gate": {"enabled": False},
             "plant_gate": {"enabled": True},
         }),
         encoding="utf-8",
@@ -317,9 +428,12 @@ def test_predict_emits_structured_log_line_and_supports_tta_and_weights(
         "status",
         "confidence",
         "tta",
+        "quality_ms",
         "gate_ms",
         "inference_ms",
         "gradcam_ms",
+        "severity_ms",
+        "advisory_ms",
         "total_ms",
     }
 
