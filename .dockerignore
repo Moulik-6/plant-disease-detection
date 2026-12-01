@@ -1,0 +1,40 @@
+# Version control & caches
+.git/
+.github/
+.pytest_cache/
+.ruff_cache/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments & logs
+.venv/
+venv/
+env/
+ENV/
+logs/
+
+# Heavy datasets, model checkpoints, and databases
+data/
+runs/
+ml/checkpoints/
+ml/visualizations/
+ml/legacy/
+*.pth
+*.pt
+*.npy
+*.db
+*.sqlite3
+
+# Large evaluation & paper artifacts
+results/stage1/
+results/stage2/error_analysis/
+results/stage2/calibration/*.png
+results/paper_pack/
+
+# Tests, docs, and local secrets
+tests/
+docs/
+.env
+*.pem
+kaggle.json

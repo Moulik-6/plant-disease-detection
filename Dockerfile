@@ -1,7 +1,7 @@
 # Production Dockerfile for AgriScan Plant Disease Detection API
 # CPU inference image - no checkpoint weights baked into the image.
 
-FROM python:3.12-slim
+FROM python:3.13-slim
 
 # Prevent Python from writing .pyc files and buffer stdout/stderr
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -25,20 +25,21 @@ RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch torchvision && \
     pip install --no-cache-dir -r requirements-app.txt
 
-# Create non-root application user and directories
+# Create non-root application user and runtime directories
 RUN useradd -u 1000 -m -s /bin/bash appuser && \
-    mkdir -p /workspace/data /workspace/app/uploads && \
+    mkdir -p /workspace/data /workspace/app/uploads /workspace/results/stage2/calibration /workspace/results/stage3/calibration && \
     chown -R appuser:appuser /workspace
 
-# Copy code modules (excluding large weights and datasets)
+# Copy application & inference modules (weights/data excluded via .dockerignore)
 COPY --chown=appuser:appuser ml/src /workspace/ml/src
 COPY --chown=appuser:appuser ml/analysis /workspace/ml/analysis
 COPY --chown=appuser:appuser ml/configs /workspace/ml/configs
+COPY --chown=appuser:appuser results/stage2/calibration/*.json /workspace/results/stage2/calibration/
 COPY --chown=appuser:appuser app /workspace/app
 
 USER appuser
 
 EXPOSE 8000
 
-# Mount checkpoints via volume at runtime: -v $(pwd)/ml/checkpoints:/workspace/ml/checkpoints:ro
+# Mount checkpoints via volume at runtime: -v $(pwd)/runs:/workspace/runs:ro
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
