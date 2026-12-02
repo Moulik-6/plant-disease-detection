@@ -143,28 +143,70 @@ def load_eval_members_data(
     return all_probs, canonical_meta or []
 
 
-def combine_member_probs(
-    member_probs: List[np.ndarray],
+def load_eval_members_logits(
+    eval_dirs: List[Path],
+    set_name: str,
+    expected_shapes: Optional[List[Tuple[int, ...]]] = None,
+) -> Optional[List[np.ndarray]]:
+    """
+    Loads per-member raw logits_<set>.npy matrices when available across all eval dirs.
+    Returns None if any member eval dir lacks logits_<set>.npy.
+    """
+    all_logits: List[np.ndarray] = []
+    for idx, ed in enumerate(eval_dirs):
+        logit_file = ed / f"logits_{set_name}.npy"
+        if not logit_file.is_file():
+            return None
+        logits = np.load(logit_file)
+        if logits.ndim != 2:
+            raise ValueError(f"Expected 2D logit matrix in {logit_file}, got shape {logits.shape}")
+        if expected_shapes is not None and logits.shape != expected_shapes[idx]:
+            raise ValueError(
+                f"Logit shape mismatch in {logit_file}: expected {expected_shapes[idx]}, got {logits.shape}"
+            )
+        all_logits.append(logits)
+
+    if not all_logits:
+        return None
+    first_shape = all_logits[0].shape
+    for l_arr in all_logits[1:]:
+        if l_arr.shape != first_shape:
+            raise AssertionError(
+                f"Logit shape mismatch for set '{set_name}': {first_shape} vs {l_arr.shape}"
+            )
+    return all_logits
+
+
+def combine_member_arrays(
+    member_arrays: List[np.ndarray],
     weights: Optional[List[float]] = None,
 ) -> np.ndarray:
-    """Combines per-member probability matrices using normalized weights (default uniform)."""
-    if len(member_probs) == 1:
-        return member_probs[0]
+    """Combines per-member 2D arrays using normalized weights (default uniform)."""
+    if len(member_arrays) == 1:
+        return member_arrays[0]
     if weights is None:
-        return np.mean(member_probs, axis=0)
-    if len(weights) != len(member_probs):
+        return np.mean(member_arrays, axis=0)
+    if len(weights) != len(member_arrays):
         raise ValueError(
-            f"Weights length ({len(weights)}) must match ensemble member count ({len(member_probs)})."
+            f"Weights length ({len(weights)}) must match ensemble member count ({len(member_arrays)})."
         )
     w = np.asarray(weights, dtype=np.float64)
     w_sum = float(np.sum(w))
     if w_sum <= 0.0 or np.any(w < 0.0):
         raise ValueError("Ensemble weights must be non-negative with positive sum.")
     w /= w_sum
-    combined = np.zeros_like(member_probs[0], dtype=np.float64)
-    for weight, p_arr in zip(w, member_probs):
-        combined += weight * p_arr
+    combined = np.zeros_like(member_arrays[0], dtype=np.float64)
+    for weight, arr in zip(w, member_arrays):
+        combined += weight * arr
     return combined
+
+
+def combine_member_probs(
+    member_probs: List[np.ndarray],
+    weights: Optional[List[float]] = None,
+) -> np.ndarray:
+    """Combines per-member probability matrices using normalized weights (default uniform)."""
+    return combine_member_arrays(member_probs, weights=weights)
 
 
 def load_eval_data(
@@ -808,6 +850,13 @@ def main() -> None:
     test_member_probs, test_meta = load_eval_members_data(eval_dirs, "field_test")
     other_member_probs, other_meta = load_eval_members_data(eval_dirs, "other_pool")
 
+    test_member_logits = load_eval_members_logits(
+        eval_dirs, "field_test", expected_shapes=[p.shape for p in test_member_probs]
+    )
+    other_member_logits = load_eval_members_logits(
+        eval_dirs, "other_pool", expected_shapes=[p.shape for p in other_member_probs]
+    )
+
     val_targets = np.array([r["true_idx"] for r in val_meta], dtype=int)
     test_targets = np.array([r["true_idx"] for r in test_meta], dtype=int)
 
@@ -861,9 +910,6 @@ def main() -> None:
     u_val_probs, u_test_probs, u_val_meta, u_test_meta = split_other_pool_by_group(
         other_cal_probs, other_meta, seed=args.seed
     )
-    _, u_test_logits, _, _ = split_other_pool_by_group(
-        other_logits, other_meta, seed=args.seed
-    )
     logger.info(
         "other_pool split: unknown_val=%d samples, unknown_test=%d samples",
         len(u_val_probs), len(u_test_probs)
@@ -884,13 +930,28 @@ def main() -> None:
         cal_test_unknown_probs=u_test_probs,
     )
 
-    # Known vs Unknown AUROC on test (MSP + Free Energy E(x) = -T log sum exp(z / T))
+    # Known vs Unknown AUROC on test (MSP + Free Energy -E(x) = T log sum exp(z / T) on raw logits)
     test_known_conf = np.max(test_cal_probs, axis=1)
     test_unknown_conf = np.max(u_test_probs, axis=1)
     y_test_domain = np.concatenate([np.ones_like(test_known_conf), np.zeros_like(test_unknown_conf)])
     scores_test_domain = np.concatenate([test_known_conf, test_unknown_conf])
     auroc = float(roc_auc_score(y_test_domain, scores_test_domain))
-    energy_auroc = compute_energy_ood_auroc(test_logits, u_test_logits, temperature=T_opt)
+
+    energy_auroc: Optional[float] = None
+    if test_member_logits is not None and other_member_logits is not None:
+        test_raw_logits = combine_member_arrays(test_member_logits, weights=optimized_weights)
+        other_raw_logits = combine_member_arrays(other_member_logits, weights=optimized_weights)
+        _, u_test_raw_logits, _, _ = split_other_pool_by_group(
+            other_raw_logits, other_meta, seed=args.seed
+        )
+        energy_auroc = compute_energy_ood_auroc(
+            test_raw_logits, u_test_raw_logits, temperature=T_opt
+        )
+    else:
+        logger.warning(
+            "Raw logits_<set>.npy not found across all eval dirs; "
+            "setting energy_auroc_known_vs_unknown=None."
+        )
 
     # Risk-coverage curve with group_id cluster bootstrap
     risk_table = compute_risk_coverage_curve(

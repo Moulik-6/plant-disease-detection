@@ -13,6 +13,7 @@ test sets:
 
 For each run and set, saves:
   - probs_<set>.npy (predicted probability matrix)
+  - logits_<set>.npy (raw pre-softmax logit matrix)
   - predictions_<set>.csv (per-image predictions, confidence, correctness, metadata)
   - eval/metrics.json (comprehensive metrics, confidence intervals, error analyses)
 
@@ -525,7 +526,7 @@ def _forward_logits(model: nn.Module, images: torch.Tensor, tta: bool) -> torch.
     return 0.5 * (logits + logits_flip)
 
 
-def run_inference(
+def run_inference_with_logits(
     model: nn.Module,
     dataset: ManifestDataset,
     device: torch.device,
@@ -535,15 +536,16 @@ def run_inference(
     batch_size: int = 32,
     num_workers: int = 0,
     tta: bool = False,
-) -> np.ndarray:
+) -> Tuple[np.ndarray, np.ndarray]:
     """
-    Runs model inference over dataset, returning float32 probabilities of shape (N, 38).
+    Runs model inference over dataset, returning float32 (probs, logits) of shape (N, C).
     Autocast is used only when precision is 'bf16'.
     When tta is True, averages logits of original and horizontally flipped images before softmax.
     """
+    num_classes = len(dataset.class_to_idx)
     if len(dataset) == 0:
-        num_classes = len(dataset.class_to_idx)
-        return np.zeros((0, num_classes), dtype=np.float32)
+        empty = np.zeros((0, num_classes), dtype=np.float32)
+        return empty, empty.copy()
 
     loader = torch.utils.data.DataLoader(
         dataset,
@@ -555,6 +557,7 @@ def run_inference(
 
     model.eval()
     all_probs: List[np.ndarray] = []
+    all_logits: List[np.ndarray] = []
     use_bf16 = (precision.lower().strip() == "bf16")
 
     with torch.no_grad():
@@ -577,8 +580,42 @@ def run_inference(
                 probs = torch.softmax(logits, dim=-1)
 
             all_probs.append(probs.cpu().float().numpy())
+            all_logits.append(logits.cpu().float().numpy())
 
-    return np.concatenate(all_probs, axis=0) if all_probs else np.zeros((0, len(dataset.class_to_idx)), dtype=np.float32)
+    if not all_probs:
+        empty = np.zeros((0, num_classes), dtype=np.float32)
+        return empty, empty.copy()
+    return np.concatenate(all_probs, axis=0), np.concatenate(all_logits, axis=0)
+
+
+def run_inference(
+    model: nn.Module,
+    dataset: ManifestDataset,
+    device: torch.device,
+    use_cuda: bool,
+    use_channels_last: bool = False,
+    precision: str = "fp32",
+    batch_size: int = 32,
+    num_workers: int = 0,
+    tta: bool = False,
+) -> np.ndarray:
+    """
+    Runs model inference over dataset, returning float32 probabilities of shape (N, 38).
+    Autocast is used only when precision is 'bf16'.
+    When tta is True, averages logits of original and horizontally flipped images before softmax.
+    """
+    probs, _ = run_inference_with_logits(
+        model=model,
+        dataset=dataset,
+        device=device,
+        use_cuda=use_cuda,
+        use_channels_last=use_channels_last,
+        precision=precision,
+        batch_size=batch_size,
+        num_workers=num_workers,
+        tta=tta,
+    )
+    return probs
 
 
 def save_predictions_csv(
@@ -972,8 +1009,9 @@ Examples:
         requested_sets,
     )
 
-    # Dictionary storing probabilities per set per run/checkpoint: probs_by_set[set_name][id_str] = np.ndarray
+    # Dictionary storing probabilities & raw logits per set per run/checkpoint
     probs_by_set: Dict[str, Dict[str, np.ndarray]] = {s: {} for s in requested_sets}
+    logits_by_set: Dict[str, Dict[str, np.ndarray]] = {s: {} for s in requested_sets}
     datasets_by_set: Dict[str, ManifestDataset] = {}
     class_mapping_ref: Optional[Dict[str, int]] = None
     idx_mapping_ref: Optional[Dict[int, str]] = None
@@ -1147,7 +1185,7 @@ Examples:
             )
             datasets_by_set[set_name] = ds
 
-            probs = run_inference(
+            probs, logits = run_inference_with_logits(
                 model=model,
                 dataset=ds,
                 device=device,
@@ -1159,12 +1197,15 @@ Examples:
                 tta=args.tta,
             )
 
-            # Record probabilities for ensemble
+            # Record probabilities and raw logits for ensemble
             probs_by_set[set_name][target_id] = probs
+            logits_by_set[set_name][target_id] = logits
 
-            # Save probs_<set>.npy
+            # Save probs_<set>.npy and logits_<set>.npy
             npy_path = run_eval_dir / f"probs_{set_name}.npy"
             np.save(npy_path, probs)
+            logits_npy_path = run_eval_dir / f"logits_{set_name}.npy"
+            np.save(logits_npy_path, logits)
 
             # Save predictions_<set>.csv
             csv_path = run_eval_dir / f"predictions_{set_name}.csv"
@@ -1293,14 +1334,18 @@ Examples:
                     list(chosen_sig),
                 )
 
-            # Average probabilities across the selected members for this set
+            # Average probabilities and raw logits across the selected members for this set
             run_prob_list = [probs_by_set[set_name][t["identifier"]] for t in chosen_targets]
             ensemble_probs = np.mean(run_prob_list, axis=0)
             ds = datasets_by_set[set_name]
 
-            # Save ensemble probs and predictions
+            # Save ensemble probs, raw logits, and predictions
             npy_path = ensemble_dir / f"probs_{set_name}.npy"
             np.save(npy_path, ensemble_probs)
+            if all(t["identifier"] in logits_by_set.get(set_name, {}) for t in chosen_targets):
+                run_logit_list = [logits_by_set[set_name][t["identifier"]] for t in chosen_targets]
+                ensemble_logits = np.mean(run_logit_list, axis=0)
+                np.save(ensemble_dir / f"logits_{set_name}.npy", ensemble_logits)
 
             csv_path = ensemble_dir / f"predictions_{set_name}.csv"
             save_predictions_csv(csv_path, dataset=ds, probs=ensemble_probs, idx_to_class=idx_mapping_ref)

@@ -442,3 +442,29 @@ def test_build_paper_pack_handles_missing_stage3_gracefully(tmp_path):
     assert (out_dir / "figures" / "reliability_v1_vs_v2.png").is_file()
     assert (out_dir / "figures" / "lab_vs_field_generalization.png").is_file()
     assert (out_dir / "figures" / "field_test_error_and_crop_breakdown.png").is_file()
+
+
+def test_build_paper_pack_handles_null_energy_auroc_cleanly(tmp_path):
+    paths = _setup_mock_stages(tmp_path)
+    for cal_name in ("b_v2_ensemble.json", "b_v2_effnet.json"):
+        cal_p = paths["stage3"] / "calibration" / cal_name
+        data = json.loads(cal_p.read_text(encoding="utf-8"))
+        data["energy_auroc_known_vs_unknown"] = None
+        cal_p.write_text(json.dumps(data), encoding="utf-8")
+
+    summary = build_paper_pack(
+        stage1_dir=paths["stage1"],
+        stage2_dir=paths["stage2"],
+        stage3_dir=paths["stage3"],
+        runs_dir=paths["runs"],
+        out_dir=paths["out"],
+        latency_warmup=1,
+        latency_runs=2,
+        skip_latency_bench=True,
+    )
+    assert summary["v2"]["ensemble"]["ood"].get("energy_auroc") is None
+    md_text = (paths["out"] / "PAPER_NUMBERS.md").read_text(encoding="utf-8")
+    tex_text = (paths["out"] / "tables.tex").read_text(encoding="utf-8")
+    ens_row = [line for line in md_text.splitlines() if "3-Model Ensemble (v2)" in line][0]
+    assert "| 0.840 | -- |" in ens_row
+    assert "3-Model Ensemble (v2)" in tex_text

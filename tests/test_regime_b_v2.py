@@ -289,6 +289,7 @@ def test_simplex_ensemble_weight_optimization_and_energy_ood(tmp_path):
     assert len(saved["weights"]) == 2
     assert saved["weights"][1] > saved["weights"][0]
     assert "energy_auroc_known_vs_unknown" in saved
+    assert saved["energy_auroc_known_vs_unknown"] is None
 
     # Verify calibration weights validate cleanly against AppSettings
     cfg_check = load_settings(
@@ -299,6 +300,101 @@ def test_simplex_ensemble_weight_optimization_and_energy_ood(tmp_path):
         apply_env_overrides=False,
     )
     assert cfg_check.normalized_weights() == pytest.approx(saved["weights"])
+
+
+def test_calibrate_energy_ood_with_raw_logits_and_missing_logits(tmp_path):
+    """Verifies true raw logits_*.npy yield energy_auroc > 0.8 and missing logits yield null."""
+    rng = np.random.default_rng(77)
+    classes = 6
+    specs = [("field_val", 80), ("field_test", 100), ("other_pool", 80)]
+
+    def _write_eval_dir(eval_dir: Path, include_logits: bool) -> None:
+        eval_dir.mkdir(parents=True, exist_ok=True)
+        for set_name, n in specs:
+            if set_name == "other_pool":
+                # Near-uniform low-magnitude logits for unknown samples
+                logits = rng.normal(0.0, 0.15, size=(n, classes))
+                targets = np.full(n, -1, dtype=int)
+            else:
+                # Confident peaked logits for known samples
+                targets = rng.integers(0, classes, size=n)
+                logits = rng.normal(0.0, 0.25, size=(n, classes))
+                logits[np.arange(n), targets] = 6.0
+            probs = softmax(logits, axis=1)
+            np.save(eval_dir / f"probs_{set_name}.npy", probs)
+            if include_logits:
+                np.save(eval_dir / f"logits_{set_name}.npy", logits)
+
+            preds = np.argmax(probs, axis=1)
+            with open(eval_dir / f"predictions_{set_name}.csv", "w", newline="", encoding="utf-8") as f:
+                writer = csv.DictWriter(
+                    f, fieldnames=["path", "source", "true_idx", "pred_idx", "correct", "group_id"]
+                )
+                writer.writeheader()
+                for i in range(n):
+                    writer.writerow({
+                        "path": f"img_{set_name}_{i}.jpg",
+                        "source": "plantdoc",
+                        "true_idx": int(targets[i]),
+                        "pred_idx": int(preds[i]),
+                        "correct": int(preds[i] == targets[i]) if set_name != "other_pool" else 0,
+                        "group_id": f"grp_{set_name}_{i // 2}",
+                    })
+
+    # (a) With raw logits_*.npy -> non-inverted -E(x) AUROC > 0.8
+    ed_with_logits = tmp_path / "with_logits" / "eval"
+    _write_eval_dir(ed_with_logits, include_logits=True)
+    out_with = tmp_path / "out_with_logits"
+    res_with = subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / "ml" / "analysis" / "calibrate.py"),
+            "--eval-dir",
+            str(ed_with_logits),
+            "--name",
+            "raw_logits_run",
+            "--out-dir",
+            str(out_with),
+            "--n-boot",
+            "20",
+        ],
+        capture_output=True,
+        text=True,
+        cwd=str(REPO_ROOT),
+        timeout=30,
+    )
+    assert res_with.returncode == 0, f"calibrate.py failed:\n{res_with.stdout}\n{res_with.stderr}"
+    saved_with = json.loads((out_with / "raw_logits_run.json").read_text(encoding="utf-8"))
+    assert saved_with["energy_auroc_known_vs_unknown"] is not None
+    assert saved_with["energy_auroc_known_vs_unknown"] > 0.8
+
+    # (b) Without logits_*.npy -> cleanly yields null without crashing
+    ed_no_logits = tmp_path / "no_logits" / "eval"
+    _write_eval_dir(ed_no_logits, include_logits=False)
+    out_without = tmp_path / "out_no_logits"
+    res_without = subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / "ml" / "analysis" / "calibrate.py"),
+            "--eval-dir",
+            str(ed_no_logits),
+            "--name",
+            "probs_only_run",
+            "--out-dir",
+            str(out_without),
+            "--n-boot",
+            "20",
+        ],
+        capture_output=True,
+        text=True,
+        cwd=str(REPO_ROOT),
+        timeout=30,
+    )
+    assert res_without.returncode == 0, (
+        f"calibrate.py failed:\n{res_without.stdout}\n{res_without.stderr}"
+    )
+    saved_without = json.loads((out_without / "probs_only_run.json").read_text(encoding="utf-8"))
+    assert saved_without["energy_auroc_known_vs_unknown"] is None
 
 
 def test_ablation_and_lightweight_configs_load_expected_overrides():
@@ -486,3 +582,9 @@ def test_evaluate_tta_logit_averaging_and_cli_metadata(tmp_path, monkeypatch):
     assert json.loads((run_dir / "eval" / "metrics.json").read_text(encoding="utf-8"))["tta"] is True
     assert json.loads((out_tta / "eval" / "metrics.json").read_text(encoding="utf-8"))["tta"] is True
     assert json.loads((out_tta / "comparison_summary.json").read_text(encoding="utf-8"))["tta"] is True
+    assert (run_dir / "eval" / "logits_field_test.npy").is_file()
+    assert (out_tta / "eval" / "logits_field_test.npy").is_file()
+    saved_logits = np.load(run_dir / "eval" / "logits_field_test.npy")
+    saved_probs = np.load(run_dir / "eval" / "probs_field_test.npy")
+    assert saved_logits.shape == saved_probs.shape
+    np.testing.assert_allclose(softmax(saved_logits, axis=1), saved_probs, atol=1e-5)

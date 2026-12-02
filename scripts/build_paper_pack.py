@@ -42,9 +42,11 @@ from app.severity import estimate_severity  # noqa: E402
 from ml.analysis.benchmark_latency import get_cpu_name  # noqa: E402
 from ml.analysis.calibrate import (  # noqa: E402
     apply_temperature,
+    combine_member_arrays,
     combine_member_probs,
     compute_ece,
     compute_energy_ood_auroc,
+    load_eval_members_logits,
     probs_to_logits,
     split_other_pool_by_group,
 )
@@ -263,6 +265,23 @@ def _load_eval_arrays(
         return None, []
 
 
+def _load_eval_logits(
+    eval_dirs: Sequence[Path],
+    set_name: str,
+    weights: Optional[List[float]] = None,
+) -> Optional[np.ndarray]:
+    """Loads and optionally averages raw logits_<set>.npy across eval dirs when present."""
+    try:
+        member_logits = load_eval_members_logits(list(eval_dirs), set_name)
+        if not member_logits:
+            return None
+        use_w = weights if (weights is not None and len(weights) == len(member_logits)) else None
+        return combine_member_arrays(member_logits, weights=use_w)
+    except Exception as exc:
+        logger.warning("Could not load/combine raw logits for %s: %s", set_name, exc)
+        return None
+
+
 def _compute_metrics_from_eval_dirs(
     eval_dirs: Sequence[Path],
     temperature: Optional[float] = None,
@@ -333,11 +352,10 @@ def _compute_metrics_from_eval_dirs(
 
         try:
             _, u_test_probs, _, _ = split_other_pool_by_group(op_cal, op_meta, seed=42)
-            _, u_test_logits, _, _ = split_other_pool_by_group(op_logits, op_meta, seed=42)
             if len(u_test_probs) == 0:
-                u_test_probs, u_test_logits = op_cal, op_logits
+                u_test_probs = op_cal
         except Exception:
-            u_test_probs, u_test_logits = op_cal, op_logits
+            u_test_probs = op_cal
 
         known_msp = np.max(ft_cal, axis=1)
         unknown_msp = np.max(u_test_probs, axis=1)
@@ -345,8 +363,29 @@ def _compute_metrics_from_eval_dirs(
         msp_scores = np.concatenate([known_msp, unknown_msp])
 
         msp_auroc = float(roc_auc_score(y_dom, msp_scores)) if len(np.unique(y_dom)) == 2 else None
-        energy_auroc = compute_energy_ood_auroc(ft_logits, u_test_logits, temperature=t_val)
         fpr95_msp = compute_fpr_at_95(known_msp, unknown_msp)
+
+        energy_auroc: Optional[float] = None
+        ft_raw_logits = _load_eval_logits(eval_dirs, "field_test", weights=weights)
+        op_raw_logits = _load_eval_logits(eval_dirs, "other_pool", weights=weights)
+        if (
+            ft_raw_logits is not None
+            and op_raw_logits is not None
+            and len(ft_raw_logits) == len(ft_probs)
+            and len(op_raw_logits) == len(op_probs)
+        ):
+            try:
+                _, u_test_raw_logits, _, _ = split_other_pool_by_group(
+                    op_raw_logits, op_meta, seed=42
+                )
+                if len(u_test_raw_logits) == 0:
+                    u_test_raw_logits = op_raw_logits
+            except Exception:
+                u_test_raw_logits = op_raw_logits
+            if len(ft_raw_logits) > 0 and len(u_test_raw_logits) > 0:
+                energy_auroc = compute_energy_ood_auroc(
+                    ft_raw_logits, u_test_raw_logits, temperature=t_val
+                )
 
         out["ood"] = {
             "msp_auroc": msp_auroc,
@@ -459,17 +498,16 @@ def _apply_calibration_payload(rec: Dict[str, Any], calib: Dict[str, Any]) -> No
         rec["sets"]["field_test"]["ece_calibrated"] = _safe_float(ft.get("ece_after"))
         rec["sets"]["field_test"].setdefault("num_samples", _safe_int(ft.get("n_samples")))
 
-    msp_auroc = _safe_float(calib.get("auroc_known_vs_unknown") or calib.get("msp_auroc"))
-    energy_auroc = _safe_float(
-        calib.get("energy_auroc_known_vs_unknown") or calib.get("energy_auroc")
-    )
-    fpr95 = _safe_float(calib.get("fpr95") or calib.get("fpr_at_95"))
-    if msp_auroc is not None:
-        rec["ood"]["msp_auroc"] = msp_auroc
-    if energy_auroc is not None:
-        rec["ood"]["energy_auroc"] = energy_auroc
-    if fpr95 is not None:
-        rec["ood"]["fpr95"] = fpr95
+    for dst_k, src_keys in (
+        ("msp_auroc", ("auroc_known_vs_unknown", "msp_auroc")),
+        ("energy_auroc", ("energy_auroc_known_vs_unknown", "energy_auroc")),
+        ("fpr95", ("fpr95", "fpr_at_95")),
+    ):
+        for sk in src_keys:
+            val = _safe_float(calib.get(sk))
+            if val is not None:
+                rec["ood"][dst_k] = val
+                break
 
 
 def _merge_eval_metrics_json(rec: Dict[str, Any], metrics_json: Dict[str, Any]) -> None:
