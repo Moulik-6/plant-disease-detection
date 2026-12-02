@@ -99,3 +99,6 @@ app.db
 *.sqlite3
 app/uploads/
 app/feedback_queue.jsonl
+
+results/paper_pack/**/*.png
+results/stage3/**/predictions_*.csv
