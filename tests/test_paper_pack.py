@@ -19,6 +19,7 @@ from app.settings import load_settings
 from ml.src.datasets import load_unified_class_to_idx
 from ml.src.models import build_model
 from scripts.build_paper_pack import (
+    _latest_v2_run_dir,
     build_paper_pack,
     compute_brier_score,
     compute_fpr_at_95,
@@ -468,3 +469,213 @@ def test_build_paper_pack_handles_null_energy_auroc_cleanly(tmp_path):
     ens_row = [line for line in md_text.splitlines() if "3-Model Ensemble (v2)" in line][0]
     assert "| 0.840 | -- |" in ens_row
     assert "3-Model Ensemble (v2)" in tex_text
+
+
+def test_v2_discovery_not_shadowed_by_ablations_or_tta_and_renders_ablations_table(tmp_path):
+    """Regression test: ablations/light/TTA dirs must never shadow primary v2 runs or ensemble."""
+    paths = _setup_mock_stages(tmp_path)
+    rng = np.random.default_rng(99)
+    class_to_idx = load_unified_class_to_idx()
+    sample_classes = [
+        "Tomato___Early_blight",
+        "Tomato___Septoria_leaf_spot",
+        "Potato___Early_blight",
+        "Apple___Apple_scab",
+        "Corn_(maize)___Common_rust_",
+    ]
+
+    def _override_metrics(
+        eval_dir: Path,
+        *,
+        pv_acc: float,
+        ft_acc: float,
+        ft_f1: float,
+        ft_ece: float,
+        op90: float,
+        arch_name: str | None = None,
+        is_ensemble: bool = False,
+        tta: bool | None = None,
+    ) -> None:
+        m_path = eval_dir / "metrics.json"
+        payload = json.loads(m_path.read_text(encoding="utf-8"))
+        if arch_name is not None:
+            payload["architecture"] = arch_name
+        if is_ensemble:
+            payload.pop("architecture", None)
+            payload["ensemble_targets"] = [
+                "b_v2_resnet50/20261201_140000",
+                "b_v2_efficientnet_v2_s/20261201_140000",
+                "b_v2_vit_b_16/20261201_140000",
+            ]
+        if tta is not None:
+            payload["tta"] = tta
+        payload["sets"]["pv_clean_test"]["top1_all"] = pv_acc
+        payload["sets"]["field_test"]["top1_all"] = ft_acc
+        payload["sets"]["field_test"]["macro_f1"] = ft_f1
+        payload["sets"]["field_test"]["ece"] = ft_ece
+        payload["sets"]["other_pool"]["share_confidence_ge_0.9"] = op90
+        m_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+
+    # Set distinct primary EfficientNetV2-S metrics so any shadowing is immediately obvious
+    primary_eff_ed = paths["runs"] / "b_v2_efficientnet_v2_s" / "20261201_140000" / "eval"
+    _override_metrics(
+        primary_eff_ed,
+        pv_acc=0.9903,
+        ft_acc=0.7554,
+        ft_f1=0.7576,
+        ft_ece=0.0565,
+        op90=0.0363,
+        arch_name="efficientnet_v2_s",
+    )
+
+    # Create ablation & light dirs that sort alphabetically before/after b_v2_efficientnet_v2_s
+    ablation_specs = (
+        ("b_v2_ablation_no_ema_cutmix_efficientnet_v2_s", "20261202_152331", "efficientnet_v2_s", 0.9933, 0.7217, 0.7209, 0.0421, 0.0640),
+        ("b_v2_ablation_no_phone_efficientnet_v2_s", "20261202_143412", "efficientnet_v2_s", 0.9933, 0.7395, 0.7397, 0.0568, 0.0297),
+        ("b_v2_light_efficientnet_b0", "20261202_161620", "efficientnet_b0", 0.9851, 0.7205, 0.7145, 0.0435, 0.0488),
+    )
+    for run_name, ts, arch_name, pv_a, ft_a, ft_f, ft_e, op90 in ablation_specs:
+        ed = paths["runs"] / run_name / ts / "eval"
+        _write_mock_eval_dir(ed, rng, sample_classes, class_to_idx, acc_boost=0.65)
+        _override_metrics(
+            ed,
+            pv_acc=pv_a,
+            ft_acc=ft_a,
+            ft_f1=ft_f,
+            ft_ece=ft_e,
+            op90=op90,
+            arch_name=arch_name,
+        )
+        # Dummy best.pth in ablation dir to ensure _latest_v2_run_dir doesn't pick it
+        (paths["runs"] / run_name / ts / "best.pth").write_bytes(b"ablation")
+
+    # Lightweight calibration JSON (must NOT leak into EfficientNetV2-S v2)
+    (paths["stage3"] / "b_v2_light.json").write_text(
+        json.dumps({
+            "name": "b_v2_light",
+            "eval_dirs": ["/home/ubuntu/plant-disease-detection/runs/b_v2_light_efficientnet_b0/20261202_161620/eval"],
+            "temperature": 0.8934,
+            "calibration": {
+                "field_val": {"accuracy": 0.7014, "ece_before": 0.0458, "ece_after": 0.0546, "n_samples": 1477},
+                "field_test": {"accuracy": 0.7205, "ece_before": 0.0435, "ece_after": 0.0305, "n_samples": 1574, "nll_before": 0.9643, "nll_after": 0.9428},
+            },
+            "operating_points": {
+                "youden_j": {"threshold": 0.7095, "test_accepted_accuracy": 0.8774, "test_known_coverage": 0.6169, "test_unknown_rejection": 0.6859},
+                "keep_90_known": {"threshold": 0.3770, "test_accepted_accuracy": 0.7629, "test_known_coverage": 0.9085},
+            },
+            "auroc_known_vs_unknown": 0.7040,
+            "energy_auroc_known_vs_unknown": None,
+        }),
+        encoding="utf-8",
+    )
+
+    # Create both b_v2_ensemble and b_v2_ensemble_tta under results/stage3/
+    ens_notta_ed = paths["stage3"] / "b_v2_ensemble" / "eval"
+    _write_mock_eval_dir(ens_notta_ed, rng, sample_classes, class_to_idx, acc_boost=0.85)
+    _override_metrics(
+        ens_notta_ed,
+        pv_acc=0.9911,
+        ft_acc=0.7719,
+        ft_f1=0.7690,
+        ft_ece=0.0801,
+        op90=0.0214,
+        is_ensemble=True,
+        tta=False,
+    )
+
+    ens_tta_ed = paths["stage3"] / "b_v2_ensemble_tta" / "eval"
+    _write_mock_eval_dir(ens_tta_ed, rng, sample_classes, class_to_idx, acc_boost=0.82)
+    _override_metrics(
+        ens_tta_ed,
+        pv_acc=0.9911,
+        ft_acc=0.7694,
+        ft_f1=0.7679,
+        ft_ece=0.0788,
+        op90=0.0197,
+        is_ensemble=True,
+        tta=True,
+    )
+    # Even if a TTA calibration JSON exists, it must never shadow b_v2_ensemble
+    (paths["stage3"] / "b_v2_ensemble_tta.json").write_text(
+        json.dumps({
+            "name": "b_v2_ensemble_tta",
+            "temperature": 0.9999,
+            "calibration": {
+                "field_test": {"accuracy": 0.7694, "ece_before": 0.0788, "ece_after": 0.0444, "n_samples": 1574},
+            },
+            "auroc_known_vs_unknown": 0.5555,
+        }),
+        encoding="utf-8",
+    )
+
+    # Direct _latest_v2_run_dir assertion
+    resolved_eff = _latest_v2_run_dir(paths["runs"], "efficientnet_v2_s")
+    assert resolved_eff is not None
+    assert resolved_eff.parent.name == "b_v2_efficientnet_v2_s"
+
+    summary = build_paper_pack(
+        stage1_dir=paths["stage1"],
+        stage2_dir=paths["stage2"],
+        stage3_dir=paths["stage3"],
+        runs_dir=paths["runs"],
+        out_dir=paths["out"],
+        latency_warmup=1,
+        latency_runs=2,
+        skip_latency_bench=True,
+    )
+
+    # Primary EfficientNetV2-S (v2) must come strictly from b_v2_efficientnet_v2_s
+    v2_eff = summary["v2"]["efficientnet_v2_s"]
+    assert v2_eff["sets"]["field_test"]["top1_all"] == pytest.approx(0.7554)
+    assert v2_eff["sets"]["other_pool"]["share_confidence_ge_0.9"] == pytest.approx(0.0363)
+
+    # Primary 3-Model Ensemble (v2) must come strictly from b_v2_ensemble (never b_v2_ensemble_tta)
+    v2_ens = summary["v2"]["ensemble"]
+    assert v2_ens["sets"]["field_test"]["top1_all"] == pytest.approx(0.7719)
+    assert v2_ens["sets"]["other_pool"]["share_confidence_ge_0.9"] == pytest.approx(0.0214)
+    assert v2_ens["calibration"]["temperature"] == pytest.approx(0.85)
+    assert v2_ens["ood"]["msp_auroc"] == pytest.approx(0.84)
+
+    # Dedicated ablations, lightweight, and TTA comparison table entries
+    abl = summary["v2_ablations"]
+    assert abl["full_efficientnet_v2_s"]["sets"]["field_test"]["top1_all"] == pytest.approx(0.7554)
+    assert abl["ablation_no_phone"]["sets"]["field_test"]["top1_all"] == pytest.approx(0.7395)
+    assert abl["ablation_no_ema_cutmix"]["sets"]["field_test"]["top1_all"] == pytest.approx(0.7217)
+    assert abl["light_efficientnet_b0"]["sets"]["field_test"]["top1_all"] == pytest.approx(0.7205)
+    assert abl["light_efficientnet_b0"]["calibration"]["temperature"] == pytest.approx(0.8934)
+    assert abl["light_efficientnet_b0"]["calibration"]["ece_after_test"] == pytest.approx(0.0305)
+    assert abl["light_efficientnet_b0"]["ood"]["msp_auroc"] == pytest.approx(0.7040)
+    assert abl["ensemble_notta"]["sets"]["field_test"]["top1_all"] == pytest.approx(0.7719)
+    assert abl["ensemble_notta"]["sets"]["other_pool"]["share_confidence_ge_0.9"] == pytest.approx(0.0214)
+    assert abl["ensemble_tta"]["sets"]["field_test"]["top1_all"] == pytest.approx(0.7694)
+    assert abl["ensemble_tta"]["sets"]["other_pool"]["share_confidence_ge_0.9"] == pytest.approx(0.0197)
+
+    md_text = (paths["out"] / "PAPER_NUMBERS.md").read_text(encoding="utf-8")
+    tex_text = (paths["out"] / "tables.tex").read_text(encoding="utf-8")
+
+    # Verify Table 2 rows show primary non-shadowed numbers
+    eff_v2_row = [line for line in md_text.splitlines() if line.startswith("| EfficientNetV2-S (v2) |")][0]
+    assert "| 75.54% |" in eff_v2_row
+    assert "72.17%" not in eff_v2_row
+
+    ens_v2_row = [line for line in md_text.splitlines() if line.startswith("| 3-Model Ensemble (v2) |")][0]
+    assert "| 77.19% |" in ens_v2_row
+    assert "| 2.14% |" in ens_v2_row
+    assert "76.94%" not in ens_v2_row
+
+    # Verify dedicated ablations table in both Markdown and LaTeX
+    assert "Regime-B v2 Ablations, Lightweight Model & TTA Comparison" in md_text
+    assert "Lightweight Calibration Summary (`b_v2_light`)" in md_text
+    assert "\\label{tab:v2_ablations}" in tex_text
+    for expected_label in (
+        "EfficientNetV2-S (v2, full)",
+        "No Phone Augmentations",
+        "No EMA & CutMix",
+        "EfficientNet-B0 (v2 light)",
+        "3-Model Ensemble (v2, TTA=False)",
+        "3-Model Ensemble (v2, TTA=True)",
+    ):
+        assert expected_label in md_text
+    assert "No EMA \\& CutMix" in tex_text
+    assert "3-Model Ensemble (v2, TTA=False)" in tex_text
+    assert "3-Model Ensemble (v2, TTA=True)" in tex_text

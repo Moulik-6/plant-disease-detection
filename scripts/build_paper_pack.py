@@ -556,7 +556,10 @@ def _merge_eval_metrics_json(rec: Dict[str, Any], metrics_json: Dict[str, Any]) 
 
 
 def _enrich_from_local_eval_dirs(rec: Dict[str, Any]) -> None:
-    eval_dirs = [Path(p) for p in rec.get("eval_dirs", []) if Path(p).is_dir()]
+    raw_dirs = rec.get("calib_eval_dirs") or rec.get("eval_dirs", [])
+    eval_dirs = [Path(p) for p in raw_dirs if Path(p).is_dir()]
+    if not eval_dirs and rec.get("calib_eval_dirs"):
+        eval_dirs = [Path(p) for p in rec.get("eval_dirs", []) if Path(p).is_dir()]
     if not eval_dirs:
         return
     temp = _safe_float(rec.get("calibration", {}).get("temperature"))
@@ -654,39 +657,112 @@ def load_v1_regime_b(stage2_dir: Path) -> Dict[str, Dict[str, Any]]:
     return records
 
 
-def _latest_v2_run_dir(runs_dir: Path, arch: str) -> Optional[Path]:
+V2_PRIMARY_RUN_DIRS: Dict[str, str] = {
+    "resnet50": "b_v2_resnet50",
+    "efficientnet_v2_s": "b_v2_efficientnet_v2_s",
+    "vit_b_16": "b_v2_vit_b_16",
+}
+
+V2_ABLATION_SPECS: Tuple[Tuple[str, str, str], ...] = (
+    ("full_efficientnet_v2_s", "EfficientNetV2-S (v2, full)", "b_v2_efficientnet_v2_s"),
+    ("ablation_no_phone", "No Phone Augmentations", "b_v2_ablation_no_phone_efficientnet_v2_s"),
+    ("ablation_no_ema_cutmix", "No EMA & CutMix", "b_v2_ablation_no_ema_cutmix_efficientnet_v2_s"),
+    ("light_efficientnet_b0", "EfficientNet-B0 (v2 light)", "b_v2_light_efficientnet_b0"),
+    ("ensemble_notta", "3-Model Ensemble (v2, TTA=False)", "b_v2_ensemble"),
+    ("ensemble_tta", "3-Model Ensemble (v2, TTA=True)", "b_v2_ensemble_tta"),
+)
+
+
+def _match_primary_v2_name(raw: str) -> Optional[str]:
+    """Matches strictly against primary Regime B v2 run names (never ablations, light, or TTA)."""
+    norm = str(raw or "").strip().lower().split("/")[0]
+    if not norm:
+        return None
+    if norm in ("b_v2_resnet50", "resnet50"):
+        return "resnet50"
+    if norm in ("b_v2_efficientnet_v2_s", "efficientnet_v2_s"):
+        return "efficientnet_v2_s"
+    if norm in ("b_v2_vit_b_16", "vit_b_16"):
+        return "vit_b_16"
+    if norm in ("b_v2_ensemble", "ensemble"):
+        return "ensemble"
+    return None
+
+
+def _match_primary_v2_calib_name(stem: str, calib_name: str = "") -> Optional[str]:
+    """Matches strictly against primary Regime B v2 calibration JSON names."""
+    for candidate in (stem, calib_name):
+        norm = str(candidate or "").strip().lower()
+        if not norm:
+            continue
+        if any(tok in norm for tok in ("ablation", "light", "_tta", "efficientnet_b0")):
+            continue
+        if norm in ("b_v2_ensemble", "ensemble"):
+            return "ensemble"
+        if norm in ("b_v2_resnet50", "b_v2_resnet", "resnet50"):
+            return "resnet50"
+        if norm in ("b_v2_efficientnet_v2_s", "b_v2_effnet", "efficientnet_v2_s"):
+            return "efficientnet_v2_s"
+        if norm in ("b_v2_vit_b_16", "b_v2_vit", "vit_b_16"):
+            return "vit_b_16"
+    return None
+
+
+def _resolve_eval_dir_path(raw_ed: str, runs_dir: Path) -> Optional[Path]:
+    """Resolves a local or remote (/home/ubuntu/.../runs/...) eval directory path."""
+    ed_p = Path(raw_ed)
+    if ed_p.is_dir():
+        return ed_p
+    if "runs" in ed_p.parts:
+        idx = ed_p.parts.index("runs")
+        local_ed = runs_dir.parent / Path(*ed_p.parts[idx:])
+        if local_ed.is_dir():
+            return local_ed
+    return None
+
+
+def _latest_run_dir_exact(runs_dir: Path, run_name: str) -> Optional[Path]:
+    """Returns the latest timestamped (or flat) run directory matching `runs_dir / run_name`."""
     if not runs_dir.is_dir():
         return None
-    candidates: List[Path] = []
-    for run_root in sorted(runs_dir.glob("b_v2_*")):
-        if not run_root.is_dir():
-            continue
-        if _canonical_arch(run_root.name) != arch:
-            continue
-        subdirs = sorted([d for d in run_root.iterdir() if d.is_dir()], key=lambda p: p.name, reverse=True)
-        if subdirs:
-            candidates.extend(subdirs)
-        else:
-            candidates.append(run_root)
-    for cand in candidates:
+    run_root = runs_dir / run_name
+    if not run_root.is_dir():
+        return None
+    subdirs = sorted(
+        [
+            d
+            for d in run_root.iterdir()
+            if d.is_dir() and d.name != "eval" and not d.name.startswith("eval.")
+        ],
+        key=lambda p: p.name,
+        reverse=True,
+    )
+    for cand in [*subdirs, run_root]:
         if (cand / "best.pth").is_file() or (cand / "eval").is_dir():
             return cand
     return None
 
 
+def _latest_v2_run_dir(runs_dir: Path, arch: str) -> Optional[Path]:
+    run_name = V2_PRIMARY_RUN_DIRS.get(arch)
+    if not run_name:
+        return None
+    return _latest_run_dir_exact(runs_dir, run_name)
+
+
 def load_v2_regime_b(stage3_dir: Path, runs_dir: Path) -> Dict[str, Dict[str, Any]]:
-    """Discovers and loads Regime B v2 evaluation & calibration metrics from stage3_dir & runs/."""
+    """Discovers and loads primary Regime B v2 evaluation & calibration metrics from stage3_dir & runs/."""
     records = {
         arch: _empty_model_record("Regime B v2", arch, f"{DISPLAY_ARCH[arch]} (v2)")
         for arch in BACKBONE_ORDER
     }
 
-    # 1. Optional summary_table.csv in stage3_dir
+    # 1. Optional summary_table.csv in stage3_dir (primary runs only)
     summary_csv = stage3_dir / "summary_table.csv"
     if summary_csv.is_file():
         with open(summary_csv, "r", encoding="utf-8") as f:
             for row in csv.DictReader(f):
-                arch = _canonical_arch(row.get("run", ""))
+                arch = _match_primary_v2_name(row.get("run", ""))
                 if arch is None:
                     continue
                 rec = records[arch]
@@ -706,36 +782,47 @@ def load_v2_regime_b(stage3_dir: Path, runs_dir: Path) -> Dict[str, Dict[str, An
                 if unk_09 is not None:
                     rec["sets"]["other_pool"]["share_confidence_ge_0.9"] = unk_09
 
-    # 2. Scan stage3_dir & runs/b_v2_* for metrics.json
-    metric_files: List[Path] = []
-    if stage3_dir.is_dir():
-        metric_files.extend(sorted(stage3_dir.rglob("metrics.json")))
+    # 2. Load exact metrics.json for each primary backbone and b_v2_ensemble (never ablations or _tta)
     for arch in ("resnet50", "efficientnet_v2_s", "vit_b_16"):
+        run_name = V2_PRIMARY_RUN_DIRS[arch]
+        metric_cands: List[Path] = []
         latest_dir = _latest_v2_run_dir(runs_dir, arch)
-        if latest_dir and (latest_dir / "eval" / "metrics.json").is_file():
-            metric_files.append(latest_dir / "eval" / "metrics.json")
-
-    for m_file in metric_files:
-        m_data = _read_json(m_file)
-        if not m_data:
-            continue
-        if "ensemble_targets" in m_data:
-            arch = "ensemble"
-        else:
-            hint = " ".join([
-                str(m_data.get("architecture") or ""),
-                str(m_data.get("target_name") or ""),
-                m_file.parent.name,
-                m_file.parent.parent.name,
+        if latest_dir is not None:
+            metric_cands.extend([latest_dir / "eval" / "metrics.json", latest_dir / "metrics.json"])
+        if stage3_dir.is_dir():
+            metric_cands.extend([
+                stage3_dir / run_name / "eval" / "metrics.json",
+                stage3_dir / run_name / "metrics.json",
             ])
-            arch = _canonical_arch(hint)
-        if arch and arch in records:
+        for m_file in metric_cands:
+            m_data = _read_json(m_file)
+            if not m_data:
+                continue
             _merge_eval_metrics_json(records[arch], m_data)
             eval_dir = m_file.parent
             if str(eval_dir) not in records[arch]["eval_dirs"] and (eval_dir / "probs_field_test.npy").is_file():
                 records[arch]["eval_dirs"].append(str(eval_dir))
+            break
 
-    # 3. Scan stage3_dir for calibration JSONs (containing "temperature" & "calibration")
+    if stage3_dir.is_dir():
+        ens_metric_cands = [
+            stage3_dir / "b_v2_ensemble" / "eval" / "metrics.json",
+            stage3_dir / "b_v2_ensemble" / "metrics.json",
+            stage3_dir / "ensemble" / "eval" / "metrics.json",
+            stage3_dir / "ensemble" / "metrics.json",
+            stage3_dir / "metrics.json",
+        ]
+        for m_file in ens_metric_cands:
+            m_data = _read_json(m_file)
+            if not m_data:
+                continue
+            _merge_eval_metrics_json(records["ensemble"], m_data)
+            eval_dir = m_file.parent
+            if str(eval_dir) not in records["ensemble"]["eval_dirs"] and (eval_dir / "probs_field_test.npy").is_file():
+                records["ensemble"]["eval_dirs"].append(str(eval_dir))
+            break
+
+    # 3. Scan stage3_dir for primary calibration JSONs (never b_v2_light, ablations, or _tta)
     calib_candidates: List[Path] = []
     if stage3_dir.is_dir():
         calib_candidates.extend(sorted(stage3_dir.rglob("*.json")))
@@ -745,21 +832,20 @@ def load_v2_regime_b(stage3_dir: Path, runs_dir: Path) -> Dict[str, Dict[str, An
         calib = _read_json(c_file)
         if not calib or ("temperature" not in calib and "calibration" not in calib):
             continue
-        arch = _canonical_arch(c_file.stem) or _canonical_arch(str(calib.get("name", "")))
+        arch = _match_primary_v2_calib_name(c_file.stem, str(calib.get("name", "")))
         if arch and arch in records:
             _apply_calibration_payload(records[arch], calib)
             records[arch]["calibration"]["source_file"] = str(c_file)
+            resolved_eds: List[str] = []
             for ed in calib.get("eval_dirs", []):
-                ed_p = Path(ed)
-                if not ed_p.is_dir():
-                    # Try translating /home/ubuntu/.../runs/... to local runs/
-                    if "runs" in ed_p.parts:
-                        idx = ed_p.parts.index("runs")
-                        local_ed = runs_dir.parent / Path(*ed_p.parts[idx:])
-                        if local_ed.is_dir():
-                            ed_p = local_ed
-                if ed_p.is_dir() and str(ed_p) not in records[arch]["eval_dirs"]:
-                    records[arch]["eval_dirs"].append(str(ed_p))
+                ed_p = _resolve_eval_dir_path(str(ed), runs_dir)
+                if ed_p is not None and str(ed_p) not in resolved_eds:
+                    resolved_eds.append(str(ed_p))
+            if resolved_eds:
+                if not records[arch]["eval_dirs"]:
+                    records[arch]["eval_dirs"].extend(resolved_eds)
+                else:
+                    records[arch]["calib_eval_dirs"] = resolved_eds
 
     # 4. If ensemble lacks direct eval_dirs, synthesize from 3 backbone eval_dirs if all exist
     ens_rec = records["ensemble"]
@@ -776,6 +862,101 @@ def load_v2_regime_b(stage3_dir: Path, runs_dir: Path) -> Dict[str, Dict[str, An
         _enrich_from_local_eval_dirs(rec)
 
     return records
+
+
+def load_v2_ablations(
+    stage3_dir: Path,
+    runs_dir: Path,
+    v2_records: Dict[str, Dict[str, Any]],
+) -> Dict[str, Dict[str, Any]]:
+    """Loads Regime B v2 ablations, lightweight EfficientNet-B0, and TTA=False vs TTA=True records."""
+    ablations: Dict[str, Dict[str, Any]] = {}
+
+    def _copy_record(src: Dict[str, Any], new_label: str) -> Dict[str, Any]:
+        return {
+            **src,
+            "label": new_label,
+            "calibration": dict(src.get("calibration", {})),
+            "sets": {k: dict(v) for k, v in src.get("sets", {}).items()},
+            "ood": dict(src.get("ood", {})),
+            "eval_dirs": list(src.get("eval_dirs", [])),
+        }
+
+    # 1. Full EfficientNetV2-S (v2) reference row
+    ablations["full_efficientnet_v2_s"] = _copy_record(
+        v2_records["efficientnet_v2_s"],
+        "EfficientNetV2-S (v2, full)",
+    )
+
+    # 2. Ablation & lightweight single-model runs under runs/
+    single_specs = (
+        ("ablation_no_phone", "No Phone Augmentations", "b_v2_ablation_no_phone_efficientnet_v2_s", "efficientnet_v2_s", ()),
+        ("ablation_no_ema_cutmix", "No EMA & CutMix", "b_v2_ablation_no_ema_cutmix_efficientnet_v2_s", "efficientnet_v2_s", ()),
+        ("light_efficientnet_b0", "EfficientNet-B0 (v2 light)", "b_v2_light_efficientnet_b0", "efficientnet_b0", ("b_v2_light.json",)),
+    )
+    for key, label, run_name, arch_name, calib_names in single_specs:
+        rec = _empty_model_record("Regime B v2 Ablation", arch_name, label)
+        run_dir = _latest_run_dir_exact(runs_dir, run_name)
+        if run_dir is not None:
+            for m_file in (run_dir / "eval" / "metrics.json", run_dir / "metrics.json"):
+                m_data = _read_json(m_file)
+                if m_data:
+                    _merge_eval_metrics_json(rec, m_data)
+                    ed = m_file.parent
+                    if (ed / "probs_field_test.npy").is_file() and str(ed) not in rec["eval_dirs"]:
+                        rec["eval_dirs"].append(str(ed))
+                    break
+
+        if stage3_dir.is_dir():
+            for cname in calib_names:
+                for c_file in (stage3_dir / cname, stage3_dir / "calibration" / cname):
+                    calib = _read_json(c_file)
+                    if calib and ("temperature" in calib or "calibration" in calib):
+                        _apply_calibration_payload(rec, calib)
+                        rec["calibration"]["source_file"] = str(c_file)
+                        for ed in calib.get("eval_dirs", []):
+                            ed_p = _resolve_eval_dir_path(str(ed), runs_dir)
+                            if ed_p is not None and str(ed_p) not in rec["eval_dirs"]:
+                                rec["eval_dirs"].append(str(ed_p))
+                        break
+                if rec["calibration"]:
+                    break
+
+        _enrich_from_local_eval_dirs(rec)
+        ablations[key] = rec
+
+    # 3. 3-Model Ensemble (v2, TTA=False) vs (v2, TTA=True)
+    ablations["ensemble_notta"] = _copy_record(
+        v2_records["ensemble"],
+        "3-Model Ensemble (v2, TTA=False)",
+    )
+
+    tta_rec = _empty_model_record("Regime B v2 Ablation", "ensemble", "3-Model Ensemble (v2, TTA=True)")
+    if stage3_dir.is_dir():
+        for m_file in (
+            stage3_dir / "b_v2_ensemble_tta" / "eval" / "metrics.json",
+            stage3_dir / "b_v2_ensemble_tta" / "metrics.json",
+        ):
+            m_data = _read_json(m_file)
+            if m_data:
+                _merge_eval_metrics_json(tta_rec, m_data)
+                ed = m_file.parent
+                if (ed / "probs_field_test.npy").is_file() and str(ed) not in tta_rec["eval_dirs"]:
+                    tta_rec["eval_dirs"].append(str(ed))
+                break
+        for c_file in (
+            stage3_dir / "b_v2_ensemble_tta.json",
+            stage3_dir / "calibration" / "b_v2_ensemble_tta.json",
+        ):
+            calib = _read_json(c_file)
+            if calib and ("temperature" in calib or "calibration" in calib):
+                _apply_calibration_payload(tta_rec, calib)
+                tta_rec["calibration"]["source_file"] = str(c_file)
+                break
+    _enrich_from_local_eval_dirs(tta_rec)
+    ablations["ensemble_tta"] = tta_rec
+
+    return ablations
 
 
 # ---------------------------------------------------------------------------
@@ -1582,11 +1763,45 @@ def _table2_rows(
     return rows
 
 
+def _ablation_table_rows(
+    v2_ablations: Dict[str, Dict[str, Any]],
+) -> List[Dict[str, str]]:
+    rows: List[Dict[str, str]] = []
+    for key, default_label, _ in V2_ABLATION_SPECS:
+        rec = v2_ablations.get(key) or _empty_model_record("Regime B v2 Ablation", key, default_label)
+        pv = rec["sets"]["pv_clean_test"]
+        fv = rec["sets"]["field_val"]
+        ft = rec["sets"]["field_test"]
+        op = rec["sets"]["other_pool"]
+        ood = rec["ood"]
+        cal = rec["calibration"]
+
+        ft_ece_raw = ft.get("ece") if ft.get("ece") is not None else cal.get("ece_before_test")
+        ft_brier = ft.get("brier_calibrated") if ft.get("brier_calibrated") is not None else ft.get("brier")
+        rows.append({
+            "key": key,
+            "variant": rec["label"],
+            "pv_acc": _fmt_pct(pv.get("top1_all")),
+            "fv_acc": _fmt_pct(fv.get("top1_all")),
+            "ft_acc": _fmt_pct(ft.get("top1_all")),
+            "ft_f1": _fmt_num(ft.get("macro_f1"), 3),
+            "ft_ece_raw": _fmt_num(ft_ece_raw, 3),
+            "ft_ece_cal": _fmt_num(cal.get("ece_after_test"), 3),
+            "temp": _fmt_num(cal.get("temperature"), 3),
+            "ft_brier": _fmt_num(ft_brier, 3),
+            "op_conf90": _fmt_pct(op.get("share_confidence_ge_0.9")),
+            "msp_auroc": _fmt_num(ood.get("msp_auroc"), 3),
+            "fpr95": _fmt_pct(ood.get("fpr95")),
+        })
+    return rows
+
+
 def render_markdown_report(
     ingest_audit: Dict[str, Any],
     stage1: Dict[str, Dict[str, Any]],
     v1_records: Dict[str, Dict[str, Any]],
     v2_records: Dict[str, Dict[str, Any]],
+    v2_ablations: Dict[str, Dict[str, Any]],
     latency_report: Dict[str, Any],
     diagnostics: Dict[str, Any],
     figure_paths: List[Path],
@@ -1637,10 +1852,44 @@ def render_markdown_report(
             f"{_fmt_pct(s1.get('field_top1'))} | {_fmt_num(s1.get('field_macro_f1'), 3)} |"
         )
 
+    lines.extend([
+        "",
+        "## Table 3: Regime-B v2 Ablations, Lightweight Model & TTA Comparison",
+        "",
+        "| Variant | `pv_clean` Acc | `field_val` Acc | `field_test` Acc | `field_test` F1 | Raw ECE | Cal. ECE | Temp ($T$) | Brier | `other` >=0.9 | MSP AUROC | FPR@95 |",
+        "| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ])
+    for r in _ablation_table_rows(v2_ablations):
+        lines.append(
+            f"| {r['variant']} | {r['pv_acc']} | {r['fv_acc']} | {r['ft_acc']} | {r['ft_f1']} | "
+            f"{r['ft_ece_raw']} | {r['ft_ece_cal']} | {r['temp']} | {r['ft_brier']} | "
+            f"{r['op_conf90']} | {r['msp_auroc']} | {r['fpr95']} |"
+        )
+
+    light_rec = v2_ablations.get("light_efficientnet_b0", {})
+    light_cal = light_rec.get("calibration", {})
+    if light_cal.get("temperature") is not None:
+        ops = light_cal.get("operating_points", {})
+        yj = ops.get("youden_j") or {}
+        k90 = ops.get("keep_90_known") or {}
+        lines.extend([
+            "",
+            "### Lightweight Calibration Summary (`b_v2_light`)",
+            "",
+            f"- **Temperature ($T$)**: `{_fmt_num(light_cal.get('temperature'), 4)}` | "
+            f"**`field_test` ECE**: `{_fmt_num(light_cal.get('ece_before_test'), 4)} -> {_fmt_num(light_cal.get('ece_after_test'), 4)}` | "
+            f"**`field_test` NLL**: `{_fmt_num(light_cal.get('nll_before_test'), 4)} -> {_fmt_num(light_cal.get('nll_after_test'), 4)}`",
+            f"- **Operating Points (`field_test`)**: Youden-$J$ (`tau={_fmt_num(_safe_float(yj.get('threshold')), 4)}`): "
+            f"acc `{_fmt_pct(_safe_float(yj.get('test_accepted_accuracy')))}` at `{_fmt_pct(_safe_float(yj.get('test_known_coverage')))}` coverage "
+            f"(unknown rej `{_fmt_pct(_safe_float(yj.get('test_unknown_rejection')))}`) | "
+            f"Keep-90% (`tau={_fmt_num(_safe_float(k90.get('threshold')), 4)}`): "
+            f"acc `{_fmt_pct(_safe_float(k90.get('test_accepted_accuracy')))}` at `{_fmt_pct(_safe_float(k90.get('test_known_coverage')))}` coverage",
+        ])
+
     env = latency_report.get("environment", {})
     lines.extend([
         "",
-        "## Table 3: Per-Stage CPU Latency Breakdown",
+        "## Table 4: Per-Stage CPU Latency Breakdown",
         "",
         f"- **CPU**: {env.get('cpu_name', 'Unknown')} | **Threads**: {env.get('torch_num_threads', '--')} | "
         f"**PyTorch**: {env.get('torch_version', '--')} | **Checkpoints**: {env.get('checkpoint_source', '--')}",
@@ -1699,6 +1948,7 @@ def render_latex_tables(
     ingest_audit: Dict[str, Any],
     v1_records: Dict[str, Dict[str, Any]],
     v2_records: Dict[str, Dict[str, Any]],
+    v2_ablations: Dict[str, Dict[str, Any]],
     latency_report: Dict[str, Any],
 ) -> str:
     """Renders publication-ready LaTeX tables using booktabs into results/paper_pack/tables.tex."""
@@ -1765,6 +2015,43 @@ def render_latex_tables(
             _tex_escape(r["op_conf90"]),
             _tex_escape(r["msp_auroc"]),
             _tex_escape(r["energy_auroc"]),
+            _tex_escape(r["fpr95"]),
+        ]
+        tex.append(" & ".join(cells) + " \\\\")
+    tex.extend([
+        "\\bottomrule",
+        "\\end{tabular}%",
+        "}",
+        "\\end{table*}",
+        "",
+        "\\begin{table*}[t]",
+        "\\centering",
+        "\\caption{Regime-B v2 ablations, lightweight \\texttt{EfficientNet-B0} baseline (with post-hoc calibration), and 2$\\times$ horizontal-flip TTA comparison.}",
+        "\\label{tab:v2_ablations}",
+        "\\resizebox{\\textwidth}{!}{%",
+        "\\begin{tabular}{lrrrrrrrrrrr}",
+        "\\toprule",
+        " & \\texttt{pv\\_clean} & \\texttt{field\\_val} & \\multicolumn{6}{c}{\\texttt{field\\_test}} & \\multicolumn{3}{c}{\\texttt{other\\_pool} (OOD)} \\\\",
+        "\\cmidrule(lr){4-9}\\cmidrule(lr){10-12}",
+        "Variant & Top-1 & Top-1 & Top-1 & F1 & Raw ECE & Cal.\\ ECE & $T$ & Brier & $\\ge 0.9$ & MSP & FPR@95 \\\\",
+        "\\midrule",
+    ])
+    abl_rows = _ablation_table_rows(v2_ablations)
+    for r in abl_rows:
+        if r["key"] == "ensemble_notta":
+            tex.append("\\midrule")
+        cells = [
+            _tex_escape(r["variant"]),
+            _tex_escape(r["pv_acc"]),
+            _tex_escape(r["fv_acc"]),
+            _tex_escape(r["ft_acc"]),
+            _tex_escape(r["ft_f1"]),
+            _tex_escape(r["ft_ece_raw"]),
+            _tex_escape(r["ft_ece_cal"]),
+            _tex_escape(r["temp"]),
+            _tex_escape(r["ft_brier"]),
+            _tex_escape(r["op_conf90"]),
+            _tex_escape(r["msp_auroc"]),
             _tex_escape(r["fpr95"]),
         ]
         tex.append(" & ".join(cells) + " \\\\")
@@ -1937,6 +2224,7 @@ def build_paper_pack(
     stage1 = load_stage1_metrics(stage1_dir)
     v1_records = load_v1_regime_b(stage2_dir)
     v2_records = load_v2_regime_b(stage3_dir, runs_dir)
+    v2_ablations = load_v2_ablations(stage3_dir, runs_dir, v2_records)
 
     latency_report = benchmark_pipeline_cpu_latency(
         base_config_path=base_config_path,
@@ -1973,6 +2261,7 @@ def build_paper_pack(
         stage1=stage1,
         v1_records=v1_records,
         v2_records=v2_records,
+        v2_ablations=v2_ablations,
         latency_report=latency_report,
         diagnostics=diagnostics,
         figure_paths=figure_paths,
@@ -1982,6 +2271,7 @@ def build_paper_pack(
         ingest_audit=ingest_audit,
         v1_records=v1_records,
         v2_records=v2_records,
+        v2_ablations=v2_ablations,
         latency_report=latency_report,
     )
 
@@ -2007,6 +2297,7 @@ def build_paper_pack(
         "stage1": stage1,
         "v1": _clean_records(v1_records),
         "v2": _clean_records(v2_records),
+        "v2_ablations": _clean_records(v2_ablations),
         "latency": latency_report,
         "diagnostics": diagnostics,
         "figures": [str(p) for p in figure_paths],
