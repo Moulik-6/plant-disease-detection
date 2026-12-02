@@ -49,7 +49,6 @@ from app.schemas import (
 )
 from app.settings import (
     AppSettings,
-    load_raw_yaml_config,
     load_settings,
     merge_cors_origins,
 )
@@ -76,11 +75,6 @@ feedback_dir: Path = Path("app")
 weather_timeout_sec: float = 2.5
 max_upload_bytes: int = 5 * 1024 * 1024  # 5 MB
 max_image_pixels: int = 25_000_000      # 25 MP
-
-
-def load_raw_app_config(config_path: Optional[Path] = None) -> Dict[str, Any]:
-    """Loads raw YAML configuration dictionary from config_path or default app config."""
-    return load_raw_yaml_config(config_path)
 
 
 def resolve_cors_origins(config: Optional[Dict[str, Any]] = None) -> List[str]:

@@ -159,11 +159,6 @@ class HistoryItem(BaseModel):
     plot_id: Optional[str] = None
 
 
-class HistoryResponse(BaseModel):
-    items: List[HistoryItem]
-    total: int
-
-
 class DeleteHistoryResponse(BaseModel):
     status: str = Field("deleted", examples=["deleted"])
     count: int = Field(..., examples=[5])
@@ -189,8 +184,3 @@ class FeedbackResponse(BaseModel):
     plot_id: Optional[str] = None
     created_at: str
     queued_jsonl: bool = True
-
-
-class ErrorResponse(BaseModel):
-    error: str
-    detail: Optional[str] = None

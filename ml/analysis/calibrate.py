@@ -209,18 +209,6 @@ def combine_member_probs(
     return combine_member_arrays(member_probs, weights=weights)
 
 
-def load_eval_data(
-    eval_dirs: List[Path],
-    set_name: str,
-) -> Tuple[np.ndarray, List[Dict[str, Any]]]:
-    """
-    Loads probs_<set>.npy and predictions_<set>.csv across member eval dirs and averages them.
-    """
-    all_probs, canonical_meta = load_eval_members_data(eval_dirs, set_name)
-    ensemble_probs = combine_member_probs(all_probs, weights=None)
-    return ensemble_probs, canonical_meta
-
-
 def fit_ensemble_weights(
     member_val_probs: List[np.ndarray],
     val_targets: np.ndarray,

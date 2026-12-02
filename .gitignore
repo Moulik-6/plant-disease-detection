@@ -24,6 +24,8 @@ ENV/
 runs/
 ml/checkpoints/
 *.pth
+*.pt
+*.npy
 
 # ==============================================================================
 # Results & Visualizations
@@ -76,10 +78,24 @@ ml/auth_colab.py
 !results/stage2/calibration/*.png
 results/stage2/error_analysis/**/*.png
 results/error_analysis/**/*.png
+results/paper_pack/*.png
+results/stage3/*.png
+results/stage3/**/*.png
 
 # ==============================================================================
-# Local App Databases
+# Logs & Temporary Artifacts
+# ==============================================================================
+logs/
+*.log
+*.tmp
+*.bak
+eval.__notta_bak
+
+# ==============================================================================
+# Local App Databases & Runtime Artifacts
 # ==============================================================================
 app.db
 *.db
 *.sqlite3
+app/uploads/
+app/feedback_queue.jsonl
