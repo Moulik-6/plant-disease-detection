@@ -1,0 +1,110 @@
+{
+  "environment": {
+    "device": "cpu",
+    "cpu_name": "12th Gen Intel(R) Core(TM) i5-1240P",
+    "torch_version": "2.5.1+cpu",
+    "torch_num_threads": 4,
+    "checkpoint_source": "Regime B v2"
+  },
+  "stages": [
+    {
+      "stage": "Quality Gate (Brightness/Blur)",
+      "median_ms": 0.6169999251142144,
+      "p10_ms": 0.6104999920353293,
+      "p90_ms": 0.63538015820086,
+      "p90_p10_ratio": 1.0407537534645714,
+      "sample_count": 20,
+      "notes": "CPU NumPy/PIL"
+    },
+    {
+      "stage": "Plant Gate (HSV/ExG)",
+      "median_ms": 1.8119000596925616,
+      "p10_ms": 1.7948198365047574,
+      "p90_ms": 2.233529998920858,
+      "p90_p10_ratio": 1.2444313092006198,
+      "sample_count": 20,
+      "notes": "CPU NumPy/PIL"
+    },
+    {
+      "stage": "Predictor: Single (EfficientNetV2-S, TTA=False)",
+      "median_ms": 65.92594995163381,
+      "p10_ms": 65.45085001271218,
+      "p90_ms": 71.36391997337341,
+      "p90_p10_ratio": 1.0903436694788955,
+      "sample_count": 20,
+      "notes": "Regime B v2"
+    },
+    {
+      "stage": "Predictor: Single (EfficientNetV2-S, TTA=True)",
+      "median_ms": 130.54964994080365,
+      "p10_ms": 129.54382000025362,
+      "p90_ms": 134.41944003570825,
+      "p90_p10_ratio": 1.0376368400703722,
+      "sample_count": 20,
+      "notes": "Regime B v2, 2x flip"
+    },
+    {
+      "stage": "Predictor: 3-Model Ensemble (TTA=False)",
+      "median_ms": 238.71005000546575,
+      "p10_ms": 234.00830992031842,
+      "p90_ms": 247.65598003286868,
+      "p90_p10_ratio": 1.0583213054151683,
+      "sample_count": 20,
+      "notes": "Regime B v2"
+    },
+    {
+      "stage": "Predictor: 3-Model Ensemble (TTA=True)",
+      "median_ms": 478.7540000397712,
+      "p10_ms": 473.0970200151205,
+      "p90_ms": 491.29730998538435,
+      "p90_p10_ratio": 1.0384705233816145,
+      "sample_count": 20,
+      "notes": "Regime B v2, 2x flip"
+    },
+    {
+      "stage": "Grad-CAM (Primary Backbone)",
+      "median_ms": 219.4926500087604,
+      "p10_ms": 211.6252701031044,
+      "p90_ms": 230.92892006970942,
+      "p90_p10_ratio": 1.0912161858420792,
+      "sample_count": 10,
+      "notes": "arch=resnet50"
+    },
+    {
+      "stage": "Severity Proxy (HSV/ExG + Grad-CAM)",
+      "median_ms": 1.7016499768942595,
+      "p10_ms": 1.6179600963369012,
+      "p90_ms": 1.7198800574988127,
+      "p90_p10_ratio": 1.0629928768902648,
+      "sample_count": 20,
+      "notes": "Heuristic proxy"
+    },
+    {
+      "stage": "Advisory Engine (IPM Lookup)",
+      "median_ms": 0.0848500058054924,
+      "p10_ms": 0.08098992984741926,
+      "p90_ms": 0.08889008313417435,
+      "p90_p10_ratio": 1.097544883686633,
+      "sample_count": 20,
+      "notes": "Warm YAML cache"
+    },
+    {
+      "stage": "End-to-End Pipeline (Ensemble, no Grad-CAM)",
+      "median_ms": 244.30000002030283,
+      "p10_ms": 238.95284987520427,
+      "p90_ms": 247.98281993716955,
+      "p90_p10_ratio": 1.0377897567100844,
+      "sample_count": 10,
+      "notes": "All 5 stages"
+    },
+    {
+      "stage": "End-to-End Pipeline (Ensemble + Grad-CAM)",
+      "median_ms": 399.7565000317991,
+      "p10_ms": 396.19134010281414,
+      "p90_ms": 407.32786001171917,
+      "p90_p10_ratio": 1.028108943284866,
+      "sample_count": 8,
+      "notes": "All 5 stages + CAM"
+    }
+  ]
+}

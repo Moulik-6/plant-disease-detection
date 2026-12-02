@@ -1,0 +1,60 @@
+mode: ensemble
+checkpoints:
+- runs/b_v2_resnet50/20261201_135846/best.pth
+- runs/b_v2_efficientnet_v2_s/20261201_131239/best.pth
+- runs/b_v2_vit_b_16/20261201_142739/best.pth
+weights:
+- 0.23103831256354718
+- 0.3035288108202008
+- 0.46543287661625204
+tta: false
+light_checkpoints:
+- runs/b_v2_efficientnet_v2_s/20261201_131239/best.pth
+calibration_path: results/stage3/b_v2_ensemble.json
+light_calibration_path: results/stage3/b_v2_effnet.json
+db_path: app.db
+device: auto
+store_images: 0
+upload_dir: app/uploads
+feedback_dir: app
+weather_timeout_sec: 2.5
+max_upload_bytes: 5242880
+max_image_pixels: 25000000
+default_temperature: 0.8220114681818518
+default_confident_threshold: 0.7857890243832505
+default_uncertain_threshold: 0.43254680336411044
+default_threshold: 0.7857890243832505
+light_default_temperature: 0.9094516382000827
+light_default_confident_threshold: 0.836335301399231
+light_default_uncertain_threshold: 0.46765726804733276
+cors_origins: []
+quality_gate:
+  enabled: true
+  analysis_size: 160
+  min_mean_brightness: 35.0
+  max_mean_brightness: 242.0
+  underexposed_pixel_max: 20.0
+  overexposed_pixel_min: 250.0
+  max_underexposed_ratio: 0.7
+  max_overexposed_ratio: 0.6
+  min_blur_score: 3.0
+plant_gate:
+  enabled: true
+  analysis_size: 160
+  hue_min_deg: 35.0
+  hue_max_deg: 165.0
+  foliage_min_saturation: 0.15
+  foliage_min_value: 0.12
+  exg_min: 0.08
+  exg_min_saturation: 0.12
+  exg_min_value: 0.06
+  achromatic_max_saturation: 0.18
+  bright_min_value: 0.7
+  min_foliage_ratio: 0.05
+  max_bright_achromatic_ratio: 0.85
+  min_foliage_with_bright_bg: 0.08
+  max_achromatic_ratio: 0.94
+  min_color_std: 0.02
+caution_text: This diagnosis is a preliminary screening aid and not a certified expert
+  diagnosis. For severe crop symptoms, consult a certified local agricultural extension
+  officer or agronomist.

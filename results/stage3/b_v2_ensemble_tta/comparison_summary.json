@@ -1,0 +1,57 @@
+{
+  "tta": true,
+  "comparison_table": [
+    {
+      "name": "b_v2_resnet50/20261201_135846",
+      "pv_clean_test_top1": 0.9903129657228018,
+      "pv_test_top1": null,
+      "pv_legacy_test_top1": null,
+      "pv_top1": "0.9903 (clean)",
+      "field_test_top1": 0.7458703939008895,
+      "doc_top1": 0.8397790055248618,
+      "wild_top1": 0.7178217821782178,
+      "field_test_macro_f1": 0.7398949511845418,
+      "field_test_ece": 0.04937346072292388,
+      "other_pool_conf_09": 0.054603463992707386
+    },
+    {
+      "name": "b_v2_efficientnet_v2_s/20261201_131239",
+      "pv_clean_test_top1": 0.9895678092399404,
+      "pv_test_top1": null,
+      "pv_legacy_test_top1": null,
+      "pv_top1": "0.9896 (clean)",
+      "field_test_top1": 0.7509529860228716,
+      "doc_top1": 0.8066298342541437,
+      "wild_top1": 0.7343234323432343,
+      "field_test_macro_f1": 0.7512133712396174,
+      "field_test_ece": 0.053506939770154464,
+      "other_pool_conf_09": 0.03409298085688241
+    },
+    {
+      "name": "b_v2_vit_b_16/20261201_142739",
+      "pv_clean_test_top1": 0.9880774962742176,
+      "pv_test_top1": null,
+      "pv_legacy_test_top1": null,
+      "pv_top1": "0.9881 (clean)",
+      "field_test_top1": 0.747141041931385,
+      "doc_top1": 0.8093922651933702,
+      "wild_top1": 0.7285478547854786,
+      "field_test_macro_f1": 0.741038616066264,
+      "field_test_ece": 0.042849632824997166,
+      "other_pool_conf_09": 0.062260711030082044
+    },
+    {
+      "name": "Ensemble",
+      "pv_clean_test_top1": 0.9910581222056631,
+      "pv_test_top1": null,
+      "pv_legacy_test_top1": null,
+      "pv_top1": "0.9911 (clean)",
+      "field_test_top1": 0.7693773824650572,
+      "doc_top1": 0.8425414364640884,
+      "wild_top1": 0.7475247524752475,
+      "field_test_macro_f1": 0.7679111491944528,
+      "field_test_ece": 0.0787718676059037,
+      "other_pool_conf_09": 0.019690063810391976
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+source,total,correct,errors,recall,recall_pct
+plantdoc,362,305,57,0.842541,84.25
+plantwild,1212,910,302,0.750825,75.08
