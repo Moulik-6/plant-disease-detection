@@ -1,37 +1,39 @@
 # Project State
 
-> Updated: 2026-12-01 | Branch: `main` (App Batches 1–3 Complete; Regime B v2 AWS Sprint Active)
+> Updated: 2026-12-02 | Branch: `main` (`44ad207`) | S3: `s3://plantdoc-checkpoints-results-2026`
 
-## Current Architecture & Defaults (`app/config.yaml`)
-- **Stack**: Python 3.12 (`.venv`), PyTorch 2.5.1, FastAPI (`app/main.py`, `app/pipeline.py`, `app/settings.py`, `app/predictor.py`), SQLite (`app/db.py`), localized vanilla JS/HTML/CSS UI (`app/static/`, `en`/`te`/`hi`).
-- **5-Stage Real-World Pipeline (`app/pipeline.py`)**:
-  1. `quality_gate` (`app/quality_gate.py`): brightness, clipping & Laplacian blur check (`poor_quality` + `retake_tip`).
-  2. `plant_gate` (`app/plant_gate.py`): HSV + normalized ExG + texture pre-check (`not_a_plant` short-circuit).
-  3. `predictor` (`app/predictor.py`): calibrated ensemble/light inference + optional Grad-CAM saliency map.
-  4. `severity` (`app/severity.py`): HSV/ExG + optional Grad-CAM severity proxy (`healthy`/`mild`/`moderate`/`severe`/`unknown`).
-  5. `advisory` (`app/advisory.py`) + optional `weather` (`app/weather.py`) + `plot_id` history / `POST /feedback`.
-- **Default (`ensemble`)**: Regime-B v1 3-model ensemble (`b_mixed_resnet50`, `b_mixed_efficientnet_v2_s`, `b_mixed_vit_b_16`), calibration `results/stage2/calibration/b_ensemble.json` ($T = 0.9078$, `confident >= 0.6782`, `uncertain >= 0.4290`).
-- **Light (`APP_MODE=light`)**: Single `b_mixed_efficientnet_v2_s`, `results/stage2/calibration/b_effnet.json` ($T = 1.0675$, `confident >= 0.8042`, `uncertain >= 0.5024`).
+## Current Architecture & App Defaults (`app/config.yaml`)
+- **Stack**: Python 3.12 (`.venv`; CI Python 3.13), PyTorch 2.5.1, FastAPI + Pydantic v2 (`app/main.py`, `app/pipeline.py`, `app/settings.py`, `app/predictor.py`), SQLite (`app/db.py`), localized vanilla JS/HTML/CSS UI (`app/static/`, `en`/`te`/`hi`).
+- **5-Stage Pipeline (`app/pipeline.py`)**: `quality_gate` -> `plant_gate` (HSV/ExG/texture) -> `predictor` + Grad-CAM -> `severity` (HSV/ExG + optional Grad-CAM heuristic proxy) -> `advisory` (38-class active-ingredient IPM cards) + optional `weather` + `plot_id` history / `POST /feedback`.
+- **Current `app/config.yaml` Defaults**: Still pinned to v1 (`b_mixed_*`, `results/stage2/calibration/b_ensemble.json`, $T = 0.9078$, `confident >= 0.6782`, `uncertain >= 0.4290`; `light` `b_effnet.json`) until `scripts/build_paper_pack.py --update-config` and S3 checkpoint wiring are applied for v2 deployment.
+- **Locked Regime-B v1 Baseline (`docs/results.md`)**: `b_mixed_ensemble_3` achieved `75.6%` `field_test` Top-1 (`99.8%` `pv_clean_test`, Macro-F1 `0.751`, Known-vs-Unknown AUROC `0.762`, CPU fp32 latency `311.9 ms` ensemble / `80.9 ms` light).
 
-## Locked Regime-B v1 Benchmarks (`docs/results.md`)
-- **3-Model Ensemble (`b_mixed_ensemble_3`)**: `75.6%` `field_test` Top-1 (`[73.2, 78.0]`, 1,574 imgs; PlantDoc `82.9%`, PlantWild `73.4%`), `99.8%` `pv_clean_test`, Macro-F1 `0.751`.
-- **Calibration & Open-Set Rejection (`field_val -> field_test` + `unknown_test`)**: ECE `0.049 -> 0.027` after $T = 0.9078$, Known-vs-Unknown AUROC `0.762`.
-- **Selective Accuracy (`field_test`)**: `87.6%` at `69.2%` coverage (`th = 0.6782`, Youden's $J$); `80.4%` at `90.7%` coverage (`th = 0.4290`); `91.5%` at `53.2%` coverage (`th = 0.8248`, `83.7%` unknown rejection).
-- **CPU Latency (i5-1240P, 4 threads, fp32)**: `80.9 ms` (`light`), `311.9 ms` (3-model ensemble).
+## Completed & Synced to S3 (`s3://plantdoc-checkpoints-results-2026`)
+- **`data/manifest_v2.csv`**: `75,425` rows (`plantwild_v2_ingest_summary.json`: `11,488` scanned, `897` eval-leakage dropped, `1,651` duplicates dropped).
+- **Regime B v2 Backbones**:
+  - `b_v2_resnet50/20261201_135846`: `pv_clean_test` `98.73%`, `field_test` `73.63%` (PlantDoc `82.32%`, PlantWild `71.04%`), Macro-F1 `0.7298`, ECE `0.0424`.
+  - `b_v2_efficientnet_v2_s/20261201_131239`: `pv_clean_test` `99.03%`, `field_test` `75.54%` (PlantDoc `80.11%`, PlantWild `74.17%`), Macro-F1 `0.7576`, ECE `0.0565`.
+  - `b_v2_vit_b_16/20261201_142739`: `pv_clean_test` `98.81%`, `field_test` `74.52%` (PlantDoc `82.04%`, PlantWild `72.28%`), Macro-F1 `0.7377`, ECE `0.0371`.
+- **Regime B v2 Ensemble (`b_v2_ensemble`)**: Simplex weights `[0.2310, 0.3035, 0.4654]`; `pv_clean_test` **99.11%**, `field_test` **77.19%** (PlantDoc **84.25%**, PlantWild **75.08%**), Macro-F1 **0.7690**, `other_pool >= 0.9` **2.14%** (`10,970` OOD samples).
+- **Calibration (`b_v2_ensemble.json`)**: Temperature scaling `T = 0.8220`; `field_test` ECE `0.0793 -> 0.0259` (`field_val` `0.0663 -> 0.0311`); Youden-$J$ threshold `0.7858` -> `92.08%` accepted accuracy (`59.34%` coverage, `75.95%` unknown rejection); Keep-90% threshold `0.4325` -> `81.15%` accuracy (`90.98%` coverage); MSP AUROC `0.7469`.
 
-## Regime B v2 & PlantWild v2 Status
-- **PlantWild v2 Audit (`ml/data/ingest_plantwild_v2.py`)**: `11,488` scanned, `2,548` mapped, `1` exact drop, `897` eval leakage blocked, `1,650` train duplicates dropped, `0` new rows added to `manifest_v2.csv`.
-- **AWS Training Sprint**: `b_v2_efficientnet_v2_s` finished on AWS (`runs/b_v2_efficientnet_v2_s/20261201_131239`, early-stopped at epoch 17, `field_val_acc=0.7041`, `field_val_macro_f1=0.6954`).
-- **Queued on AWS (`run_v2_rest.sh`)**: `b_v2_resnet50`, `b_v2_vit_b_16`, ensemble eval, and simplex/Energy-OOD calibration (`ml/analysis/calibrate.py --optimize-weights`).
+## Committed & Pushed on `main` (2026-12-02)
+- **Raw-Logit Energy-OOD Fix (`a28bf61`)**:
+  - `ml/evaluate.py`: Added `run_inference_with_logits` and saved `logits_<set>.npy`.
+  - `ml/analysis/calibrate.py`: Computes negative free energy $-E(x) = T \cdot \text{logsumexp}(\text{logits} / T)$ when raw logits exist, and emits `null` cleanly when absent (replacing the old inverted `0.2531`).
+  - `scripts/build_paper_pack.py`: Renders `null` metrics as `--`.
+- **CI Workflow Fix (`44ad207`)**: `.github/workflows/ci_docker_paper.yml` moved the AWS credentials check to job-level `env: HAS_AWS_CREDS` and gated AWS/S3 steps with `if: env.HAS_AWS_CREDS == 'true'`.
+- **Verification**: `119/119` `pytest` tests passing (including `tests/test_regime_b_v2.py` and `tests/test_paper_pack.py`) + `ruff check .` clean.
 
-## Completed Milestones
-- **`e3e364e`–`78f8958`**: Cleaned repo/merge boundaries; hardened FastAPI (`503` unloaded guards, MIME validation, CORS); added HSV/ExG Non-Plant Gatekeeper (`app/plant_gate.py`).
-- **`017e999`–`38e7836` (Restructure 1A–1B)**: Unified `pyproject.toml`, `ruff` cleanup, GitHub Actions CPU CI, Pydantic v2 `AppSettings` (`app/settings.py`), decoupled `DiagnosisPipeline`, weighted ensemble + 2x TTA (`tta: false`).
-- **`e366e98` (Step 2A) + Step 2B**: `ModelEMA`, CutMix, phone-camera augmentations, 40-epoch `b_v2_*` configs, simplex ensemble weights + Energy OOD scoring, deduplicated PlantWild v2 ingestion (`manifest_v2.csv`).
-- **Local `app/` Batches 1–3**: Quality Gate (`app/quality_gate.py`), Severity Proxy (`app/severity.py`), 38-class IPM cards (`app/knowledge/ipm_cards.yaml`, `app/advisory.py`), Open-Meteo spray-window guard (`app/weather.py`), SQLite `plot_id` migration + `POST /feedback` + `feedback_queue.jsonl`, localized `en`/`te`/`hi` UI (`app/static/`).
-- **Verification**: `ruff check .` clean (`0` errors); `110/110` `pytest` tests passing; `TestClient` `/health` + `/classes` smoke checks verified (`200 ok` with v1 checkpoints, `503` on missing checkpoints).
+## In Progress on AWS
+- **`scripts/run_v2_overnight_extra.sh`**: Running in `tmux` session `extra` on `g4dn.xlarge` (`fp16`, 16 GB T4 VRAM, `AUTO_SHUTDOWN=1`, `ntfy` enabled) after `g6.2xlarge` hit `InsufficientInstanceCapacity`.
+  - Covers `b_v2_ablation_no_phone`, `b_v2_ablation_no_ema_cutmix`, `b_v2_efficientnet_b0` (+ `b_v2_light` calibration), `--tta` 3-model ensemble eval, and `error_analysis` + Grad-CAM panels.
 
-## Next Planned Milestones
-1. **Regime B v2 completion (AWS)**: Finish `b_v2_resnet50` + `b_v2_vit_b_16`, run ensemble eval + simplex/Energy-OOD calibration, and freeze weights.
-2. **Research paper (Target: 2026-12-05)**: Compile v1/v2 metrics, calibration plots, error analysis, and write paper draft.
-3. **Production freeze & delivery (Target: 2026-12-12)**: Cut `v2.0-freeze` with updated v2 checkpoints/calibration, final EC2 deployment, slides, and viva prep.
+## Remaining Milestones & Roadmap
+1. **Morning (post-EC2 auto-shutdown)**:
+   - Confirm EC2 stopped and run `.\scripts\morning_paper_pack.ps1`.
+   - Regenerate `results/stage3/b_v2_ensemble.json` via `ml/analysis/calibrate.py` (CPU-only on `probs_*.npy` to set `energy_auroc_known_vs_unknown: null`, or optional ~10-min EC2 GPU re-eval of member runs to emit `logits_*.npy` for true Energy OOD), sync JSON to S3, and rebuild paper pack.
+2. **Dec 2–5 (Research Paper)**:
+   - Draft and submit AgriScan v2 paper; position detailed farmer IPM/ICAR advisories, grounded multilingual RAG-QA, and voice support as post-freeze Future Work.
+3. **Dec 6–12 (`v2.0-freeze` & Deployment)**:
+   - Wire S3 checkpoint loading into `Dockerfile`/app, deploy on AWS (`t3.medium` or ECS Express Mode; skip App Runner as closed to new customers), verify mobile scans, clean up unused EC2/EBS snapshots, and tag `v2.0-freeze`.
