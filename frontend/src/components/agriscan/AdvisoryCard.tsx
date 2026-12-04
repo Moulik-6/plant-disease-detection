@@ -9,8 +9,8 @@ import {
   Sprout,
   type LucideIcon,
 } from "lucide-react";
-import type { Diagnosis } from "@/lib/agriscan-api";
-import type { T } from "@/lib/i18n";
+import { sanitizeSteps, type Diagnosis } from "@/lib/agriscan-api";
+import { localizeAdvisoryText, type T } from "@/lib/i18n";
 
 interface AdvisorySection {
   title: string;
@@ -22,42 +22,67 @@ interface AdvisorySection {
 export function AdvisoryCard({ t, d }: { t: T; d: Diagnosis }) {
   const adv = d.advisory;
   const low = d.tier !== "confident" || adv.mode === "uncertain_triage";
-  const triageItems = adv.triageSteps.length ? adv.triageSteps : d.triage;
+  const advTriage = sanitizeSteps(adv.triageSteps);
+  const rawTriageItems = advTriage.length > 0 ? advTriage : sanitizeSteps(d.triage);
+  const symptomsToVerify = sanitizeSteps(adv.symptomsToVerify);
+  const culturalControls = sanitizeSteps(adv.culturalControls);
+  const organicBiological = sanitizeSteps(adv.organicBiological);
+  const chemicalActiveIngredients = sanitizeSteps(adv.chemicalActiveIngredients);
+  const prevention = sanitizeSteps(adv.prevention);
+  const treatment = sanitizeSteps(d.treatment);
 
   const hasStructuredSections =
-    triageItems.length > 0 ||
-    adv.symptomsToVerify.length > 0 ||
-    adv.culturalControls.length > 0 ||
-    adv.organicBiological.length > 0 ||
-    adv.chemicalActiveIngredients.length > 0 ||
-    adv.prevention.length > 0;
+    rawTriageItems.length > 0 ||
+    symptomsToVerify.length > 0 ||
+    culturalControls.length > 0 ||
+    organicBiological.length > 0 ||
+    chemicalActiveIngredients.length > 0 ||
+    prevention.length > 0;
+
+  const fallbackTreatment = !hasStructuredSections ? treatment : [];
+  const { summary, triageItems, safetyText, hasUntranslatedText } = localizeAdvisoryText(
+    d,
+    t.lang,
+    rawTriageItems,
+    fallbackTreatment,
+  );
 
   const sections: AdvisorySection[] = [
     { title: t.triage, items: triageItems, Icon: ShieldCheck },
-    { title: t.symptomsToVerify, items: adv.symptomsToVerify, Icon: Eye },
-    { title: t.culturalControls, items: adv.culturalControls, Icon: Sprout },
-    { title: t.organicBiological, items: adv.organicBiological, Icon: Leaf },
+    { title: t.symptomsToVerify, items: symptomsToVerify, Icon: Eye },
+    { title: t.culturalControls, items: culturalControls, Icon: Sprout },
+    { title: t.organicBiological, items: organicBiological, Icon: Leaf },
     {
       title: t.chemicalActiveIngredients,
-      items: adv.chemicalActiveIngredients,
+      items: chemicalActiveIngredients,
       Icon: FlaskConical,
       variant: "chemical",
     },
-    { title: t.prevention, items: adv.prevention, Icon: CheckCircle2 },
+    { title: t.prevention, items: prevention, Icon: CheckCircle2 },
   ];
 
-  if (!hasStructuredSections && d.treatment.length > 0) {
-    sections.push({ title: t.treatment, items: d.treatment, Icon: Sprout });
+  if (fallbackTreatment.length > 0) {
+    sections.push({ title: t.treatment, items: fallbackTreatment, Icon: Sprout });
   }
 
-  const safetyText = adv.safetyNote || d.caution;
-  const hasAnyContent = low || Boolean(adv.summary) || hasStructuredSections || d.treatment.length > 0 || Boolean(safetyText);
+  const hasAnyContent =
+    low || Boolean(summary) || hasStructuredSections || fallbackTreatment.length > 0 || Boolean(safetyText);
 
   return (
     <section className="rounded-2xl border border-border bg-card p-5 shadow-card" data-testid="advisory">
       <p className="mb-4 flex items-center gap-2 font-display text-sm font-semibold">
         <Sprout className="h-4 w-4 text-primary" /> {t.advisory}
       </p>
+
+      {hasUntranslatedText && t.untranslatedAdvisoryNote && (
+        <p
+          className="mb-4 flex items-center gap-1.5 rounded-lg border border-border/70 bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
+          data-testid="untranslated-note"
+        >
+          <Info className="h-3.5 w-3.5 shrink-0" />
+          <span>{t.untranslatedAdvisoryNote}</span>
+        </p>
+      )}
 
       {low && (
         <div
@@ -73,9 +98,9 @@ export function AdvisoryCard({ t, d }: { t: T; d: Diagnosis }) {
         </div>
       )}
 
-      {adv.summary && (
+      {summary && (
         <p className="mb-4 rounded-xl border border-primary/20 bg-primary/5 p-3.5 text-sm leading-relaxed text-foreground">
-          {adv.summary}
+          {summary}
         </p>
       )}
 

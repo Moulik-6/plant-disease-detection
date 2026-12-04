@@ -1,6 +1,9 @@
+import type { Diagnosis } from "./agriscan-api";
+
 export type Lang = "en" | "te" | "hi";
 
 const en = {
+  lang: "en" as Lang,
   tagline: "Leaf disease diagnosis",
   online: "Backend online",
   offline: "Backend offline",
@@ -19,6 +22,9 @@ const en = {
   confident: "Confident diagnosis",
   uncertain: "Uncertain — verify before acting",
   not_recognised: "Not recognised (out of distribution)",
+  poorQuality: "Photo quality too low",
+  notAPlant: "Not a plant leaf",
+  unknownCrop: "Unknown",
   crop: "Crop",
   disease: "Disease",
   latency: "Latency",
@@ -41,6 +47,7 @@ const en = {
   treatment: "Treatment advice",
   lowWarning: "Low confidence: do not apply chemical treatment until a specialist confirms the diagnosis.",
   noAdvisory: "No IPM advisory details available for this scan.",
+  untranslatedAdvisoryNote: "",
   demoHint: "Demo mode is on — results use sample data.",
   emptyResult: "Upload a leaf photo and tap Scan Leaf to see the diagnosis.",
 };
@@ -48,6 +55,7 @@ const en = {
 type Dict = typeof en;
 
 const te: Dict = {
+  lang: "te",
   tagline: "ఆకు వ్యాధి నిర్ధారణ",
   online: "సర్వర్ ఆన్‌లైన్",
   offline: "సర్వర్ ఆఫ్‌లైన్",
@@ -66,6 +74,9 @@ const te: Dict = {
   confident: "నమ్మకమైన నిర్ధారణ",
   uncertain: "అనిశ్చితం — చర్యకు ముందు నిర్ధారించండి",
   not_recognised: "గుర్తించబడలేదు",
+  poorQuality: "ఫోటో నాణ్యత తక్కువగా ఉంది",
+  notAPlant: "మొక్క ఆకు కాదు",
+  unknownCrop: "తెలియదు",
   crop: "పంట",
   disease: "వ్యాధి",
   latency: "సమయం",
@@ -88,11 +99,13 @@ const te: Dict = {
   treatment: "చికిత్స సలహా",
   lowWarning: "తక్కువ నమ్మకం: నిపుణుడు నిర్ధారించే వరకు రసాయనాలు వాడవద్దు.",
   noAdvisory: "ఈ స్కాన్‌కు IPM సలహా వివరాలు అందుబాటులో లేవు.",
+  untranslatedAdvisoryNote: "గమనిక: వ్యాధి-నిర్దిష్ట IPM వివరాలు ప్రస్తుతం ఆంగ్లంలో చూపబడుతున్నాయి.",
   demoHint: "డెమో మోడ్ ఆన్‌లో ఉంది — నమూనా డేటా.",
   emptyResult: "ఆకు ఫోటో అప్‌లోడ్ చేసి స్కాన్ నొక్కండి.",
 };
 
 const hi: Dict = {
+  lang: "hi",
   tagline: "पत्ती रोग निदान",
   online: "सर्वर ऑनलाइन",
   offline: "सर्वर ऑफ़लाइन",
@@ -111,6 +124,9 @@ const hi: Dict = {
   confident: "विश्वसनीय निदान",
   uncertain: "अनिश्चित — कार्रवाई से पहले पुष्टि करें",
   not_recognised: "पहचाना नहीं गया",
+  poorQuality: "फ़ोटो की गुणवत्ता कम है",
+  notAPlant: "पौधे की पत्ती नहीं है",
+  unknownCrop: "अज्ञात",
   crop: "फसल",
   disease: "रोग",
   latency: "समय",
@@ -133,9 +149,204 @@ const hi: Dict = {
   treatment: "उपचार सलाह",
   lowWarning: "कम विश्वास: विशेषज्ञ की पुष्टि तक रासायनिक उपचार न करें।",
   noAdvisory: "इस स्कैन के लिए कोई IPM सलाह उपलब्ध नहीं है।",
+  untranslatedAdvisoryNote: "नोट: रोग-विशिष्ट IPM विवरण फ़िलहाल अंग्रेज़ी में दिखाए जा रहे हैं।",
   demoHint: "डेमो मोड चालू है — नमूना डेटा।",
   emptyResult: "पत्ती की फ़ोटो अपलोड करें और स्कैन दबाएँ।",
 };
 
 export const dictionaries: Record<Lang, Dict> = { en, te, hi };
 export type T = Dict;
+
+type LocalizedPair = { te: string; hi: string };
+
+const REJECTION_REASON_MESSAGES: Record<string, LocalizedPair> = {
+  image_too_dark: {
+    te: "అప్‌లోడ్ చేసిన ఫోటో ఆకు లక్షణాలను స్పష్టంగా చూడటానికి చాలా చీకటిగా ఉంది.",
+    hi: "अपलोड की गई फ़ोटो पत्ती के लक्षणों को स्पष्ट रूप से देखने के लिए बहुत अंधेरी है।",
+  },
+  image_overexposed: {
+    te: "అప్‌లోడ్ చేసిన ఫోటో అధిక వెలుతురు లేదా తీవ్రమైన మెరుపు వల్ల మసకబారింది.",
+    hi: "अपलोड की गई फ़ोटो अत्यधिक रोशनी या तेज़ चमक के कारण धुंधली हो गई है।",
+  },
+  image_too_blurry: {
+    te: "అప్‌లోడ్ చేసిన ఫోటో ఫోకస్ లేకుండా మసకగా ఉంది, దీనివల్ల వ్యాధి మచ్చలు స్పష్టంగా కనిపించడం లేదు.",
+    hi: "अपलोड की गई फ़ोटो फ़ोकस से बाहर या धुंधली है, जिससे रोग के बारीक धब्बे छिप रहे हैं।",
+  },
+  flat_or_blank_image: {
+    te: "అప్‌లోడ్ చేసిన చిత్రం ఆకు ఆకృతి లేకుండా ఖాళీగా లేదా ఒకే రంగులో కనిపిస్తోంది. దయచేసి మంచి వెలుతురులో ఒక మొక్క ఆకు యొక్క స్పష్టమైన ఫోటోను అప్‌లోడ్ చేయండి.",
+    hi: "अपलोड की गई छवि पत्ती की बनावट के बिना खाली या एकसमान दिखती है। कृपया अच्छी रोशनी में एक पौधे की पत्ती की स्पष्ट फ़ोटो अपलोड करें।",
+  },
+  document_or_achromatic_image: {
+    te: "అప్‌లోడ్ చేసిన చిత్రం మొక్క ఆకులా కాకుండా పత్రం, స్క్రీన్‌షాట్ లేదా సాధారణ దృశ్యంలా ఉంది. దయచేసి మంచి వెలుతురులో ఒక మొక్క ఆకు యొక్క స్పష్టమైన ఫోటోను అప్‌లోడ్ చేయండి.",
+    hi: "अपलोड की गई छवि पौधे की पत्ती के बजाय दस्तावेज़, स्क्रीनशॉट या सामान्य दृश्य जैसी प्रतीत होती है। कृपया अच्छी रोशनी में एक पौधे की पत्ती की स्पष्ट फ़ोटो अपलोड करें।",
+  },
+  insufficient_foliage: {
+    te: "అప్‌లోడ్ చేసిన చిత్రంలో మొక్క ఆకులు ఉన్నట్లు కనిపించడం లేదు. దయచేసి మంచి వెలుతురులో ఒక మొక్క ఆకు యొక్క స్పష్టమైన ఫోటోను అప్‌లోడ్ చేయండి.",
+    hi: "अपलोड की गई छवि में पौधे की पत्तियाँ दिखाई नहीं दे रही हैं। कृपया अच्छी रोशनी में एक पौधे की पत्ती की स्पष्ट फ़ोटो अपलोड करें।",
+  },
+};
+
+const REJECTION_REASON_RETAKE_TIPS: Record<string, LocalizedPair> = {
+  image_too_dark: {
+    te: "ఆకును ప్రకాశవంతమైన పరోక్ష పగటి వెలుతురులో లేదా నీడ లేని బయటి వెలుతురులో ఉంచి, ఆకుపై నీడ పడకుండా మళ్లీ ఫోటో తీయండి.",
+    hi: "पत्ती को तेज़ अप्रत्यक्ष दिन की रोशनी या बिना छाया वाली खुली रोशनी में ले जाएँ और पत्ती पर परछाई डाले बिना दोबारा फ़ोटो लें।",
+  },
+  image_overexposed: {
+    te: "నేరుగా పడే ఎండ నుండి పక్కకు జరిగి, కెమెరా ఫ్లాష్ వాడకుండా, మెరుపు తగ్గడానికి ఆకును కొద్దిగా వాలుగా పట్టుకుని మళ్లీ ఫోటో తీయండి.",
+    hi: "सीधी तेज़ धूप से हटें, कैमरे के फ़्लैश का उपयोग न करें, और चमक से बचने के लिए पत्ती को हल्के कोण पर पकड़कर दोबारा फ़ोटो लें।",
+  },
+  image_too_blurry: {
+    te: "ఫోన్‌ను ఆకు నుండి 15–30 సెం.మీ. దూరంలో స్థిరంగా పట్టుకుని, ఫోకస్ కోసం స్క్రీన్‌పై ఆకుపై నొక్కి, ఈనెలు మరియు మచ్చలు స్పష్టంగా కనిపించిన తర్వాత ఫోటో తీయండి.",
+    hi: "फ़ोन को पत्ती से 15–30 सेमी दूर स्थिर पकड़ें, फ़ोकस करने के लिए स्क्रीन पर पत्ती पर टैप करें, और नसें व धब्बे साफ़ दिखने के बाद ही फ़ोटो लें।",
+  },
+};
+
+const STANDARD_TEXT_TRANSLATIONS: Record<string, LocalizedPair> = {
+  // Quality Gate messages & retake tips
+  "Uploaded photo is too dark to clearly inspect leaf symptoms.": REJECTION_REASON_MESSAGES["image_too_dark"]!,
+  "Move the leaf into brighter indirect daylight or shade-free outdoor light and retake the photo without casting a shadow over the leaf.":
+    REJECTION_REASON_RETAKE_TIPS["image_too_dark"]!,
+  "Uploaded photo is overexposed or washed out by harsh glare.": REJECTION_REASON_MESSAGES["image_overexposed"]!,
+  "Step out of direct harsh sunlight, avoid camera flash, and hold the leaf at a slight angle to prevent bright glare before retaking.":
+    REJECTION_REASON_RETAKE_TIPS["image_overexposed"]!,
+  "Uploaded photo appears out of focus or blurry, hiding fine disease spots.": REJECTION_REASON_MESSAGES["image_too_blurry"]!,
+  "Hold the phone steady 15-30 cm from the leaf, tap the leaf on screen to focus, and wait until the veins and spots look sharp before capturing.":
+    REJECTION_REASON_RETAKE_TIPS["image_too_blurry"]!,
+
+  // Plant Gate messages
+  "Uploaded image appears blank or uniform without leaf texture. Please upload a clear, well-lit photo of a single plant leaf.":
+    REJECTION_REASON_MESSAGES["flat_or_blank_image"]!,
+  "Uploaded image appears to be a document, screenshot, or neutral scene rather than a plant leaf. Please upload a clear, well-lit photo of a single plant leaf.":
+    REJECTION_REASON_MESSAGES["document_or_achromatic_image"]!,
+  "Uploaded image does not appear to contain plant foliage. Please upload a clear, well-lit photo of a single plant leaf.":
+    REJECTION_REASON_MESSAGES["insufficient_foliage"]!,
+
+  // Standard uncertain / not_recognised summary & triage steps
+  "Confidence is too low for a reliable disease identification. Do not apply chemical sprays based on an uncertain scan.": {
+    te: "నమ్మకమైన వ్యాధి నిర్ధారణకు విశ్వసనీయత చాలా తక్కువగా ఉంది. అనిశ్చిత స్కాన్ ఆధారంగా రసాయన పిచికారీ చేయవద్దు.",
+    hi: "विश्वसनीय रोग पहचान के लिए विश्वास स्तर बहुत कम है। अनिश्चित स्कैन के आधार पर रासायनिक छिड़काव न करें।",
+  },
+  "Condition not recognised with sufficient confidence. Follow safe field triage before treating.": {
+    te: "తగినంత విశ్వసనీయతతో వ్యాధి గుర్తించబడలేదు. చికిత్సకు ముందు సురక్షిత ప్రాథమిక చర్యలు పాటించండి.",
+    hi: "पर्याप्त विश्वास के साथ स्थिति की पहचान नहीं हो सकी। उपचार से पहले सुरक्षित प्राथमिक कदम अपनाएँ।",
+  },
+  "Retake a close-up, sharp photo of a single affected leaf in bright indirect daylight.": {
+    te: "ప్రకాశవంతమైన పరోక్ష పగటి వెలుతురులో బాధిత ఆకు యొక్క దగ్గరి, స్పష్టమైన ఫోటోను మళ్లీ తీయండి.",
+    hi: "तेज़ अप्रत्यक्ष दिन की रोशनी में प्रभावित पत्ती की पास से स्पष्ट फ़ोटो दोबारा लें।",
+  },
+  "Inspect leaf undersides, stems, crown/collar, and roots for insects, webbing, ooze, or rot.": {
+    te: "కీటకాలు, గూడు, స్రావం లేదా కుళ్లు ఉన్నాయో లేదో ఆకుల అడుగు భాగం, కాండం, మొదలు మరియు వేర్లను పరిశీలించండి.",
+    hi: "कीट, जाले, रिसाव या सड़न के लिए पत्ती के निचले हिस्से, तने, कॉलर और जड़ों की जाँच करें।",
+  },
+  "Check recent irrigation, fertilizer burn, or micronutrient deficiency patterns across the field.": {
+    te: "పొలంలో ఇటీవలి నీటిపారుదల, ఎరువుల దహనం లేదా సూక్ష్మపోషక లోపం లక్షణాలను పరిశీలించండి.",
+    hi: "खेत में हाल की सिंचाई, उर्वरक से झुलसाव या सूक्ष्म पोषक तत्वों की कमी के पैटर्न की जाँच करें।",
+  },
+  "Share clear photos and field history with a local agronomist or Krishi Vigyan Kendra (KVK) before treating.": {
+    te: "చికిత్సకు ముందు స్పష్టమైన ఫోటోలు మరియు పొలం వివరాలను స్థానిక వ్యవసాయ శాస్త్రవేత్త లేదా కృషి విజ్ఞాన కేంద్రం (KVK) తో పంచుకోండి.",
+    hi: "उपचार से पहले स्पष्ट फ़ोटो और खेत का विवरण स्थानीय कृषि विशेषज्ञ या कृषि विज्ञान केंद्र (KVK) के साथ साझा करें।",
+  },
+
+  // Standard safety note & caution
+  "Active ingredients are listed for preliminary IPM guidance only. Always verify the diagnosis in the field and strictly follow local agricultural extension label rates, crop-stage restrictions, protective equipment rules, and pre-harvest intervals (PHI).":
+    {
+      te: "క్రియాశీల పదార్థాలు ప్రాథమిక IPM మార్గదర్శకత్వం కోసం మాత్రమే ఇవ్వబడ్డాయి. క్షేత్రంలో నిర్ధారణను ఎల్లప్పుడూ ధృవీకరించి, స్థానిక వ్యవసాయ విస్తరణ లేబుల్ మోతాదులు, పంట దశ నిబంధనలు, రక్షణ పరికరాల నియమాలు మరియు పంట కోతకు ముందు విరామ కాలాన్ని (PHI) ఖచ్చితంగా పాటించండి.",
+      hi: "सक्रिय घटक केवल प्रारंभिक IPM मार्गदर्शन के लिए सूचीबद्ध हैं। हमेशा खेत में निदान की पुष्टि करें और स्थानीय कृषि विस्तार लेबल दरों, फसल-अवस्था प्रतिबंधों, सुरक्षात्मक उपकरण नियमों तथा पूर्व-कटाई अंतराल (PHI) का कड़ाई से पालन करें।",
+    },
+  "Active ingredients are listed for preliminary IPM guidance only. Always verify the diagnosis in the field and follow local agricultural extension label rates and pre-harvest intervals (PHI).":
+    {
+      te: "క్రియాశీల పదార్థాలు ప్రాథమిక IPM మార్గదర్శకత్వం కోసం మాత్రమే ఇవ్వబడ్డాయి. క్షేత్రంలో నిర్ధారణను ఎల్లప్పుడూ ధృవీకరించి, స్థానిక వ్యవసాయ విస్తరణ లేబుల్ మోతాదులు మరియు పంట కోతకు ముందు విరామ కాలాన్ని (PHI) పాటించండి.",
+      hi: "सक्रिय घटक केवल प्रारंभिक IPM मार्गदर्शन के लिए सूचीबद्ध हैं। हमेशा खेत में निदान की पुष्टि करें और स्थानीय कृषि विस्तार लेबल दरों तथा पूर्व-कटाई अंतराल (PHI) का पालन करें।",
+    },
+  "This diagnosis is a preliminary screening aid and not a certified expert diagnosis. For severe crop symptoms, consult a certified local agricultural extension officer or agronomist.":
+    {
+      te: "ఈ నిర్ధారణ ప్రాథమిక పరీక్ష సహాయం మాత్రమే, ధృవీకరించబడిన నిపుణుల నిర్ధారణ కాదు. తీవ్రమైన పంట లక్షణాల కోసం ధృవీకరించబడిన స్థానిక వ్యవసాయ విస్తరణ అధికారిని లేదా వ్యవసాయ శాస్త్రవేత్తను సంప్రదించండి.",
+      hi: "यह निदान केवल प्रारंभिक जांच सहायता है, प्रमाणित विशेषज्ञ निदान नहीं। गंभीर फसल लक्षणों के लिए प्रमाणित स्थानीय कृषि विस्तार अधिकारी या कृषि विज्ञानी से परामर्श करें।",
+    },
+};
+
+export function translateStandardText(
+  text: string,
+  lang: Lang,
+  rejectionMap?: Record<string, LocalizedPair>,
+  rejectionReason?: string,
+): { text: string; translated: boolean } {
+  if (!text) return { text: "", translated: true };
+  if (lang === "en") return { text, translated: true };
+
+  if (rejectionReason && rejectionMap?.[rejectionReason]) {
+    return { text: rejectionMap[rejectionReason][lang], translated: true };
+  }
+
+  const matched = STANDARD_TEXT_TRANSLATIONS[text.trim()];
+  if (matched) {
+    return { text: matched[lang], translated: true };
+  }
+
+  return { text, translated: false };
+}
+
+export function localizeResultText(d: Diagnosis, t: Dict): { banner: string; crop: string; disease: string } {
+  const banner = d.status === "poor_quality" ? t.poorQuality : d.status === "not_a_plant" ? t.notAPlant : t[d.tier];
+
+  if (t.lang === "en") {
+    return { banner, crop: d.crop, disease: d.disease };
+  }
+
+  const crop = d.crop === "Unknown" || d.crop === "Unknown crop" ? t.unknownCrop : d.crop;
+  const disease =
+    d.disease === "Poor image quality"
+      ? t.poorQuality
+      : d.disease === "Not a plant leaf"
+        ? t.notAPlant
+        : d.disease === "Not recognised"
+          ? t.not_recognised
+          : d.disease;
+
+  return { banner, crop, disease };
+}
+
+export function localizeAdvisoryText(
+  d: Diagnosis,
+  lang: Lang,
+  triageItems: string[],
+  treatmentItems: string[],
+): {
+  summary: string;
+  triageItems: string[];
+  safetyText: string;
+  hasUntranslatedText: boolean;
+} {
+  const adv = d.advisory;
+  const summaryRes = translateStandardText(adv.summary, lang, REJECTION_REASON_MESSAGES, d.rejectionReason);
+
+  const localizedTriage = triageItems.map((step) => {
+    const tipMap = d.status === "poor_quality" ? REJECTION_REASON_RETAKE_TIPS : undefined;
+    return translateStandardText(step, lang, tipMap, d.rejectionReason);
+  });
+
+  const rawSafetyText = adv.safetyNote || d.caution;
+  const safetyRes = translateStandardText(rawSafetyText, lang);
+
+  const hasDynamicDiseaseItems =
+    adv.symptomsToVerify.length > 0 ||
+    adv.culturalControls.length > 0 ||
+    adv.organicBiological.length > 0 ||
+    adv.chemicalActiveIngredients.length > 0 ||
+    adv.prevention.length > 0 ||
+    treatmentItems.length > 0;
+
+  const hasUntranslatedText =
+    lang !== "en" &&
+    (!summaryRes.translated ||
+      localizedTriage.some((item) => !item.translated) ||
+      !safetyRes.translated ||
+      hasDynamicDiseaseItems);
+
+  return {
+    summary: summaryRes.text,
+    triageItems: localizedTriage.map((item) => item.text),
+    safetyText: safetyRes.text,
+    hasUntranslatedText,
+  };
+}

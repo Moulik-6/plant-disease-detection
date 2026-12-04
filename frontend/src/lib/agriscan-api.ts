@@ -27,6 +27,7 @@ export interface Diagnosis {
   confidence: number; // 0..1
   tier: Tier;
   status: string;
+  rejectionReason?: string;
   latencyMs: number;
   top3: Differential[];
   gradcam: string | null; // image src
@@ -60,8 +61,65 @@ const pct = (v: unknown): number => {
   const n = num(v);
   return n > 1 ? n / 100 : n;
 };
-const strList = (v: unknown): string[] =>
-  Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x : str((x as Raw)?.["text"] ?? (x as Raw)?.["step"] ?? JSON.stringify(x)))) : typeof v === "string" ? [v] : [];
+const STRAY_STEP_RE = /^\s*(?:\d+[.):]?|[-*•]+)\s*$/;
+const LEADING_STEP_MARKER_RE = /^\s*(?:\d+[.):]\s+|[-*•]\s+)/;
+const OBJECT_TEXT_KEYS = [
+  "text",
+  "description",
+  "message",
+  "detail",
+  "instruction",
+  "advice",
+  "action",
+  "label",
+  "title",
+  "content",
+  "step",
+] as const;
+
+function cleanStepText(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed || STRAY_STEP_RE.test(trimmed)) return "";
+  const stripped = trimmed.replace(LEADING_STEP_MARKER_RE, "").trim();
+  if (!stripped || STRAY_STEP_RE.test(stripped)) return "";
+  return stripped;
+}
+
+function extractEntryText(entry: unknown): string {
+  if (typeof entry === "string") return cleanStepText(entry);
+  if (entry && typeof entry === "object" && !Array.isArray(entry)) {
+    const obj = entry as Raw;
+    for (const key of OBJECT_TEXT_KEYS) {
+      if (typeof obj[key] === "string") {
+        const cleaned = cleanStepText(obj[key]);
+        if (cleaned) return cleaned;
+      }
+    }
+  }
+  return "";
+}
+
+export function sanitizeSteps(items: readonly string[]): string[] {
+  return items.map(cleanStepText).filter(Boolean);
+}
+
+const strList = (v: unknown): string[] => {
+  if (Array.isArray(v)) {
+    return v.map(extractEntryText).filter(Boolean);
+  }
+  if (typeof v === "string") {
+    return v.split(/\r?\n/).map(cleanStepText).filter(Boolean);
+  }
+  return [];
+};
+
+const firstNonEmptyList = (...candidates: unknown[]): string[] => {
+  for (const candidate of candidates) {
+    const items = strList(candidate);
+    if (items.length > 0) return items;
+  }
+  return [];
+};
 
 export function normalizeTier(v: unknown, confidence: number): Tier {
   const s = str(v).toLowerCase();
@@ -148,13 +206,13 @@ export function normalizeDiagnosis(r: Raw): Diagnosis {
   const rawAdv = r["advisory"] ?? r["ipm"] ?? r["recommendation"];
   const adv = (rawAdv && typeof rawAdv === "object" ? rawAdv : {}) as Raw;
 
-  const triageSteps = strList(
-    adv["triage_steps"] ??
-      adv["triage"] ??
-      adv["steps"] ??
-      r["triage_steps"] ??
-      r["triage"] ??
-      (r["retake_tip"] ? [r["retake_tip"]] : []),
+  const triageSteps = firstNonEmptyList(
+    adv["triage_steps"],
+    adv["triage"],
+    adv["steps"],
+    r["triage_steps"],
+    r["triage"],
+    r["retake_tip"] ? [r["retake_tip"]] : [],
   );
   const symptomsToVerify = strList(adv["symptoms_to_verify"]);
   const culturalControls = strList(adv["cultural_controls"]);
@@ -168,6 +226,7 @@ export function normalizeDiagnosis(r: Raw): Diagnosis {
       : legacyTreatment;
 
   const status = str(r["status"] ?? r["tier"] ?? r["confidence_tier"]);
+  const rejectionReason = str(r["rejection_reason"]).trim();
   const caution = str(r["caution"]).trim();
   const safetyNote = str(adv["safety_note"]).trim();
   const summary = str(adv["summary"] ?? r["message"]).trim();
@@ -182,6 +241,7 @@ export function normalizeDiagnosis(r: Raw): Diagnosis {
     confidence,
     tier: normalizeTier(r["tier"] ?? r["confidence_tier"] ?? r["status"], confidence),
     status,
+    ...(rejectionReason ? { rejectionReason } : {}),
     latencyMs: Math.round(num(r["latency_ms"] ?? r["latency"] ?? r["inference_ms"] ?? r["inference_latency_ms"])),
     top3,
     gradcam: imgSrc(r["gradcam"] ?? r["gradcam_image"] ?? r["heatmap"] ?? r["gradcam_url"]),

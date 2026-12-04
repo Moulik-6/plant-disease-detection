@@ -159,4 +159,140 @@ describe("FastAPI /predict normalization and rendering", () => {
     expect(diagnosis.advisory.summary).toBe("Image is too blurry or dark for reliable screening.");
     expect(diagnosis.advisory.triageSteps).toEqual(["Hold camera steady in bright indirect daylight."]);
   });
+
+  it("filters out stray numeric tokens and object step numbers from triage steps", () => {
+    const diagnosis = normalizeDiagnosis({
+      predicted_class: "Unknown",
+      crop: "Unknown",
+      condition: "Not recognised",
+      confidence: 0.25,
+      status: "not_recognised",
+      advisory: {
+        advisory_mode: "uncertain_triage",
+        summary: "Condition not recognised with sufficient confidence. Follow safe field triage before treating.",
+        triage_steps: [
+          "1",
+          1,
+          "1.",
+          { step: 1 },
+          { step: 1, description: "Retake a sharp photo of a single leaf." },
+          "2. Inspect leaf undersides for pests.",
+          "   ",
+        ],
+        safety_note: "Always verify diagnosis in the field.",
+      },
+    });
+
+    expect(diagnosis.advisory.triageSteps).toEqual([
+      "Retake a sharp photo of a single leaf.",
+      "Inspect leaf undersides for pests.",
+    ]);
+
+    render(
+      <AdvisoryCard
+        t={dictionaries.en}
+        d={{
+          ...diagnosis,
+          advisory: {
+            ...diagnosis.advisory,
+            triageSteps: ["1", ...diagnosis.advisory.triageSteps],
+          },
+        }}
+      />,
+    );
+
+    const listItems = screen.getAllByRole("listitem");
+    expect(listItems).toHaveLength(2);
+    expect(listItems[0]).toHaveTextContent("1Retake a sharp photo of a single leaf.");
+    expect(listItems[1]).toHaveTextContent("2Inspect leaf undersides for pests.");
+  });
+
+  it("localizes standard Quality Gate and Plant Gate messages in te and hi without untranslated note", () => {
+    const poorQuality = normalizeDiagnosis({
+      predicted_class: "Poor_quality",
+      crop: "Unknown",
+      condition: "Poor image quality",
+      confidence: 0.0,
+      status: "poor_quality",
+      rejection_reason: "image_too_dark",
+      message: "Uploaded photo is too dark to clearly inspect leaf symptoms.",
+      retake_tip:
+        "Move the leaf into brighter indirect daylight or shade-free outdoor light and retake the photo without casting a shadow over the leaf.",
+      advisory: null,
+      caution:
+        "This diagnosis is a preliminary screening aid and not a certified expert diagnosis. For severe crop symptoms, consult a certified local agricultural extension officer or agronomist.",
+    });
+
+    const { rerender } = render(
+      <>
+        <ResultCard t={dictionaries.te} d={poorQuality} />
+        <AdvisoryCard t={dictionaries.te} d={poorQuality} />
+      </>,
+    );
+
+    expect(screen.getAllByText(dictionaries.te.poorQuality).length).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getByText("అప్‌లోడ్ చేసిన ఫోటో ఆకు లక్షణాలను స్పష్టంగా చూడటానికి చాలా చీకటిగా ఉంది."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "ఆకును ప్రకాశవంతమైన పరోక్ష పగటి వెలుతురులో లేదా నీడ లేని బయటి వెలుతురులో ఉంచి, ఆకుపై నీడ పడకుండా మళ్లీ ఫోటో తీయండి.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("untranslated-note")).not.toBeInTheDocument();
+
+    const notPlant = normalizeDiagnosis({
+      predicted_class: "Not_a_plant",
+      crop: "Unknown",
+      condition: "Not a plant leaf",
+      confidence: 0.0,
+      status: "not_a_plant",
+      rejection_reason: "insufficient_foliage",
+      message:
+        "Uploaded image does not appear to contain plant foliage. Please upload a clear, well-lit photo of a single plant leaf.",
+      retake_tip: null,
+      advisory: null,
+      caution:
+        "This diagnosis is a preliminary screening aid and not a certified expert diagnosis. For severe crop symptoms, consult a certified local agricultural extension officer or agronomist.",
+    });
+
+    rerender(
+      <>
+        <ResultCard t={dictionaries.hi} d={notPlant} />
+        <AdvisoryCard t={dictionaries.hi} d={notPlant} />
+      </>,
+    );
+
+    expect(screen.getAllByText(dictionaries.hi.notAPlant).length).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getByText(
+        "अपलोड की गई छवि में पौधे की पत्तियाँ दिखाई नहीं दे रही हैं। कृपया अच्छी रोशनी में एक पौधे की पत्ती की स्पष्ट फ़ोटो अपलोड करें।",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("untranslated-note")).not.toBeInTheDocument();
+  });
+
+  it("shows a subtle note in te/hi when disease-specific advisory text remains in English", () => {
+    const diagnosis = normalizeDiagnosis({
+      predicted_class: "Tomato___Early_blight",
+      crop: "Tomato",
+      condition: "Early blight",
+      confidence: 0.92,
+      status: "confident",
+      advisory: {
+        advisory_mode: "cultural_first",
+        summary: "Tomato Early blight (mild proxy severity): start with cultural controls.",
+        cultural_controls: ["Remove infected lower leaves."],
+        safety_note:
+          "Active ingredients are listed for preliminary IPM guidance only. Always verify the diagnosis in the field and strictly follow local agricultural extension label rates, crop-stage restrictions, protective equipment rules, and pre-harvest intervals (PHI).",
+      },
+    });
+
+    const { rerender } = render(<AdvisoryCard t={dictionaries.hi} d={diagnosis} />);
+    expect(screen.getByTestId("untranslated-note")).toHaveTextContent(dictionaries.hi.untranslatedAdvisoryNote);
+    expect(screen.getByText("Remove infected lower leaves.")).toBeInTheDocument();
+
+    rerender(<AdvisoryCard t={dictionaries.en} d={diagnosis} />);
+    expect(screen.queryByTestId("untranslated-note")).not.toBeInTheDocument();
+  });
 });
