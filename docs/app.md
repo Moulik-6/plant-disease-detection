@@ -1,33 +1,35 @@
 # Plant Disease Detection Web Application Documentation
 
-This document describes the design, deployment, calibrated decision thresholds, operation, and verification of the AgriScan plant disease detection web service.
+This document describes the design, deployment, calibrated decision thresholds, operation, and verification of the AgriScan plant disease detection web service (`app/`) and its React/TypeScript frontend (`frontend/`).
 
 ---
 
 ## 1. Safety, Ethics & Dataset Licensing Notice
 
 ### Calibration, Operating Points & Measured Field Accuracy
-Field accuracy (`75.6%` top-1 for the 3-model Stage-II Experiment B ensemble; `73.0%` for EfficientNetV2-S) is lower than controlled laboratory benchmark accuracy (`98.7–99.85%`). To communicate uncertainty and filter out-of-taxonomy plant imagery, `PlantDiseasePredictor` averages member softmax probabilities, converts the ensemble distribution to log-probabilities, applies post-hoc temperature scaling ($T$) fitted on `field_val` via [ml/analysis/calibrate.py](file:///c:/Major%20Project/plant-disease-detection/ml/analysis/calibrate.py), and maps the top calibrated probability $p_{\max}$ against two operating-point thresholds fitted strictly on `field_val` / `unknown_val` and measured on held-out `field_test` ($N = 1,574$) and `unknown_test` ($N = 5,501$):
+Field accuracy (`77.19%` top-1 for the Stage-III 3-model `b_v2` ensemble; `76.94%` with 2x TTA; `75.54%` for `b_v2` EfficientNetV2-S; `72.05%` for `b_v2_light` EfficientNet-B0) is lower than controlled laboratory benchmark accuracy (`98.51–99.11%`). To communicate uncertainty and filter out-of-taxonomy plant imagery, `PlantDiseasePredictor` averages member softmax probabilities (with optional simplex weights and 2x horizontal-flip TTA), converts the ensemble distribution to log-probabilities, applies post-hoc temperature scaling ($T$) fitted on `field_val` via [ml/analysis/calibrate.py](../ml/analysis/calibrate.py), and maps the top calibrated probability $p_{\max}$ against two operating-point thresholds fitted strictly on `field_val` / `unknown_val` and measured on held-out `field_test` ($N = 1,574$) and `unknown_test` ($N = 5,501$):
 
-#### Default Ensemble Mode (`APP_MODE=ensemble`, 3-Model B Ensemble, $T = 0.9078$, `AUROC = 0.7620`)
-Source: [results/stage2/calibration/b_ensemble.json](file:///c:/Major%20Project/plant-disease-detection/results/stage2/calibration/b_ensemble.json) (`ECE`: `0.0487` &rarr; `0.0269`; overall `field_test` accuracy `75.60%` = `1,190 / 1,574`)
+#### Stage-III Default Ensemble (`b_v2_ensemble.json`, 3-Model `b_v2` Ensemble, $T = 0.8220$, `AUROC = 0.7469`)
+Source: [results/stage3/b_v2_ensemble.json](../results/stage3/b_v2_ensemble.json) (`ECE`: `0.0793` &rarr; `0.0259`; simplex weights `[0.2310, 0.3035, 0.4654]`; overall `field_test` accuracy `77.19%` = `1,215 / 1,574`)
 
-| Status | Calibrated Probability Range | Basis / Operating Point | `field_test` Share (Samples) | Measured Accuracy in Status Band | Cumulative Accepted Accuracy | Unknown Rejected (`unknown_test`) |
-| :--- | :---: | :--- | :---: | :---: | :---: | :---: |
-| **`confident`** | $p_{\max} \ge 0.6782$ | Maximum Youden's $J$ (`youden_j`, `0.678196`) | **69.19%** *(1,089 / 1,574)* | **87.60%** *(954 / 1,089)* | **87.60%** *($\ge 0.6782$)* | **70.68%** *(at 0.6782)* |
-| **`uncertain`** | $0.4290 \le p_{\max} < 0.6782$ | Between `keep_90_known` (`0.428968`) and `youden_j` | **21.47%** *(338 / 1,574)* | **57.40%** *(194 / 338)* | **80.45%** *($\ge 0.4290$, 1,427 imgs / 90.66% cov)* | **35.94%** *(at 0.4290)* |
-| **`not_recognised`** | $p_{\max} < 0.4290$ | Below `keep_90_known` threshold (`0.428968`) | **9.34%** *(147 / 1,574)* | **28.57%** *(42 / 147)* | — *(abstained)* | — |
+| Status | Calibrated Probability Range | Basis / Operating Point | `field_test` Coverage / Accepted Accuracy | Unknown Rejected (`unknown_test`) | Accepted Samples |
+| :--- | :---: | :--- | :---: | :---: | :---: |
+| **`confident`** | $p_{\max} \ge 0.7858$ | Maximum Youden's $J$ (`youden_j`, `0.785789`) | **59.34%** / **92.08%** | **75.95%** *(at 0.7858)* | 934 / 1,574 |
+| **`uncertain`** | $0.4325 \le p_{\max} < 0.7858$ | Between `keep_90_known` (`0.432547`) and `youden_j` | **90.98%** *(cumulative $\ge 0.4325$)* / **81.15%** | **31.72%** *(at 0.4325)* | 1,432 / 1,574 |
+| **`not_recognised`** | $p_{\max} < 0.4325$ | Below `keep_90_known` threshold (`0.432547`) | — *(abstained)* | — | — |
 
-*(Note: A third high-precision operating point `acc_90_max_cov` at threshold `0.8248` is also recorded in `b_ensemble.json`: `53.24%` coverage (`838 / 1,574`), `91.53%` accepted accuracy, and `83.73%` unknown rejection.)*
+*(Note: A third high-precision operating point `acc_90_max_cov` at threshold `0.7817` is recorded in `b_v2_ensemble.json`: `59.72%` coverage (`940 / 1,574`), `92.02%` accepted accuracy, and `75.60%` unknown rejection. With 2x TTA in [b_v2_ensemble_tta.json](../results/stage3/b_v2_ensemble_tta.json), $T = 0.8201$, `ECE`: `0.0788` &rarr; `0.0230`, `youden_j` `0.7677` achieves `62.13%` coverage / `91.82%` accepted accuracy / `73.57%` unknown rejection.)*
 
-#### Light Mode (`APP_MODE=light`, Single EfficientNetV2-S, $T = 1.0675$, `AUROC = 0.6868`)
-Source: [results/stage2/calibration/b_effnet.json](file:///c:/Major%20Project/plant-disease-detection/results/stage2/calibration/b_effnet.json) (`ECE`: `0.0733` &rarr; `0.0389`; overall `field_test` accuracy `73.00%` = `1,149 / 1,574`)
+#### Stage-III Light Mode (`b_v2_light.json`, `b_v2_light_efficientnet_b0`, $T = 0.8934$, `AUROC = 0.7040`)
+Source: [results/stage3/b_v2_light.json](../results/stage3/b_v2_light.json) (`ECE`: `0.0435` &rarr; `0.0305`; overall `field_test` accuracy `72.05%`)
 
-| Status | Calibrated Probability Range | Basis / Operating Point | `field_test` Share (Samples) | Measured Accuracy in Status Band | Cumulative Accepted Accuracy | Unknown Rejected (`unknown_test`) |
-| :--- | :---: | :--- | :---: | :---: | :---: | :---: |
-| **`confident`** | $p_{\max} \ge 0.8042$ | Maximum Youden's $J$ (`youden_j`, `0.804236`) | **62.33%** *(981 / 1,574)* | **85.42%** *(838 / 981)* | **85.42%** *($\ge 0.8042$)* | **66.93%** *(at 0.8042)* |
-| **`uncertain`** | $0.5024 \le p_{\max} < 0.8042$ | Between `keep_90_known` (`0.502413`) and `youden_j` | **27.83%** *(438 / 1,574)* | **59.59%** *(261 / 438)* | **77.45%** *($\ge 0.5024$, 1,419 imgs / 90.15% cov)* | **28.41%** *(at 0.5024)* |
-| **`not_recognised`** | $p_{\max} < 0.5024$ | Below `keep_90_known` threshold (`0.502413`) | **9.85%** *(155 / 1,574)* | **32.26%** *(50 / 155)* | — *(abstained)* | — |
+| Status | Calibrated Probability Range | Basis / Operating Point | `field_test` Coverage / Accepted Accuracy | Unknown Rejected (`unknown_test`) | Accepted Samples |
+| :--- | :---: | :--- | :---: | :---: | :---: |
+| **`confident`** | $p_{\max} \ge 0.7095$ | Maximum Youden's $J$ (`youden_j`, `0.709542`) | **61.69%** / **87.74%** | **68.59%** *(at 0.7095)* | 971 / 1,574 |
+| **`uncertain`** | $0.3770 \le p_{\max} < 0.7095$ | Between `keep_90_known` (`0.376971`) and `youden_j` | **90.85%** *(cumulative $\ge 0.3770$)* / **76.29%** | **27.41%** *(at 0.3770)* | 1,430 / 1,574 |
+| **`not_recognised`** | $p_{\max} < 0.3770$ | Below `keep_90_known` threshold (`0.376971`) | — *(abstained)* | — | — |
+
+*(Note: Until `v2.0-freeze`, `app/config.yaml` defaults remain pinned to Stage-II v1: `b_mixed_*` + [results/stage2/calibration/b_ensemble.json](../results/stage2/calibration/b_ensemble.json) with $T = 0.9078$, `confident >= 0.6782`, `uncertain >= 0.4290`, and `b_effnet.json` with $T = 1.0675$, `confident >= 0.8042`, `uncertain >= 0.5024`. Pass `APP_CHECKPOINTS`, `APP_WEIGHTS`, and `APP_CALIBRATION` as shown below to serve Stage-III `b_v2`.)*
 
 - **Agricultural Decision Warning**: Never apply restricted or expensive fungicides/pesticides based solely on automated screening. Always inspect physical symptoms and consult certified agricultural extension officers before treatment.
 
@@ -42,9 +44,12 @@ The **PlantWild** dataset is released under the **Creative Commons Attribution-N
 
 | Environment Variable | Default (`ensemble` mode) | `APP_MODE=light` Default | Description |
 | :--- | :--- | :--- | :--- |
-| `APP_MODE` | `"ensemble"` | `"light"` | Selects 3-model B ensemble vs. single EfficientNetV2-S mode |
-| `APP_CHECKPOINTS` | 3 `b_mixed` `best.pth` runs (`resnet50`, `efficientnet_v2_s`, `vit_b_16`) | `runs/b_mixed_efficientnet_v2_s/20261121_122244/best.pth` | Comma-separated `.pth` checkpoint paths |
-| `APP_CALIBRATION` | `results/stage2/calibration/b_ensemble.json` | `results/stage2/calibration/b_effnet.json` | Calibration JSON loading `temperature` and `operating_points` |
+| `APP_MODE` | `"ensemble"` | `"light"` | Selects 3-model ensemble vs. single-model light mode |
+| `APP_CHECKPOINTS` | `b_mixed_*` in `config.yaml` *(override to `b_v2_*`)* | `runs/b_mixed_efficientnet_v2_s/.../best.pth` | Comma-separated `.pth` checkpoint paths |
+| `APP_WEIGHTS` | `null` *(uniform `1/N`)* | `null` | Optional comma-separated positive ensemble weights |
+| `APP_TTA` | `false` | `false` | Enable 2x horizontal-flip TTA in logit space |
+| `APP_CALIBRATION` | `results/stage2/calibration/b_ensemble.json` *(override to `results/stage3/b_v2_ensemble.json`)* | `results/stage2/calibration/b_effnet.json` | Calibration JSON loading `temperature` and `operating_points` |
+| `APP_CORS_ORIGINS` | `[]` *(disabled)* | `[]` | Comma-separated CORS origins (e.g. `http://localhost:8080,http://127.0.0.1:8080`) |
 | `APP_TEMPERATURE` | `0.9078` *(from JSON)* | `1.0675` *(from JSON)* | Explicit temperature scalar override |
 | `APP_CONFIDENT_THRESHOLD` | `0.6782` *(Youden $J$)* | `0.8042` *(Youden $J$)* | Cutoff at or above which status is `"confident"` (`APP_THRESHOLD` alias) |
 | `APP_UNCERTAIN_THRESHOLD` | `0.4290` *(keep 90% known)* | `0.5024` *(keep 90% known)* | Lower cutoff for `"uncertain"`; below this yields `"not_recognised"` |
@@ -130,15 +135,19 @@ The **PlantWild** dataset is released under the **Creative Commons Attribution-N
 ### `POST /predict`
 - **Parameters**:
   - `image` (Multipart File): Leaf photograph (`image/jpeg`, `image/png`, `image/webp`). Max size: 5 MB.
-  - `gradcam` (Form/Query Bool): Whether to compute and return Grad-CAM attention heatmap overlay.
-- **Response**:
+  - `gradcam` (Form Bool): Whether to compute and return Grad-CAM attention heatmap overlay.
+  - `plot_id` (Optional Form String): Optional plot identifier persisted to SQLite history.
+  - `lat`, `lon` (Optional Form Float): Optional coordinates for Open-Meteo spray-window & humidity risk (`weather`).
+- **Response** (`PredictionResponse`, including heuristic `severity` proxy and grounded `advisory` IPM card):
 ```json
 {
+  "request_id": "f81d4fae-7dec-11d0-a765-00a0c91e6bf6",
+  "is_plant": true,
   "predicted_class": "Tomato___Late_blight",
   "crop": "Tomato",
   "condition": "Late blight",
   "healthy": false,
-  "confidence": 0.8921,
+  "confidence": 0.968,
   "status": "confident",
   "top3": [
     {
@@ -146,31 +155,53 @@ The **PlantWild** dataset is released under the **Creative Commons Attribution-N
       "crop": "Tomato",
       "condition": "Late blight",
       "healthy": false,
-      "confidence": 0.8921,
-      "probability": 0.8921
+      "confidence": 0.968,
+      "probability": 0.968
     },
     {
       "class_name": "Tomato___Early_blight",
       "crop": "Tomato",
       "condition": "Early blight",
       "healthy": false,
-      "confidence": 0.0842,
-      "probability": 0.0842
+      "confidence": 0.001,
+      "probability": 0.001
     },
     {
-      "class_name": "Potato___Late_blight",
-      "crop": "Potato",
-      "condition": "Late blight",
+      "class_name": "Tomato___Septoria_leaf_spot",
+      "crop": "Tomato",
+      "condition": "Septoria leaf spot",
       "healthy": false,
-      "confidence": 0.0153,
-      "probability": 0.0153
+      "confidence": 0.001,
+      "probability": 0.001
     }
   ],
-  "latency_ms": 297.0,
-  "inference_latency_ms": 297.0,
+  "latency_ms": 312.4,
+  "inference_latency_ms": 280.1,
   "model_names": ["resnet50", "efficientnet_v2_s", "vit_b_16"],
   "caution": "This diagnosis is a preliminary screening aid and not a certified expert diagnosis. For severe crop symptoms, consult a certified local agricultural extension officer or agronomist.",
-  "gradcam_image": "data:image/png;base64,iVBORw0KGgoAAA..."
+  "gradcam_image": "data:image/png;base64,iVBORw0KGgoAAA...",
+  "severity": {
+    "tier": "moderate",
+    "affected_area_pct": 24.5,
+    "method": "hsv_foliage_proxy",
+    "note": "Heuristic severity estimated from leaf color/lesion proxy rather than pixel-segmented ground truth; confirm symptom spread in person."
+  },
+  "advisory": {
+    "class_name": "Tomato___Late_blight",
+    "crop": "Tomato",
+    "condition": "Late blight",
+    "healthy": false,
+    "advisory_mode": "ipm_full",
+    "summary": "Tomato Late blight (moderate proxy severity): combine field sanitation, biologicals, and targeted extension-approved active ingredients if threshold is met.",
+    "symptoms_to_verify": ["Water-soaked dark green to brown leaf lesions..."],
+    "cultural_controls": ["Remove and destroy heavily infected lower foliage..."],
+    "organic_biological": ["Copper oxychloride protectant spray..."],
+    "chemical_active_ingredients": ["mancozeb", "metalaxyl-m"],
+    "prevention": ["Avoid overhead irrigation late in the day."],
+    "triage_steps": [],
+    "safety_note": "Active ingredients are listed for preliminary IPM guidance only..."
+  },
+  "weather": null
 }
 ```
 
@@ -189,16 +220,29 @@ The **PlantWild** dataset is released under the **Creative Commons Attribution-N
 
 ---
 
-## 4. Deployment Guide
+## 4. Deployment & Local Development Guide
 
-### Local Development
-```bash
-# Default 3-model calibrated ensemble (T = 0.9078)
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+### Local Development (Windows PowerShell — Backend + React Frontend)
+AgriScan runs the FastAPI backend (`app/` on `http://127.0.0.1:8000`) and the primary React/TypeScript/Vite/Tailwind frontend (`frontend/` on `http://localhost:8080`). The legacy/fallback vanilla JS UI in `app/static/` remains mounted at `http://127.0.0.1:8000/`.
 
-# Light mode (single EfficientNetV2-S, T = 1.0675)
-APP_MODE=light uvicorn app.main:app --host 0.0.0.0 --port 8000
+**Terminal 1 — FastAPI Backend (`http://127.0.0.1:8000`, Stage-III `b_v2` Ensemble)**
+```powershell
+.\.venv\Scripts\Activate.ps1
+$env:APP_CORS_ORIGINS="http://localhost:8080,http://127.0.0.1:8080"
+$env:APP_CHECKPOINTS="runs/b_v2_resnet50/20261201_135846/best.pth,runs/b_v2_efficientnet_v2_s/20261201_131239/best.pth,runs/b_v2_vit_b_16/20261201_142739/best.pth"
+$env:APP_WEIGHTS="0.23103831256354718,0.3035288108202008,0.46543287661625204"
+$env:APP_CALIBRATION="results/stage3/b_v2_ensemble.json"
+.\.venv\Scripts\python.exe -u -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
+
+**Terminal 2 — React Frontend (`http://localhost:8080`)**
+```powershell
+cd frontend
+npm.cmd install
+npm.cmd run dev
+```
+
+*(Light mode alternative for Terminal 1: set `$env:APP_MODE="light"`, `$env:APP_CHECKPOINTS="runs/b_v2_light_efficientnet_b0/20261202_161620/best.pth"`, and `$env:APP_CALIBRATION="results/stage3/b_v2_light.json"`.)*
 
 ### Docker Deployment
 ```bash
@@ -219,8 +263,5 @@ docker run -d \
 ---
 
 ## 5. Multi-Language Frontend Architecture
-Externalized strings reside in `app/static/strings.json`. The frontend dynamically updates UI elements on language change without page reload:
-- English (`en`)
-- Telugu (`te`)
-- Hindi (`hi`)
-To add a new language, simply add a new key block in `strings.json` and a corresponding `<option>` in `index.html`.
+- **Primary React Frontend (`frontend/`)**: Localized strings live in [frontend/src/lib/i18n.ts](../frontend/src/lib/i18n.ts) across English (`en`), Telugu (`te`), and Hindi (`hi`). Every user-facing string is maintained across all three dictionaries, and `frontend/src/lib/agriscan-api.ts` normalizes FastAPI `/predict` and `/history` payloads for `ResultCard`, `GradCamViewer`, `AdvisoryCard`, and `HistoryDrawer`.
+- **Legacy/Fallback Static UI (`app/static/`)**: Externalized strings reside in `app/static/strings.json` (`en`/`te`/`hi`), served directly by FastAPI at `http://127.0.0.1:8000/`.

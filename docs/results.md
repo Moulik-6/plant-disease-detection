@@ -1,8 +1,8 @@
 # Consolidated Experimental Results & Benchmark Evaluation
 
-This document presents the benchmark metrics, paired cluster-bootstrap comparisons, leave-one-source-out cross-dataset evaluations, post-hoc calibration and open-set rejection results, CPU latency placeholder table, and known limitations across all training regimes and architectures.
+This document presents the Stage-II (`results/stage2/`) and Stage-III (`results/stage3/`) benchmark metrics, paired cluster-bootstrap comparisons, leave-one-source-out cross-dataset evaluations, post-hoc calibration and open-set rejection results, CPU latency profiling, and known limitations across all training regimes and architectures.
 
-Values in [results/stage2/summary_table.csv](../results/stage2/summary_table.csv) are transcribed from the evaluation logs `eval_original.log`, `eval_runs_all.log`, `eval_ablations.log`, `eval_fusion.log`, and `eval_b_eff_vit.log` (produced by `ml/evaluate.py`, stored in the S3 bucket under `queue_logs/`, not in this repository).
+Stage-II values in [results/stage2/summary_table.csv](../results/stage2/summary_table.csv) are transcribed from the evaluation logs `eval_original.log`, `eval_runs_all.log`, `eval_ablations.log`, `eval_fusion.log`, and `eval_b_eff_vit.log` (produced by `ml/evaluate.py`, stored in the S3 bucket under `queue_logs/`, not in this repository). Stage-III (`b_v2`) values are read directly from [results/stage3/](../results/stage3/) and the corresponding `runs/b_v2_*/eval/metrics.json` outputs.
 
 ---
 
@@ -125,7 +125,41 @@ Artifacts:
 
 ---
 
-## 6. Sources
+## 6. Stage-III (`b_v2`) Results, TTA, Light Mode & Ablations (`results/stage3/`)
+
+Stage-III trains Regime B v2 models on `data/manifest_v2.csv` (`75,425` rows after scanning `11,488` PlantWild v2 images and dropping `897` eval-leakage + `1,651` duplicate samples via `plantwild_v2_ingest_summary.json`) and evaluates them on the identical locked `pv_clean_test` (`1,342`), `field_val` (`1,477`), `field_test` (`1,574`), and `other_pool` (`10,970`) partitions.
+
+### 6.1 Stage-III Benchmark & Ablation Table
+
+| Model / Run | `pv_clean` Top-1 (1,342 imgs) | `field_test` Top-1 (1,574 imgs) [95% CI] | Macro-F1 | Pre-Cal ECE | Unknown &ge; 0.9 | PlantDoc Top-1 (362 imgs) | PlantWild Top-1 (1,212 imgs) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **ResNet-50 (`b_v2_resnet50`)** | 98.73% | 73.63% [71.29, 75.96] | 0.7298 | 0.0424 | 6.09% | 82.32% | 71.04% |
+| **EfficientNetV2-S (`b_v2_efficientnet_v2_s`)** | 99.03% | 75.54% [73.36, 77.76] | 0.7576 | 0.0565 | 3.63% | 80.11% | 74.17% |
+| **ViT-B/16 (`b_v2_vit_b_16`)** | 98.81% | 74.52% [72.36, 76.90] | 0.7377 | 0.0371 | 6.39% | 82.04% | 72.28% |
+| **3-Model Ensemble (`b_v2_ensemble`)** | **99.11%** | **77.19%** [74.95, 79.46] | **0.7690** | 0.0793 *(weighted)* | 2.14% | **84.25%** | **75.08%** |
+| **3-Model Ensemble + 2x TTA (`b_v2_ensemble_tta`)** | **99.11%** | 76.94% [74.68, 79.36] | 0.7679 | 0.0788 | **1.97%** | **84.25%** | 74.75% |
+| **Light (`b_v2_light_efficientnet_b0`)** | 98.51% | 72.05% [69.76, 74.42] | 0.7145 | 0.0435 | 4.88% | 80.66% | 69.47% |
+| **Ablation: No Phone Aug (`b_v2_ablation_no_phone`, EffNetV2-S)** | 99.33% | 73.95% [71.65, 76.23] | 0.7397 | 0.0568 | 2.97% | 78.45% | 72.61% |
+| **Ablation: No EMA / CutMix (`b_v2_ablation_no_ema_cutmix`, EffNetV2-S)** | 99.33% | 72.17% [69.66, 74.65] | 0.7209 | 0.0421 | 6.40% | 76.24% | 70.96% |
+
+*(Note: `b_v2_ensemble` uses simplex-fitted member weights `[0.2310, 0.3035, 0.4654]` in [b_v2_ensemble.json](../results/stage3/b_v2_ensemble.json); unweighted ensemble evaluation in `results/stage3/b_v2_ensemble/eval/metrics.json` records `field_test` ECE `0.0801` and identical `77.19%` Top-1 / `0.7690` Macro-F1.)*
+
+### 6.2 Stage-III Post-Hoc Temperature Scaling & Operating Points
+
+| Calibration File | Fitted $T$ | `field_test` ECE (Before &rarr; After) | `field_test` NLL (Before &rarr; After) | MSP AUROC | Youden $J$ Threshold &rarr; Cov / Acc / Unk Rej | Keep-90% Threshold &rarr; Cov / Acc / Unk Rej |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **[`b_v2_ensemble.json`](../results/stage3/b_v2_ensemble.json)** | **0.8220** | 0.0793 &rarr; **0.0259** | 0.8008 &rarr; **0.7526** | **0.7469** | `0.7858` &rarr; **59.34%** / **92.08%** / **75.95%** | `0.4325` &rarr; **90.98%** / **81.15%** / **31.72%** |
+| **[`b_v2_ensemble_tta.json`](../results/stage3/b_v2_ensemble_tta.json)** | **0.8201** | 0.0788 &rarr; **0.0230** | 0.7990 &rarr; **0.7488** | **0.7465** | `0.7677` &rarr; **62.13%** / **91.82%** / **73.57%** | `0.4324` &rarr; **91.68%** / **81.29%** / **31.38%** |
+| **[`b_v2_effnet.json`](../results/stage3/b_v2_effnet.json)** | **0.9095** | 0.0565 &rarr; **0.0443** | 0.8839 &rarr; **0.8640** | 0.6789 | `0.8363` &rarr; 56.93% / 91.74% / 70.91% | `0.4677` &rarr; 90.98% / 80.17% / 26.56% |
+| **[`b_v2_light.json`](../results/stage3/b_v2_light.json)** | **0.8934** | 0.0435 &rarr; **0.0305** | 0.9643 &rarr; **0.9428** | 0.7040 | `0.7095` &rarr; 61.69% / 87.74% / 68.59% | `0.3770` &rarr; 90.85% / 76.29% / 27.41% |
+| **[`b_v2_ablation_no_phone.json`](../results/stage3/b_v2_ablation_no_phone.json)** | **0.9264** | 0.0568 &rarr; **0.0563** | 0.9372 &rarr; **0.9269** | 0.6799 | `0.8550` &rarr; 54.76% / 91.18% / 72.82% | `0.4792` &rarr; 91.23% / 77.86% / 25.25% |
+| **[`b_v2_ablation_no_ema_cutmix.json`](../results/stage3/b_v2_ablation_no_ema_cutmix.json)** | **1.0140** | 0.0421 &rarr; 0.0434 | 1.0687 &rarr; 1.0695 | 0.6759 | `0.7969` &rarr; 56.61% / 87.77% / 69.28% | `0.4590` &rarr; 91.04% / 75.72% / 26.14% |
+
+*(Note: `acc_90_max_cov` on `b_v2_ensemble.json` is threshold `0.7817` &rarr; `59.72%` coverage / `92.02%` accepted accuracy / `75.60%` unknown rejected; on `b_v2_ensemble_tta.json` it is `0.7898` &rarr; `59.59%` coverage / `92.22%` accepted accuracy / `75.77%` unknown rejected. `energy_auroc_known_vs_unknown` is `null` in all Stage-III JSONs above because `calibrate.py` ran on `probs_*.npy`.)*
+
+---
+
+## 7. Sources
 
 These values in `results/stage2/summary_table.csv` are transcribed from the evaluation logs `eval_original.log`, `eval_runs_all.log`, `eval_ablations.log`, `eval_fusion.log`, and `eval_b_eff_vit.log` (produced by `ml/evaluate.py`, stored in the S3 bucket under `queue_logs/`, not in this repository).
 
@@ -133,11 +167,12 @@ Tracked machine-readable artifacts in this repository:
 - [results/stage2/summary_table.csv](../results/stage2/summary_table.csv)
 - [results/stage2/comparisons.json](../results/stage2/comparisons.json)
 - `results/stage2/calibration/*.json` ([b_effnet.json](../results/stage2/calibration/b_effnet.json), [b_ensemble.json](../results/stage2/calibration/b_ensemble.json))
+- `results/stage3/*.json` ([b_v2_ensemble.json](../results/stage3/b_v2_ensemble.json), [b_v2_ensemble_tta.json](../results/stage3/b_v2_ensemble_tta.json), [b_v2_effnet.json](../results/stage3/b_v2_effnet.json), [b_v2_light.json](../results/stage3/b_v2_light.json), [b_v2_ablation_no_phone.json](../results/stage3/b_v2_ablation_no_phone.json), [b_v2_ablation_no_ema_cutmix.json](../results/stage3/b_v2_ablation_no_ema_cutmix.json))
 - `results/stage2/error_analysis/*/summary.md` ([a_effnet/summary.md](../results/stage2/error_analysis/a_effnet/summary.md), [b_effnet/summary.md](../results/stage2/error_analysis/b_effnet/summary.md))
 
 ---
 
-## 7. CPU Latency (Laptop, Batch Size 1, Forward Pass on Random Input)
+## 8. CPU Latency (Laptop, Batch Size 1, Forward Pass on Random Input)
 
 Environment: `Intel i5-1240P, 4 threads, PyTorch 2.5.1 CPU, fp32`
 
@@ -151,7 +186,7 @@ Environment: `Intel i5-1240P, 4 threads, PyTorch 2.5.1 CPU, fp32`
 
 ---
 
-## 8. Limitations
+## 9. Limitations
 
 1. **Shared field sources between train and test**: `field_test` comes from the same field sources (`plantdoc` and `plantwild`) as the field training split. While `group_id` pHash clustering (`d_H <= 4`) prevents near-duplicates from leaking across splits, it does not eliminate shared source collection biases, photographic styles, or web-scraping artifacts.
 2. **Unknown-plant set excludes non-plant imagery**: `other_pool` (`unknown_val` / `unknown_test`) contains other crop species and diseases outside the 38-class taxonomy, with **no non-plant images** (e.g., soil, hands, tools, skies, or indoor objects). Rejection metrics therefore measure out-of-taxonomy plant separation, not general out-of-distribution detection.

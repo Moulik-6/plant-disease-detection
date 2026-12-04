@@ -1,12 +1,29 @@
-# Cross-Domain Plant Leaf Disease Detection & Generalization Benchmark
+# AgriScan: Cross-Domain Plant Leaf Disease Detection & Diagnosis
 
-A deep learning research pipeline investigating real-world domain shifts in automated agricultural diagnosis across 38 crop-disease categories. While standard computer vision models achieve near-perfect accuracy on controlled laboratory datasets, their diagnostic performance degrades drastically when deployed in complex agricultural environments. This repository implements unified data harmonization across laboratory and field datasets (PlantVillage, PlantDoc, PlantWild v1), perceptual-hash near-duplicate leakage clustering, multi-backbone architectures (ResNet-50, EfficientNetV2-S, Vision Transformer ViT-B/16, and late-fusion architectures), calibrated probability ensembling, and single-image CPU inference latency profiling.
+A deep learning research pipeline and full-stack web application investigating real-world domain shifts in automated agricultural diagnosis across 38 crop-disease categories. While standard computer vision models achieve near-perfect accuracy on controlled laboratory datasets, their diagnostic performance degrades drastically when deployed in complex agricultural environments. This repository implements unified data harmonization across laboratory and field datasets (PlantVillage, PlantDoc, PlantWild), perceptual-hash near-duplicate leakage clustering, multi-backbone architectures (ResNet-50, EfficientNetV2-S, Vision Transformer ViT-B/16, EfficientNet-B0 light mode, and late-fusion architectures), calibrated probability ensembling, a 5-stage FastAPI diagnosis & IPM advisory service (`app/`), and a React/TypeScript/Vite/Tailwind frontend (`frontend/`).
 
 ---
 
 ## Key Experimental Results
 
-The table below summarizes all 22 evaluated runs from [results/stage2/summary_table.csv](results/stage2/summary_table.csv) (`95% CI` shown where present).
+### Stage-III (`b_v2`) Results (`results/stage3/`)
+
+Stage-III trains Regime B v2 models on `data/manifest_v2.csv` (`75,425` rows) and evaluates on the locked `pv_clean_test` (`1,342`), `field_test` (`1,574`), and `other_pool` (`10,970`) partitions:
+
+| Model / Run | `pv_clean` Top-1 (1,342 imgs) | `field_test` Top-1 (1,574 imgs) [95% CI] | Macro-F1 | Pre-Cal ECE | Unknown &ge; 0.9 | PlantDoc Top-1 (362 imgs) | PlantWild Top-1 (1,212 imgs) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| ResNet-50 (`b_v2_resnet50`) | 98.73% | 73.63% [71.29, 75.96] | 0.7298 | 0.0424 | 6.09% | 82.32% | 71.04% |
+| EfficientNetV2-S (`b_v2_efficientnet_v2_s`) | 99.03% | 75.54% [73.36, 77.76] | 0.7576 | 0.0565 | 3.63% | 80.11% | 74.17% |
+| ViT-B/16 (`b_v2_vit_b_16`) | 98.81% | 74.52% [72.36, 76.90] | 0.7377 | 0.0371 | 6.39% | 82.04% | 72.28% |
+| **3-Model Ensemble (`b_v2_ensemble`)** | **99.11%** | **77.19%** [74.95, 79.46] | **0.7690** | 0.0793 *(weighted)* | 2.14% | **84.25%** | **75.08%** |
+| **3-Model Ensemble + 2x TTA (`b_v2_ensemble_tta`)** | **99.11%** | 76.94% [74.68, 79.36] | 0.7679 | 0.0788 | **1.97%** | **84.25%** | 74.75% |
+| Light (`b_v2_light_efficientnet_b0`) | 98.51% | 72.05% [69.76, 74.42] | 0.7145 | 0.0435 | 4.88% | 80.66% | 69.47% |
+| Ablation: No Phone Aug (`b_v2_ablation_no_phone`, EffNetV2-S) | 99.33% | 73.95% [71.65, 76.23] | 0.7397 | 0.0568 | 2.97% | 78.45% | 72.61% |
+| Ablation: No EMA / CutMix (`b_v2_ablation_no_ema_cutmix`, EffNetV2-S) | 99.33% | 72.17% [69.66, 74.65] | 0.7209 | 0.0421 | 6.40% | 76.24% | 70.96% |
+
+### Stage-II Cross-Regime Benchmark (`results/stage2/summary_table.csv`)
+
+The table below summarizes all 22 Stage-II evaluated runs from [results/stage2/summary_table.csv](results/stage2/summary_table.csv) (`95% CI` shown where present).
 
 | Training Regime | Model / Run | `pv_clean` Top-1 (1,342 imgs) | `field_test` Top-1 (1,574 imgs) [95% CI] | Macro-F1 | ECE | Unknown &ge; 0.9 | PlantDoc Top-1 (362 imgs) | PlantWild Top-1 (1,212 imgs) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -37,8 +54,11 @@ The table below summarizes all 22 evaluated runs from [results/stage2/summary_ta
 - **Partition Size & Intervals**: Held-out `field_test` contains **1,574 images** across **1,396** perceptual-hash `group_id` clusters and **33 of 38** classes; `pv_clean_test` has **1,342** images. Reported confidence intervals are 95% group-cluster bootstrap intervals (`seed = 42`). Mixed training (**B**) is 0.3-1.0 points lower than the originals and **C** on `pv_clean_test` (4-13 of 1,342 images), about the size of the &plusmn;0.5 point sampling margin of that test set.
 - **Paired Differences (first-named minus second-named model, `field_test`)**: Field augmentation alone adds **+2.4 pp [+0.6, +4.0]**, whereas mixed training with field data jumps **+52.8 pp [+49.7, +55.8]** over field-augmented PV-only training. On `B` vs `C`, mixed training outperforms fine-tuning on EfficientNetV2-S (**+3.6 pp [+1.3, +6.0]**) and ResNet-50 (**+2.3 pp [+0.4, +4.2]**) and is comparable on ViT-B/16 (**+0.8 pp [-1.1, +2.7]**). The 3-model ensemble outperforms EfficientNetV2-S by **+2.6 pp [+1.2, +4.0]**; late fusion does not beat averaging the same two backbones (concat -0.5 pp [-1.7, +0.7]; gated -1.7 pp [-3.0, -0.3]); concat beats EfficientNetV2-S alone by +1.3 pp [+0.4, +2.2].
 - **Source Held-Out (`EfficientNetV2-S`)**: Without PlantWild (**1,843** PlantDoc field training images), accuracy is **75.7%** on PlantDoc and **47.0%** on held-out PlantWild; without PlantDoc (about **5,256** PlantWild field training images), held-out PlantDoc (**362** images, 95% interval about &plusmn;4.7 points) is **70.4%** and PlantWild is **70.3%**. Because the two runs differ in training size and source difficulty (every model scores higher on PlantDoc), source and amount cannot be separated.
-- **Calibration & Unknown Rejection**: Temperature scaling fitted on `field_val` lowers ECE from **0.073 &rarr; 0.039** ($T = 1.0675$, AUROC **0.687**) for EfficientNetV2-S and **0.049 &rarr; 0.027** ($T = 0.9078$, AUROC **0.762**) for the 3-model ensemble. Ensemble operating points on `field_test` / `unknown_test`: threshold **0.678** &rarr; **69.2%** coverage / **87.6%** acc / **70.7%** unknown rejected; **0.429** &rarr; **90.7%** / **80.4%** / **35.9%**; **0.825** &rarr; **53.2%** / **91.5%** / **83.7%**.
-- Detailed tables, calibration breakdowns, CPU latency status, and source provenance are in [docs/results.md](docs/results.md).
+- **Calibration & Unknown Rejection**:
+  - **Stage-III (`b_v2_ensemble.json`)**: Simplex weights `[0.2310, 0.3035, 0.4654]` with temperature scaling ($T = 0.8220$) lower `field_test` ECE from **0.0793 &rarr; 0.0259** (MSP AUROC **0.7469**). Operating points on `field_test` / `unknown_test`: Youden-$J$ **0.7858** &rarr; **59.34%** coverage / **92.08%** accepted accuracy / **75.95%** unknown rejected; Keep-90% **0.4325** &rarr; **90.98%** / **81.15%** / **31.72%**; Acc-90% **0.7817** &rarr; **59.72%** / **92.02%** / **75.60%**. With 2x TTA (`b_v2_ensemble_tta.json`, $T = 0.8201$), `field_test` ECE drops from **0.0788 &rarr; 0.0230** (MSP AUROC **0.7465**; Youden-$J$ **0.7677** &rarr; **62.13%** coverage / **91.82%** accepted accuracy / **73.57%** unknown rejected).
+  - **Stage-III Light (`b_v2_light.json`, `EfficientNet-B0`)**: Temperature scaling ($T = 0.8934$) lowers `field_test` ECE from **0.0435 &rarr; 0.0305** (MSP AUROC **0.7040**; Youden-$J$ **0.7095** &rarr; **61.69%** coverage / **87.74%** accepted accuracy / **68.59%** unknown rejected).
+  - **Stage-II Reference (`b_ensemble.json` / `b_effnet.json`)**: Temperature scaling lowers `field_test` ECE from **0.0733 &rarr; 0.0389** ($T = 1.0675$, AUROC **0.6868**) for EfficientNetV2-S and **0.0487 &rarr; 0.0269** ($T = 0.9078$, AUROC **0.7620**) for the 3-model Stage-II ensemble.
+- Detailed tables, Stage-III ablations, calibration breakdowns, CPU latency profiling, and source provenance are in [docs/results.md](docs/results.md).
 
 ---
 
@@ -46,7 +66,17 @@ The table below summarizes all 22 evaluated runs from [results/stage2/summary_ta
 
 ```
 plant-disease-detection/
-├── data/                              # Raw image datasets (git-ignored)
+├── app/                               # FastAPI 5-stage inference API, SQLite history, & legacy static UI
+│   ├── knowledge/                     # Grounded 38-class active-ingredient IPM cards (ipm_cards.yaml)
+│   ├── static/                        # Legacy/fallback vanilla JS/HTML/CSS UI (served at /)
+│   ├── config.yaml                    # Default app settings (overridable via APP_* env vars)
+│   ├── main.py                        # FastAPI endpoints (/health, /classes, /predict, /gradcam, /history, /feedback)
+│   ├── pipeline.py                    # 5-stage pipeline (quality -> plant gate -> predictor -> severity -> advisory)
+│   └── predictor.py                   # Calibrated ensemble inference & Grad-CAM generation
+├── frontend/                          # Primary React / TypeScript / Vite / Tailwind UI (http://localhost:8080)
+│   ├── public/                        # AgriScan green-leaf favicon.svg & robots.txt
+│   └── src/                           # TanStack Start routes, API normalizer, localized UI (en/te/hi)
+├── data/                              # Raw image datasets & manifests (git-ignored)
 ├── ml/
 │   ├── configs/                       # Configuration files
 │   │   ├── experiment/                # Experiment presets (base, a_pv_only, b_mixed, c_finetune)
@@ -72,23 +102,26 @@ plant-disease-detection/
 │   │   └── benchmark_latency.py       # Single-image CPU inference latency profiler
 │   ├── legacy/                        # Archived Stage-I pipeline and presets
 │   ├── checkpoints/                   # Checkpoint storage directory (git-ignored)
-│   ├── train.py                       # Unified Stage-II experiment training pipeline
+│   ├── train.py                       # Unified training pipeline
 │   ├── evaluate.py                    # Multi-run evaluation & ensembling suite
 │   └── requirements.txt               # Production Python dependencies
 ├── results/                           # Tracked evaluation metrics & reports
 │   ├── README.md                      # Index of tracked result files
 │   ├── stage1/                        # Archived Stage-I evaluation metrics & latency
-│   └── stage2/                        # Stage-II evaluation outputs & comparison tables
+│   ├── stage2/                        # Stage-II evaluation outputs & comparison tables
+│   └── stage3/                        # Stage-III (b_v2) calibration, TTA, ablations & error analysis
 ├── scripts/                           # Execution scripts & infrastructure guides
 │   ├── run_queue.sh                   # Queue runner reading experiment specs from file
 │   ├── queues/                        # Experiment queue text files (stage2_main.txt)
 │   └── aws_setup.md                   # Cloud GPU provisioning and execution guide
-├── docs/                              # In-depth architectural & methodology documentation
+├── docs/                              # Architecture, app, methodology & results documentation
+│   ├── PROJECT_STATE.md               # Current verified project status
+│   ├── app.md                         # FastAPI & web application documentation
 │   ├── data.md                        # Dataset harmonization, schema, and split design
 │   ├── methodology.md                 # Training configurations, precision, and metrics
 │   ├── reproduce.md                   # Step-by-step reproduction guide
-│   └── results.md                     # Comprehensive result tables with bootstrap intervals
-├── tests/                             # Unit tests with synthetic data
+│   └── results.md                     # Comprehensive Stage-II & Stage-III result tables
+├── tests/                             # Unit & API tests with synthetic data
 ├── NOTICE.md                          # Dataset licenses and redistribution warnings
 ├── LICENSE                            # MIT License for source code
 ├── requirements-dev.txt               # Development dependencies (pytest, ruff)
@@ -137,6 +170,33 @@ Evaluate across clean laboratory and field partitions:
 ```bash
 python ml/evaluate.py --run runs/b_mixed_resnet50/<timestamp>
 ```
+
+---
+
+## Running the Web Application (Backend + React Frontend)
+
+AgriScan serves a FastAPI backend in `app/` (at `http://127.0.0.1:8000`) and a primary React/TypeScript/Vite/Tailwind frontend in `frontend/` (at `http://localhost:8080`). The legacy/fallback vanilla JS UI in `app/static/` also remains mounted at `http://127.0.0.1:8000/`.
+
+Run two Windows PowerShell terminals from the repository root:
+
+**Terminal 1 — FastAPI Backend (`http://127.0.0.1:8000`, Stage-III `b_v2` Ensemble)**
+```powershell
+.\.venv\Scripts\Activate.ps1
+$env:APP_CORS_ORIGINS="http://localhost:8080,http://127.0.0.1:8080"
+$env:APP_CHECKPOINTS="runs/b_v2_resnet50/20261201_135846/best.pth,runs/b_v2_efficientnet_v2_s/20261201_131239/best.pth,runs/b_v2_vit_b_16/20261201_142739/best.pth"
+$env:APP_WEIGHTS="0.23103831256354718,0.3035288108202008,0.46543287661625204"
+$env:APP_CALIBRATION="results/stage3/b_v2_ensemble.json"
+.\.venv\Scripts\python.exe -u -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+**Terminal 2 — React Frontend (`http://localhost:8080`)**
+```powershell
+cd frontend
+npm.cmd install
+npm.cmd run dev
+```
+
+Open `http://localhost:8080` in your browser (uses `VITE_API_BASE_URL`, defaulting to `http://localhost:8000` in `frontend/.env`; see [docs/app.md](docs/app.md) and [frontend/README.md](frontend/README.md) for details).
 
 ---
 
