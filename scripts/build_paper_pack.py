@@ -708,15 +708,23 @@ def _match_primary_v2_calib_name(stem: str, calib_name: str = "") -> Optional[st
     return None
 
 
+def _safe_is_dir(path: Path) -> bool:
+    """Checks `path.is_dir()`, returning False on unreadable paths (`OSError`)."""
+    try:
+        return path.is_dir()
+    except OSError:
+        return False
+
+
 def _resolve_eval_dir_path(raw_ed: str, runs_dir: Path) -> Optional[Path]:
     """Resolves a local or remote (/home/ubuntu/.../runs/...) eval directory path."""
     ed_p = Path(raw_ed)
-    if ed_p.is_dir():
+    if _safe_is_dir(ed_p):
         return ed_p
     if "runs" in ed_p.parts:
         idx = ed_p.parts.index("runs")
         local_ed = runs_dir.parent / Path(*ed_p.parts[idx:])
-        if local_ed.is_dir():
+        if _safe_is_dir(local_ed):
             return local_ed
     return None
 
