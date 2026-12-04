@@ -6,6 +6,7 @@
 - **Backend (`app/`)**: Python 3.12 (`.venv`; CI Python 3.13), PyTorch 2.5.1, FastAPI + Pydantic v2 (`app/main.py`, `app/pipeline.py`, `app/settings.py`, `app/predictor.py`), SQLite (`app/db.py`).
 - **5-Stage `app/` Pipeline**: `quality_gate` -> `plant_gate` (HSV/ExG/texture) -> `predictor` + Grad-CAM -> `severity` (HSV/ExG + optional Grad-CAM heuristic proxy) -> `advisory` (38-class active-ingredient IPM cards) + optional `weather` + `plot_id` history / `POST /feedback`.
 - **Frontend (`frontend/`)**: React 19 + TypeScript + TanStack Start + Vite 8 + Tailwind CSS v4 on `http://localhost:8080`, wired to FastAPI (`http://127.0.0.1:8000` / `http://localhost:8000` via `APP_CORS_ORIGINS`). `app/static/` (`en`/`te`/`hi`) remains as the legacy/fallback UI.
+- **Setup & Launch Scripts**: `download_weights.ps1` (fetches Stage-III `b_v2` ensemble weights from GitHub Release `v1.0-weights` into `runs/`) and `start_agriscan.ps1` (launches FastAPI `:8000` + Vite `:8080` and opens the browser).
 - **Current `app/config.yaml` Defaults**: Still pinned to Stage-II v1 (`b_mixed_*`, `results/stage2/calibration/b_ensemble.json`, $T = 0.9078$, `confident >= 0.6782`, `uncertain >= 0.4290`) until `v2.0-freeze`; override via `APP_CHECKPOINTS` and `APP_CALIBRATION="results/stage3/b_v2_ensemble.json"` for Stage-III `b_v2`.
 
 ## Stage-III (`b_v2`) Verified Results (`results/stage3/`)
@@ -22,8 +23,8 @@
   - `b_v2_ablation_no_ema_cutmix.json`: `pv_clean_test` **99.33%**, `field_test` **72.17%** [69.66, 74.65], Macro-F1 **0.7209**, ECE **0.0421 -> 0.0434** ($T = 1.0140$), AUROC **0.6759**.
 
 ## Completed Frontend & Integration Milestones (2026-12-04)
-- **React Frontend (`frontend/`)**: Complete with CORS/API integration (`agriscan-api.ts`), Top-3 differential crop/condition labels (`ResultCard.tsx`), interactive Grad-CAM slider/side-by-side viewer (`GradCamViewer.tsx`), full IPM field advisory card (`AdvisoryCard.tsx`: summary, safe triage steps, symptoms to verify, cultural/organic/chemical recommendations, safety note, low-confidence warnings), `en`/`te`/`hi` localization (`i18n.ts`), AgriScan green-leaf `favicon.svg`, and standalone Vite + TanStack Start config.
-- **Verification**: `frontend/` `tsc --noEmit`, Vitest (`4/4` tests), and `vite build` passing; `results/stage3/` overnight runs (`error_analysis_ensemble`, `error_analysis_effnet_gradcam`, TTA, light, ablations) synced locally.
+- **React Frontend (`frontend/`)**: Complete with CORS/API integration (`agriscan-api.ts`), Top-3 differential crop/condition labels (`ResultCard.tsx`), interactive Grad-CAM slider/side-by-side viewer (`GradCamViewer.tsx`), full IPM field advisory card (`AdvisoryCard.tsx`: summary, safe triage steps, symptoms to verify, cultural/organic/chemical recommendations, safety note, low-confidence warnings), `en`/`te`/`hi` localization including Quality/Plant Gate translations (`i18n.ts`), AgriScan green-leaf `favicon.svg`, and standalone Vite + TanStack Start config.
+- **Verification**: `frontend/` `tsc --noEmit`, Vitest (`7/7` tests), and `vite build` passing; `results/stage3/` overnight runs (`error_analysis_ensemble`, `error_analysis_effnet_gradcam`, TTA, light, ablations) synced locally.
 
 ## Remaining Milestones
 1. **Paper Pack & Submission (2026-12-04–2026-12-05)**: Rebuild paper pack from synced `results/stage3/` artifacts and submit AgriScan v2 paper.

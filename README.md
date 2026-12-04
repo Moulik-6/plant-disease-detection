@@ -122,27 +122,119 @@ plant-disease-detection/
 │   ├── reproduce.md                   # Step-by-step reproduction guide
 │   └── results.md                     # Comprehensive Stage-II & Stage-III result tables
 ├── tests/                             # Unit & API tests with synthetic data
+├── download_weights.ps1               # Downloads Stage-III b_v2 weights from GitHub Release v1.0-weights
+├── start_agriscan.ps1                 # One-click Windows launcher (FastAPI :8000 + React :8080)
+├── requirements-app.txt               # Web app runtime Python dependencies
+├── requirements-dev.txt               # Development dependencies (pytest, ruff)
 ├── NOTICE.md                          # Dataset licenses and redistribution warnings
 ├── LICENSE                            # MIT License for source code
-├── requirements-dev.txt               # Development dependencies (pytest, ruff)
 └── README.md
 ```
 
 ---
 
-## Quick Start
+## Web App Quickstart (Backend + React Frontend)
+
+AgriScan serves a FastAPI backend (`app/` at `http://127.0.0.1:8000`) and a React/TypeScript/Vite/Tailwind frontend (`frontend/` at `http://localhost:8080`). The legacy vanilla JS UI in `app/static/` also remains mounted at `http://127.0.0.1:8000/`.
+
+### Prerequisites
+- **Python 3.12**
+- **Node.js (npm)**
+- **Git**
+
+### 1. Clone & Install Dependencies (Windows PowerShell)
+```powershell
+git clone https://github.com/Moulik-6/plant-disease-detection.git
+cd plant-disease-detection
+
+# Create and activate virtual environment, then install app dependencies
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements-app.txt
+
+# Install frontend dependencies
+cd frontend
+npm.cmd install
+cd ..
+```
+*(Optional: if you also plan to run ML training or evaluation scripts, install `ml/requirements.txt` and `requirements-dev.txt`.)*
+
+### 2. Download Model Weights
+Run the helper script to fetch the Stage-III `b_v2` ensemble weights from the GitHub [`v1.0-weights`](https://github.com/Moulik-6/plant-disease-detection/releases/tag/v1.0-weights) release and extract them into `runs/`:
+```powershell
+.\download_weights.ps1
+```
+
+### 3. Launch the App
+Run the one-click launcher to start the FastAPI backend (`http://127.0.0.1:8000`), start the React/Vite frontend (`http://localhost:8080`), and open the browser automatically:
+```powershell
+.\start_agriscan.ps1
+```
+
+### Fallback: Manual Two-Terminal Setup (Linux / macOS / Custom)
+If you prefer manual terminals or are on Linux/macOS:
+
+1. **Install dependencies & download weights**:
+   ```bash
+   python3 -m venv .venv
+   source .venv/bin/activate
+   pip install -r requirements-app.txt
+   (cd frontend && npm install)
+
+   curl -L --fail -o agriscan_stage3_b_v2_weights.zip \
+     https://github.com/Moulik-6/plant-disease-detection/releases/download/v1.0-weights/agriscan_stage3_b_v2_weights.zip
+   tar -xf agriscan_stage3_b_v2_weights.zip && rm agriscan_stage3_b_v2_weights.zip
+   ```
+2. **Terminal 1 — FastAPI Backend (`http://127.0.0.1:8000`)**:
+   - **Windows PowerShell**:
+     ```powershell
+     .\.venv\Scripts\Activate.ps1
+     $env:APP_CORS_ORIGINS="http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173"
+     $env:APP_CHECKPOINTS="runs/b_v2_resnet50/20261201_135846/best.pth,runs/b_v2_efficientnet_v2_s/20261201_131239/best.pth,runs/b_v2_vit_b_16/20261201_142739/best.pth"
+     $env:APP_CALIBRATION="results/stage3/b_v2_ensemble.json"
+     $env:APP_DEVICE="cpu"
+     .\.venv\Scripts\python.exe -u -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+     ```
+   - **Linux / macOS (bash)**:
+     ```bash
+     source .venv/bin/activate
+     export APP_CORS_ORIGINS="http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173"
+     export APP_CHECKPOINTS="runs/b_v2_resnet50/20261201_135846/best.pth,runs/b_v2_efficientnet_v2_s/20261201_131239/best.pth,runs/b_v2_vit_b_16/20261201_142739/best.pth"
+     export APP_CALIBRATION="results/stage3/b_v2_ensemble.json"
+     export APP_DEVICE="cpu"
+     python -u -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+     ```
+3. **Terminal 2 — React Frontend (`http://localhost:8080`)**:
+   ```bash
+   cd frontend
+   npm run dev   # Windows PowerShell: npm.cmd run dev
+   ```
+   Then open `http://localhost:8080` in your browser (uses `VITE_API_BASE_URL`, defaulting to `http://localhost:8000`; see [docs/app.md](docs/app.md) and [frontend/README.md](frontend/README.md)).
+
+### How to Use AgriScan
+1. **Upload & Scan**: Drop a leaf photo onto the upload card (or click **Choose photo** / **Use camera**), then click **Scan Leaf**. *(You can also toggle **Demo mode** in the header to test the UI with sample scans if the backend is offline.)*
+2. **Read the Confidence Tier**: Check the status banner and confidence gauge:
+   - **Confident**: High calibrated probability ($p_{\max} \ge 0.7858$); shows predicted crop, condition, and full IPM guidance.
+   - **Uncertain**: Moderate probability ($0.4325 \le p_{\max} < 0.7858$); shows a low-confidence warning and safe triage steps without chemical sprays.
+   - **Not recognised**: Either low calibrated probability ($p_{\max} < 0.4325$) or rejected pre-inference by the **Quality Gate** (too dark, overexposed, or blurry) or **Plant Gate** (blank, document/screenshot, or insufficient foliage), with actionable retake guidance.
+3. **Explore Diagnostics & History**:
+   - Inspect the **Top 3 differential diagnoses** probability bars.
+   - Toggle the **Grad-CAM viewer** between **Slider** and **Side by side** to compare the original photo against the model attention heatmap.
+   - Review the **IPM field advisory** (summary, safe triage steps, symptoms to verify, cultural controls, organic/biological options, active ingredients when severity warrants, prevention, and safety note).
+   - Switch UI languages dynamically via **EN / TE / HI** in the header (standard UI, Quality Gate, and Plant Gate messages localize immediately; disease-specific card text stays in English with a subtle note).
+   - Click the **History** icon in the header to review or clear past scans.
+
+---
+
+## ML Pipeline Quick Start (Training & Evaluation)
 
 ### 1. Environment Setup
 ```bash
-# Clone the repository
-git clone https://github.com/[Your-Username]/plant-disease-detection.git
-cd plant-disease-detection
-
-# Create and activate virtual environment
+# Create and activate virtual environment (if not already created)
 python -m venv .venv
 source .venv/bin/activate  # On Windows: .venv\Scripts\activate
 
-# Install dependencies
+# Install ML and dev dependencies
 pip install -r ml/requirements.txt
 pip install -r requirements-dev.txt
 ```
@@ -170,33 +262,6 @@ Evaluate across clean laboratory and field partitions:
 ```bash
 python ml/evaluate.py --run runs/b_mixed_resnet50/<timestamp>
 ```
-
----
-
-## Running the Web Application (Backend + React Frontend)
-
-AgriScan serves a FastAPI backend in `app/` (at `http://127.0.0.1:8000`) and a primary React/TypeScript/Vite/Tailwind frontend in `frontend/` (at `http://localhost:8080`). The legacy/fallback vanilla JS UI in `app/static/` also remains mounted at `http://127.0.0.1:8000/`.
-
-Run two Windows PowerShell terminals from the repository root:
-
-**Terminal 1 — FastAPI Backend (`http://127.0.0.1:8000`, Stage-III `b_v2` Ensemble)**
-```powershell
-.\.venv\Scripts\Activate.ps1
-$env:APP_CORS_ORIGINS="http://localhost:8080,http://127.0.0.1:8080"
-$env:APP_CHECKPOINTS="runs/b_v2_resnet50/20261201_135846/best.pth,runs/b_v2_efficientnet_v2_s/20261201_131239/best.pth,runs/b_v2_vit_b_16/20261201_142739/best.pth"
-$env:APP_WEIGHTS="0.23103831256354718,0.3035288108202008,0.46543287661625204"
-$env:APP_CALIBRATION="results/stage3/b_v2_ensemble.json"
-.\.venv\Scripts\python.exe -u -m uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-
-**Terminal 2 — React Frontend (`http://localhost:8080`)**
-```powershell
-cd frontend
-npm.cmd install
-npm.cmd run dev
-```
-
-Open `http://localhost:8080` in your browser (uses `VITE_API_BASE_URL`, defaulting to `http://localhost:8000` in `frontend/.env`; see [docs/app.md](docs/app.md) and [frontend/README.md](frontend/README.md) for details).
 
 ---
 

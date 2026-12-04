@@ -220,29 +220,74 @@ The **PlantWild** dataset is released under the **Creative Commons Attribution-N
 
 ---
 
-## 4. Deployment & Local Development Guide
+## 4. Quickstart, Local Development & Deployment Guide
 
-### Local Development (Windows PowerShell — Backend + React Frontend)
+### Quickstart (Windows PowerShell — Recommended)
 AgriScan runs the FastAPI backend (`app/` on `http://127.0.0.1:8000`) and the primary React/TypeScript/Vite/Tailwind frontend (`frontend/` on `http://localhost:8080`). The legacy/fallback vanilla JS UI in `app/static/` remains mounted at `http://127.0.0.1:8000/`.
+
+**Prerequisites**: Python 3.12, Node.js (npm), and Git.
+
+1. **Install dependencies**:
+   ```powershell
+   python -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   pip install -r requirements-app.txt
+   cd frontend; npm.cmd install; cd ..
+   ```
+2. **Download model weights**:
+   Run `.\download_weights.ps1` to download the Stage-III `b_v2` ensemble weights from the GitHub [`v1.0-weights`](https://github.com/Moulik-6/plant-disease-detection/releases/tag/v1.0-weights) release and extract them into `runs/`:
+   ```powershell
+   .\download_weights.ps1
+   ```
+3. **Launch the app**:
+   Run `.\start_agriscan.ps1` to start the FastAPI backend (`http://127.0.0.1:8000`), start the React/Vite frontend (`http://localhost:8080`), and open the browser automatically:
+   ```powershell
+   .\start_agriscan.ps1
+   ```
+
+### Fallback: Manual Two-Terminal Setup (Linux / macOS / Custom)
+On Linux/macOS, first install Python & Node dependencies and download/extract the release archive:
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-app.txt
+(cd frontend && npm install)
+curl -L --fail -o agriscan_stage3_b_v2_weights.zip \
+  https://github.com/Moulik-6/plant-disease-detection/releases/download/v1.0-weights/agriscan_stage3_b_v2_weights.zip
+tar -xf agriscan_stage3_b_v2_weights.zip && rm agriscan_stage3_b_v2_weights.zip
+```
 
 **Terminal 1 — FastAPI Backend (`http://127.0.0.1:8000`, Stage-III `b_v2` Ensemble)**
 ```powershell
+# Windows PowerShell (for Linux/macOS, use `export VAR=...` and `python -u -m uvicorn ...`)
 .\.venv\Scripts\Activate.ps1
-$env:APP_CORS_ORIGINS="http://localhost:8080,http://127.0.0.1:8080"
+$env:APP_CORS_ORIGINS="http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173"
 $env:APP_CHECKPOINTS="runs/b_v2_resnet50/20261201_135846/best.pth,runs/b_v2_efficientnet_v2_s/20261201_131239/best.pth,runs/b_v2_vit_b_16/20261201_142739/best.pth"
-$env:APP_WEIGHTS="0.23103831256354718,0.3035288108202008,0.46543287661625204"
 $env:APP_CALIBRATION="results/stage3/b_v2_ensemble.json"
+$env:APP_DEVICE="cpu"
 .\.venv\Scripts\python.exe -u -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
 **Terminal 2 — React Frontend (`http://localhost:8080`)**
 ```powershell
 cd frontend
-npm.cmd install
-npm.cmd run dev
+npm.cmd install   # Linux/macOS: npm install
+npm.cmd run dev   # Linux/macOS: npm run dev
 ```
 
 *(Light mode alternative for Terminal 1: set `$env:APP_MODE="light"`, `$env:APP_CHECKPOINTS="runs/b_v2_light_efficientnet_b0/20261202_161620/best.pth"`, and `$env:APP_CALIBRATION="results/stage3/b_v2_light.json"`.)*
+
+### How to Use
+1. **Upload or capture a leaf photo**: Drag and drop an image, click **Choose photo**, or tap **Use camera**, then click **Scan Leaf** (or enable **Demo mode** in the header for sample scans).
+2. **Read the calibrated confidence tier**:
+   - **Confident**: High calibrated confidence; shows crop, condition, and full IPM recommendations.
+   - **Uncertain**: Moderate confidence; displays a warning banner and safe triage steps without chemical sprays.
+   - **Not recognised**: Below the recognition threshold, or rejected pre-inference by the **Quality Gate** (too dark, overexposed, blurry) or **Plant Gate** (blank, document/screenshot, non-foliage) with retake tips.
+3. **Inspect results, Grad-CAM, IPM advisory, language & history**:
+   - Check the **Top 3 differential diagnoses** bars in `ResultCard`.
+   - Toggle the **Grad-CAM viewer** between **Slider** and **Side by side** modes to inspect model attention regions.
+   - Review the **IPM field advisory** (`AdvisoryCard`: summary, safe triage steps, symptoms to verify, cultural/organic/chemical controls, prevention, and safety note).
+   - Switch between **EN / TE / HI** in the header to translate the UI and standard Quality Gate / Plant Gate messages dynamically (a subtle note indicates when disease-specific IPM card text remains in English).
+   - Open the **History** drawer from the header to review or clear previous scans.
 
 ### Docker Deployment
 ```bash
