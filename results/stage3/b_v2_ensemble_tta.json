@@ -1,0 +1,216 @@
+{
+  "name": "b_v2_ensemble_tta",
+  "eval_dirs": [
+    "C:\\Major Project\\plant-disease-detection\\results\\stage3\\b_v2_ensemble_tta\\eval"
+  ],
+  "temperature": 0.8201327926618578,
+  "calibration": {
+    "temperature": 0.8201327926618578,
+    "field_val": {
+      "n_samples": 1477,
+      "nll_before": 0.8776857256889343,
+      "nll_after": 0.8371818661689758,
+      "ece_before": 0.06237830231741787,
+      "ece_after": 0.036356246533955625,
+      "accuracy": 0.7433987813134733
+    },
+    "field_test": {
+      "n_samples": 1574,
+      "nll_before": 0.7989690899848938,
+      "nll_after": 0.7487971186637878,
+      "ece_before": 0.0787718676059037,
+      "ece_after": 0.022956617233335117,
+      "accuracy": 0.7693773824650572
+    }
+  },
+  "operating_points": {
+    "youden_j": {
+      "name": "Maximum Youden J (Known vs Unknown)",
+      "threshold": 0.7676607370376587,
+      "val_metric_name": "Youden J",
+      "val_metric_val": 0.3498711825983418,
+      "val_known_coverage": 0.6208530805687204,
+      "val_unknown_rejection": 0.7290181020296215,
+      "test_known_coverage": 0.6213468869123253,
+      "test_accepted_accuracy": 0.918200408997955,
+      "test_unknown_rejection": 0.735684421014361,
+      "test_accepted_samples": 978
+    },
+    "keep_90_known": {
+      "name": "Keep >= 90% Known Images",
+      "threshold": 0.43241819739341736,
+      "val_metric_name": "Coverage",
+      "val_metric_val": 0.9004739336492891,
+      "val_known_coverage": 0.9004739336492891,
+      "val_accepted_accuracy": 0.7849624060150376,
+      "test_known_coverage": 0.9167725540025413,
+      "test_accepted_accuracy": 0.8128898128898129,
+      "test_unknown_rejection": 0.31376113433921105,
+      "test_accepted_samples": 1443
+    },
+    "acc_90_max_cov": {
+      "name": "Reach >= 90% Accuracy at Max Coverage",
+      "threshold": 0.7898450493812561,
+      "val_metric_name": "Accuracy",
+      "val_metric_val": 0.9006849315068494,
+      "val_known_coverage": 0.5930941096817874,
+      "val_accepted_accuracy": 0.9006849315068494,
+      "test_known_coverage": 0.5959339263024143,
+      "test_accepted_accuracy": 0.9221748400852878,
+      "test_unknown_rejection": 0.7576804217415015,
+      "test_accepted_samples": 938
+    }
+  },
+  "auroc_known_vs_unknown": 0.7464538618021859,
+  "energy_auroc_known_vs_unknown": null,
+  "other_pool_split": {
+    "unknown_val_samples": 5469,
+    "unknown_test_samples": 5501
+  },
+  "risk_coverage_curve": [
+    {
+      "target_coverage": 1.0,
+      "actual_coverage": 1.0,
+      "threshold": 0.1666383594274521,
+      "accepted_samples": 1574,
+      "accuracy": 0.7693773824650572,
+      "accuracy_ci_95": [
+        0.746834633688368,
+        0.7935858603543665
+      ],
+      "risk": 0.23062261753494284,
+      "risk_ci_95": [
+        0.20641413964563343,
+        0.253165366311632
+      ]
+    },
+    {
+      "target_coverage": 0.9,
+      "actual_coverage": 0.8996188055908514,
+      "threshold": 0.45177003741264343,
+      "accepted_samples": 1416,
+      "accuracy": 0.8213276836158192,
+      "accuracy_ci_95": [
+        0.7999964639321075,
+        0.8427682886461437
+      ],
+      "risk": 0.1786723163841808,
+      "risk_ci_95": [
+        0.1572317113538563,
+        0.20000353606789245
+      ]
+    },
+    {
+      "target_coverage": 0.8,
+      "actual_coverage": 0.7998729351969505,
+      "threshold": 0.5831792950630188,
+      "accepted_samples": 1259,
+      "accuracy": 0.8625893566322478,
+      "accuracy_ci_95": [
+        0.841509551027387,
+        0.883496529205275
+      ],
+      "risk": 0.13741064336775222,
+      "risk_ci_95": [
+        0.11650347079472498,
+        0.15849044897261302
+      ]
+    },
+    {
+      "target_coverage": 0.7,
+      "actual_coverage": 0.7001270648030495,
+      "threshold": 0.6967712044715881,
+      "accepted_samples": 1102,
+      "accuracy": 0.8929219600725953,
+      "accuracy_ci_95": [
+        0.8723968620157958,
+        0.9122827248009322
+      ],
+      "risk": 0.10707803992740472,
+      "risk_ci_95": [
+        0.08771727519906783,
+        0.12760313798420414
+      ]
+    },
+    {
+      "target_coverage": 0.6,
+      "actual_coverage": 0.5997458703939009,
+      "threshold": 0.7866441011428833,
+      "accepted_samples": 944,
+      "accuracy": 0.9216101694915254,
+      "accuracy_ci_95": [
+        0.9035750140254526,
+        0.9381592962842843
+      ],
+      "risk": 0.07838983050847459,
+      "risk_ci_95": [
+        0.061840703715715664,
+        0.09642498597454746
+      ]
+    },
+    {
+      "target_coverage": 0.5,
+      "actual_coverage": 0.5,
+      "threshold": 0.872223973274231,
+      "accepted_samples": 787,
+      "accuracy": 0.9440914866581956,
+      "accuracy_ci_95": [
+        0.9265663040917301,
+        0.9593962994488937
+      ],
+      "risk": 0.055908513341804356,
+      "risk_ci_95": [
+        0.040603700551106264,
+        0.07343369590826984
+      ]
+    },
+    {
+      "target_coverage": 0.4,
+      "actual_coverage": 0.40025412960609913,
+      "threshold": 0.9223096966743469,
+      "accepted_samples": 630,
+      "accuracy": 0.9650793650793651,
+      "accuracy_ci_95": [
+        0.9496039267485701,
+        0.9786944283313254
+      ],
+      "risk": 0.03492063492063491,
+      "risk_ci_95": [
+        0.021305571668674608,
+        0.05039607325142989
+      ]
+    },
+    {
+      "target_coverage": 0.3,
+      "actual_coverage": 0.29987293519695046,
+      "threshold": 0.9483710527420044,
+      "accepted_samples": 472,
+      "accuracy": 0.972457627118644,
+      "accuracy_ci_95": [
+        0.9565169925954053,
+        0.9861395263950358
+      ],
+      "risk": 0.02754237288135597,
+      "risk_ci_95": [
+        0.013860473604964197,
+        0.04348300740459461
+      ]
+    },
+    {
+      "target_coverage": 0.2,
+      "actual_coverage": 0.20076238881829733,
+      "threshold": 0.9626286625862122,
+      "accepted_samples": 316,
+      "accuracy": 0.9810126582278481,
+      "accuracy_ci_95": [
+        0.9633325688073395,
+        0.9936918406297282
+      ],
+      "risk": 0.01898734177215189,
+      "risk_ci_95": [
+        0.0063081593702718096,
+        0.036667431192660506
+      ]
+    }
+  ]
+}
