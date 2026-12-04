@@ -1,0 +1,237 @@
+export type Tier = "confident" | "uncertain" | "not_recognised";
+
+export interface Differential {
+  label: string;
+  confidence: number; // 0..1
+  crop?: string;
+  condition?: string;
+  className?: string;
+  healthy?: boolean;
+}
+
+export interface Advisory {
+  mode: string;
+  summary: string;
+  symptomsToVerify: string[];
+  triageSteps: string[];
+  culturalControls: string[];
+  organicBiological: string[];
+  chemicalActiveIngredients: string[];
+  prevention: string[];
+  safetyNote: string;
+}
+
+export interface Diagnosis {
+  crop: string;
+  disease: string;
+  confidence: number; // 0..1
+  tier: Tier;
+  status: string;
+  latencyMs: number;
+  top3: Differential[];
+  gradcam: string | null; // image src
+  triage: string[];
+  treatment: string[];
+  advisory: Advisory;
+  caution: string;
+}
+
+export interface HistoryItem {
+  id: string;
+  timestamp: string;
+  crop: string;
+  disease: string;
+  confidence: number;
+  tier: Tier;
+}
+
+export const API_BASE_URL: string = (
+  (import.meta.env["VITE_API_BASE_URL"] as string | undefined) ?? "http://localhost:8000"
+).replace(/\/$/, "");
+
+type Raw = Record<string, unknown>;
+
+const num = (v: unknown, d = 0): number => {
+  const n = typeof v === "string" ? parseFloat(v) : typeof v === "number" ? v : NaN;
+  return Number.isFinite(n) ? n : d;
+};
+const str = (v: unknown, d = ""): string => (typeof v === "string" ? v : v == null ? d : String(v));
+const pct = (v: unknown): number => {
+  const n = num(v);
+  return n > 1 ? n / 100 : n;
+};
+const strList = (v: unknown): string[] =>
+  Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x : str((x as Raw)?.["text"] ?? (x as Raw)?.["step"] ?? JSON.stringify(x)))) : typeof v === "string" ? [v] : [];
+
+export function normalizeTier(v: unknown, confidence: number): Tier {
+  const s = str(v).toLowerCase();
+  if (s.includes("not") || s.includes("poor") || s.includes("ood") || s.includes("unknown")) return "not_recognised";
+  if (s.includes("uncertain") || s.includes("low")) return "uncertain";
+  if (s.includes("confident") || s.includes("high")) return "confident";
+  if (confidence >= 0.8) return "confident";
+  if (confidence >= 0.5) return "uncertain";
+  return "not_recognised";
+}
+
+function splitLabel(label: string): { crop: string; disease: string } {
+  const parts = label.split(/___|__/);
+  if (parts.length >= 2) return { crop: parts[0]!.replace(/_/g, " ").trim(), disease: parts.slice(1).join(" ").replace(/_/g, " ").trim() };
+  return { crop: "", disease: label.replace(/_/g, " ").trim() };
+}
+
+function normalizeTop3Item(t: unknown): Differential {
+  if (Array.isArray(t)) {
+    const rawLabel = str(t[0]);
+    const split = splitLabel(rawLabel);
+    const label = split.crop ? `${split.crop} · ${split.disease}` : split.disease;
+    return {
+      label: label || "Unknown",
+      confidence: pct(t[1]),
+      ...(split.crop ? { crop: split.crop } : {}),
+      ...(split.disease ? { condition: split.disease } : {}),
+    };
+  }
+
+  const item = (t && typeof t === "object" ? t : {}) as Raw;
+  const className = str(item["class_name"] ?? item["class"] ?? "").trim();
+  const explicitCrop = str(item["crop"]).trim();
+  const explicitCondition = str(item["condition"] ?? item["disease"]).trim();
+  const rawLabel = str(item["label"]).trim();
+
+  let crop = explicitCrop;
+  let condition = explicitCondition;
+  let label = "";
+
+  if (crop && condition) {
+    label = `${crop} · ${condition}`;
+  } else if (condition) {
+    label = condition;
+  } else if (rawLabel) {
+    const split = splitLabel(rawLabel);
+    crop = crop || split.crop;
+    condition = condition || split.disease;
+    label = split.crop ? `${split.crop} · ${split.disease}` : rawLabel.replace(/_+/g, " ").trim();
+  } else if (className) {
+    const split = splitLabel(className);
+    crop = crop || split.crop;
+    condition = condition || split.disease;
+    label = split.crop ? `${split.crop} · ${split.disease}` : split.disease;
+  }
+
+  const healthy = typeof item["healthy"] === "boolean" ? item["healthy"] : undefined;
+
+  return {
+    label: label || "Unknown",
+    confidence: pct(item["confidence"] ?? item["probability"] ?? item["score"]),
+    ...(crop ? { crop } : {}),
+    ...(condition ? { condition } : {}),
+    ...(className ? { className } : {}),
+    ...(healthy !== undefined ? { healthy } : {}),
+  };
+}
+
+function imgSrc(v: unknown): string | null {
+  const s = str(v);
+  if (!s) return null;
+  if (s.startsWith("data:") || s.startsWith("http") || s.startsWith("blob:")) return s;
+  if (s.startsWith("/")) return API_BASE_URL + s;
+  return `data:image/png;base64,${s}`;
+}
+
+export function normalizeDiagnosis(r: Raw): Diagnosis {
+  const confidence = pct(r["confidence"] ?? r["score"] ?? r["probability"]);
+  const label = str(r["predicted_class"] ?? r["prediction"] ?? r["disease"] ?? r["label"], "Unknown");
+  const split = splitLabel(label);
+  const rawTop = (r["top3"] ?? r["top_3"] ?? r["top_k"] ?? r["top_predictions"] ?? r["differentials"]) as unknown;
+  const top3: Differential[] = Array.isArray(rawTop) ? rawTop.slice(0, 3).map(normalizeTop3Item) : [];
+
+  const rawAdv = r["advisory"] ?? r["ipm"] ?? r["recommendation"];
+  const adv = (rawAdv && typeof rawAdv === "object" ? rawAdv : {}) as Raw;
+
+  const triageSteps = strList(
+    adv["triage_steps"] ??
+      adv["triage"] ??
+      adv["steps"] ??
+      r["triage_steps"] ??
+      r["triage"] ??
+      (r["retake_tip"] ? [r["retake_tip"]] : []),
+  );
+  const symptomsToVerify = strList(adv["symptoms_to_verify"]);
+  const culturalControls = strList(adv["cultural_controls"]);
+  const organicBiological = strList(adv["organic_biological"]);
+  const chemicalActiveIngredients = strList(adv["chemical_active_ingredients"]);
+  const prevention = strList(adv["prevention"]);
+  const legacyTreatment = strList(adv["treatment"] ?? adv["treatments"] ?? r["treatment"]);
+  const treatment =
+    culturalControls.length || organicBiological.length || chemicalActiveIngredients.length
+      ? [...culturalControls, ...organicBiological, ...chemicalActiveIngredients]
+      : legacyTreatment;
+
+  const status = str(r["status"] ?? r["tier"] ?? r["confidence_tier"]);
+  const caution = str(r["caution"]).trim();
+  const safetyNote = str(adv["safety_note"]).trim();
+  const summary = str(adv["summary"] ?? r["message"]).trim();
+  const mode = str(adv["advisory_mode"] ?? adv["mode"]).trim();
+
+  const rawDisease = str(r["disease"] ?? r["condition"]).trim();
+  const rawCrop = str(r["crop"]).trim();
+
+  return {
+    crop: rawCrop || split.crop || "Unknown crop",
+    disease: rawDisease && rawCrop ? rawDisease : split.disease,
+    confidence,
+    tier: normalizeTier(r["tier"] ?? r["confidence_tier"] ?? r["status"], confidence),
+    status,
+    latencyMs: Math.round(num(r["latency_ms"] ?? r["latency"] ?? r["inference_ms"] ?? r["inference_latency_ms"])),
+    top3,
+    gradcam: imgSrc(r["gradcam"] ?? r["gradcam_image"] ?? r["heatmap"] ?? r["gradcam_url"]),
+    triage: triageSteps,
+    treatment,
+    advisory: {
+      mode,
+      summary,
+      symptomsToVerify,
+      triageSteps,
+      culturalControls,
+      organicBiological,
+      chemicalActiveIngredients,
+      prevention,
+      safetyNote,
+    },
+    caution,
+  };
+}
+
+export async function checkHealth(): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/health`, { signal: AbortSignal.timeout(4000) });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function predict(file: File): Promise<Diagnosis> {
+  const fd = new FormData();
+  fd.append("image", file);
+  fd.append("gradcam", "true");
+  const res = await fetch(`${API_BASE_URL}/predict`, { method: "POST", body: fd });
+  if (!res.ok) throw new Error(`Scan failed (${res.status})`);
+  return normalizeDiagnosis((await res.json()) as Raw);
+}
+
+export async function getHistory(): Promise<HistoryItem[]> {
+  const res = await fetch(`${API_BASE_URL}/history`);
+  if (!res.ok) throw new Error(`History failed (${res.status})`);
+  const data = (await res.json()) as unknown;
+  const list = Array.isArray(data) ? data : ((data as Raw)["history"] ?? (data as Raw)["items"] ?? []) as unknown[];
+  return (list as Raw[]).map((h, i) => {
+    const d = normalizeDiagnosis(h);
+    return { id: str(h["id"], String(i)), timestamp: str(h["timestamp"] ?? h["created_at"]), crop: d.crop, disease: d.disease, confidence: d.confidence, tier: d.tier };
+  });
+}
+
+export async function clearHistory(): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/history`, { method: "DELETE" });
+  if (!res.ok) throw new Error(`Clear failed (${res.status})`);
+}

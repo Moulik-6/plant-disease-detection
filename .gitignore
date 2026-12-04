@@ -102,3 +102,8 @@ app/feedback_queue.jsonl
 
 results/paper_pack/**/*.png
 results/stage3/**/predictions_*.csv
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.env
