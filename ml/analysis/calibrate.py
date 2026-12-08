@@ -45,9 +45,10 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+import torch
 from scipy.optimize import minimize
 from scipy.special import logsumexp, softmax
-from sklearn.metrics import roc_auc_score
+from sklearn.metrics import roc_auc_score, roc_curve
 
 # Ensure repository root is in sys.path
 _repo_root = Path(__file__).resolve().parents[2]
@@ -262,7 +263,9 @@ def fit_ensemble_weights(
 def compute_energy_score(logits: np.ndarray, temperature: float = 1.0) -> np.ndarray:
     """Computes Helmholtz free energy E(x) = -T * log sum_i exp(z_i / T) (lower = known)."""
     t_val = max(1e-5, float(temperature))
-    return -t_val * logsumexp(logits / t_val, axis=1)
+    logits_t = torch.as_tensor(logits, dtype=torch.float64)
+    energy = -t_val * torch.logsumexp(logits_t / t_val, dim=1)
+    return energy.detach().cpu().numpy()
 
 
 def compute_energy_ood_auroc(
@@ -276,6 +279,25 @@ def compute_energy_ood_auroc(
     y_domain = np.concatenate([np.ones_like(known_scores), np.zeros_like(unknown_scores)])
     scores = np.concatenate([known_scores, unknown_scores])
     return float(roc_auc_score(y_domain, scores))
+
+
+def compute_energy_ood_fpr95(
+    known_logits: np.ndarray,
+    unknown_logits: np.ndarray,
+    temperature: float = 1.0,
+) -> float:
+    """Computes FPR@95 (unknown accepted at 95% known TPR) using -E(x) as the ID score."""
+    known_scores = -compute_energy_score(known_logits, temperature=temperature)
+    unknown_scores = -compute_energy_score(unknown_logits, temperature=temperature)
+    y_domain = np.concatenate([np.ones_like(known_scores), np.zeros_like(unknown_scores)])
+    scores = np.concatenate([known_scores, unknown_scores])
+    if len(known_scores) == 0 or len(unknown_scores) == 0 or len(np.unique(y_domain)) < 2:
+        raise ValueError("Both known and unknown samples are required to compute energy FPR@95.")
+    fpr, tpr, _ = roc_curve(y_domain, scores)
+    idxs = np.where(tpr >= 0.95)[0]
+    if len(idxs) == 0:
+        return float(fpr[-1])
+    return float(fpr[idxs[0]])
 
 
 def compute_nll(probs: np.ndarray, targets: np.ndarray) -> float:
@@ -700,6 +722,7 @@ def print_summary_tables(
     risk_table: List[Dict[str, Any]],
     auroc: float,
     energy_auroc: Optional[float] = None,
+    energy_fpr95: Optional[float] = None,
     weights: Optional[List[float]] = None,
 ) -> None:
     """Prints all formatted results tables to stdout."""
@@ -731,6 +754,8 @@ def print_summary_tables(
 
     print("\n" + "=" * 105)
     energy_str = f" | Energy AUROC = {energy_auroc:.4f}" if energy_auroc is not None else ""
+    if energy_fpr95 is not None:
+        energy_str += f" | Energy FPR@95 = {energy_fpr95 * 100:.2f}%"
     print(
         f" 2. OUT-OF-DOMAIN UNKNOWN HANDLING (MSP AUROC on Test = {auroc:.4f}{energy_str})"
     )
@@ -926,19 +951,24 @@ def main() -> None:
     auroc = float(roc_auc_score(y_test_domain, scores_test_domain))
 
     energy_auroc: Optional[float] = None
+    energy_fpr95: Optional[float] = None
     if test_member_logits is not None and other_member_logits is not None:
         test_raw_logits = combine_member_arrays(test_member_logits, weights=optimized_weights)
         other_raw_logits = combine_member_arrays(other_member_logits, weights=optimized_weights)
         _, u_test_raw_logits, _, _ = split_other_pool_by_group(
             other_raw_logits, other_meta, seed=args.seed
         )
-        energy_auroc = compute_energy_ood_auroc(
-            test_raw_logits, u_test_raw_logits, temperature=T_opt
-        )
+        if len(test_raw_logits) > 0 and len(u_test_raw_logits) > 0:
+            energy_auroc = compute_energy_ood_auroc(
+                test_raw_logits, u_test_raw_logits, temperature=T_opt
+            )
+            energy_fpr95 = compute_energy_ood_fpr95(
+                test_raw_logits, u_test_raw_logits, temperature=T_opt
+            )
     else:
         logger.warning(
             "Raw logits_<set>.npy not found across all eval dirs; "
-            "setting energy_auroc_known_vs_unknown=None."
+            "setting energy_auroc_known_vs_unknown=None and energy_fpr95=None."
         )
 
     # Risk-coverage curve with group_id cluster bootstrap
@@ -957,6 +987,7 @@ def main() -> None:
         risk_table=risk_table,
         auroc=auroc,
         energy_auroc=energy_auroc,
+        energy_fpr95=energy_fpr95,
         weights=optimized_weights,
     )
 
@@ -972,6 +1003,7 @@ def main() -> None:
         "operating_points": test_eval_points,
         "auroc_known_vs_unknown": auroc,
         "energy_auroc_known_vs_unknown": energy_auroc,
+        "energy_fpr95": energy_fpr95,
         "other_pool_split": {
             "unknown_val_samples": len(u_val_probs),
             "unknown_test_samples": len(u_test_probs),
