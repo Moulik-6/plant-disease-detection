@@ -20,6 +20,7 @@ from ml.src.datasets import load_unified_class_to_idx
 from ml.src.models import build_model
 from scripts.build_paper_pack import (
     _latest_v2_run_dir,
+    _resolve_eval_dir_path,
     build_paper_pack,
     compute_brier_score,
     compute_fpr_at_95,
@@ -679,3 +680,22 @@ def test_v2_discovery_not_shadowed_by_ablations_or_tta_and_renders_ablations_tab
     assert "No EMA \\& CutMix" in tex_text
     assert "3-Model Ensemble (v2, TTA=False)" in tex_text
     assert "3-Model Ensemble (v2, TTA=True)" in tex_text
+
+
+def test_resolve_eval_dir_path_handles_permission_error_fallback(tmp_path, monkeypatch):
+    runs_dir = tmp_path / "runs"
+    local_ed = runs_dir / "b_v2_resnet50" / "20261201_135846" / "eval"
+    local_ed.mkdir(parents=True, exist_ok=True)
+    remote_ed = "/home/ubuntu/plant-disease-detection/runs/b_v2_resnet50/20261201_135846/eval"
+
+    orig_is_dir = Path.is_dir
+
+    def _mock_is_dir(self: Path) -> bool:
+        if str(self).startswith("/home/ubuntu") or self.as_posix().startswith("/home/ubuntu"):
+            raise PermissionError(13, "Permission denied", str(self))
+        return orig_is_dir(self)
+
+    monkeypatch.setattr(Path, "is_dir", _mock_is_dir)
+
+    assert _resolve_eval_dir_path(remote_ed, runs_dir) == local_ed
+    assert _resolve_eval_dir_path("/home/ubuntu/no_runs_here/eval", runs_dir) is None
