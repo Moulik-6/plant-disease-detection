@@ -4,16 +4,19 @@
 # Overridden by env var APP_MODE.
 mode: "ensemble"
 
-# Default ensemble checkpoints (Stage-II Experiment B). Overridden by env var APP_CHECKPOINTS.
+# Default ensemble checkpoints (Stage-III Regime B v2). Overridden by env var APP_CHECKPOINTS.
 checkpoints:
-  - "runs/b_mixed_resnet50/20261121_131527/best.pth"
-  - "runs/b_mixed_efficientnet_v2_s/20261121_122244/best.pth"
-  - "runs/b_mixed_vit_b_16/20261121_134843/best.pth"
+  - "runs/b_v2_resnet50/20261201_135846/best.pth"
+  - "runs/b_v2_efficientnet_v2_s/20261201_131239/best.pth"
+  - "runs/b_v2_vit_b_16/20261201_142739/best.pth"
 
-# Optional per-model ensemble weights (null = uniform 1/N). Overridden by env var APP_WEIGHTS.
-weights: null
+# Per-model simplex ensemble weights (Stage-III b_v2). Overridden by env var APP_WEIGHTS.
+weights:
+  - 0.23103831256354718
+  - 0.3035288108202008
+  - 0.46543287661625204
 
-# Enable 2x horizontal-flip Test-Time Augmentation in logit space (v1 default: false).
+# Enable 2x horizontal-flip Test-Time Augmentation in logit space (v2 default: false).
 tta: false
 
 # Light-mode checkpoint (single EfficientNetV2-S, used when APP_MODE=light and APP_CHECKPOINTS is unset).
@@ -21,7 +24,7 @@ light_checkpoints:
   - "runs/b_mixed_efficientnet_v2_s/20261121_122244/best.pth"
 
 # Calibration JSON outputs from ml/analysis/calibrate.py. Overridden by env var APP_CALIBRATION.
-calibration_path: "results/stage2/calibration/b_ensemble.json"
+calibration_path: "results/stage3/b_v2_ensemble.json"
 light_calibration_path: "results/stage2/calibration/b_effnet.json"
 
 # SQLite database file. Overridden by env var APP_DB.
@@ -48,10 +51,10 @@ max_image_pixels: 25000000 # 25 Megapixels (5000 x 5000)
 
 # Fallback temperature and operating-point thresholds if calibration JSON is absent.
 # Individually overridable via APP_TEMPERATURE, APP_CONFIDENT_THRESHOLD, and APP_UNCERTAIN_THRESHOLD.
-default_temperature: 0.9078
-default_confident_threshold: 0.6782
-default_uncertain_threshold: 0.4290
-default_threshold: 0.6782
+default_temperature: 0.8220
+default_confident_threshold: 0.7858
+default_uncertain_threshold: 0.4325
+default_threshold: 0.7858
 
 light_default_temperature: 1.0675
 light_default_confident_threshold: 0.8042
@@ -90,6 +93,9 @@ plant_gate:
   min_foliage_with_bright_bg: 0.08
   max_achromatic_ratio: 0.94
   min_color_std: 0.02
+  flat_foliage_delta: 0.01
+  max_flat_foliage_ratio: 0.75
+  min_bright_achromatic_for_flat_ui: 0.45
 
 # User safety & expert disclaimer
 caution_text: "This diagnosis is a preliminary screening aid and not a certified expert diagnosis. For severe crop symptoms, consult a certified local agricultural extension officer or agronomist."

@@ -30,6 +30,9 @@ DEFAULT_PLANT_GATE_CONFIG: Dict[str, Any] = {
     "min_foliage_with_bright_bg": 0.08,
     "max_achromatic_ratio": 0.94,
     "min_color_std": 0.02,
+    "flat_foliage_delta": 0.01,
+    "max_flat_foliage_ratio": 0.75,
+    "min_bright_achromatic_for_flat_ui": 0.45,
 }
 
 _REJECTION_MESSAGES: Dict[str, str] = {
@@ -180,10 +183,41 @@ def check_is_plant(
         and foliage_ratio < cfg["min_foliage_with_bright_bg"]
     )
 
+    is_flat_green_ui = False
+    if (
+        not is_document_like
+        and bright_achromatic_ratio >= cfg["min_bright_achromatic_for_flat_ui"]
+        and foliage_mask.shape[0] >= 3
+        and foliage_mask.shape[1] >= 3
+    ):
+        interior = (
+            foliage_mask[1:-1, 1:-1]
+            & foliage_mask[:-2, 1:-1]
+            & foliage_mask[2:, 1:-1]
+            & foliage_mask[1:-1, :-2]
+            & foliage_mask[1:-1, 2:]
+        )
+        if np.any(interior):
+            ds = (
+                np.abs(sat[1:-1, 1:-1] - sat[:-2, 1:-1])
+                + np.abs(sat[1:-1, 1:-1] - sat[2:, 1:-1])
+                + np.abs(sat[1:-1, 1:-1] - sat[1:-1, :-2])
+                + np.abs(sat[1:-1, 1:-1] - sat[1:-1, 2:])
+            )
+            dv = (
+                np.abs(val[1:-1, 1:-1] - val[:-2, 1:-1])
+                + np.abs(val[1:-1, 1:-1] - val[2:, 1:-1])
+                + np.abs(val[1:-1, 1:-1] - val[1:-1, :-2])
+                + np.abs(val[1:-1, 1:-1] - val[1:-1, 2:])
+            )
+            delta_tol = float(cfg["flat_foliage_delta"])
+            flat_foliage_ratio = float(np.mean((ds[interior] < delta_tol) & (dv[interior] < delta_tol)))
+            is_flat_green_ui = flat_foliage_ratio >= float(cfg["max_flat_foliage_ratio"])
+
     reason: Optional[str] = None
     if color_std < cfg["min_color_std"]:
         reason = "flat_or_blank_image"
-    elif is_document_like:
+    elif is_document_like or is_flat_green_ui:
         reason = "document_or_achromatic_image"
     elif foliage_ratio < cfg["min_foliage_ratio"]:
         reason = "insufficient_foliage"

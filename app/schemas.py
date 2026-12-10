@@ -25,9 +25,11 @@ class CalibrationInfo(BaseModel):
 class HealthResponse(BaseModel):
     status: str = Field("ok", examples=["ok"])
     mode: str = Field("ensemble", examples=["ensemble"])
+    backend: str = Field("pytorch", examples=["pytorch"])
     device: str = Field(..., examples=["cpu"])
     models_loaded: int = Field(..., examples=[3])
     model_names: List[str] = Field(default_factory=list, examples=[["resnet50", "efficientnet_v2_s", "vit_b_16"]])
+    weights: List[float] = Field(default_factory=list)
     loaded_models: List[LoadedModelInfo] = Field(default_factory=list)
     calibration: CalibrationInfo
     temperature: float = Field(..., examples=[0.9078])
@@ -51,6 +53,11 @@ class Top3Item(BaseModel):
     healthy: bool = Field(..., examples=[False])
     confidence: float = Field(..., examples=[0.9234])
     probability: float = Field(..., examples=[0.9234])
+
+
+class CropCandidate(BaseModel):
+    crop: str = Field(..., examples=["Corn (maize)"])
+    probability: float = Field(..., examples=[0.6123])
 
 
 class SeverityInfo(BaseModel):
@@ -107,6 +114,9 @@ class PredictionResponse(BaseModel):
     top3: List[Top3Item] = Field(default_factory=list)
     top_3: Optional[List[Top3Item]] = Field(default=None)
     top_predictions: Optional[List[Top3Item]] = Field(default=None)
+    crop_filter: Optional[str] = Field(default=None, examples=["Corn (maize)"])
+    needs_crop_confirmation: bool = Field(default=False)
+    candidate_crops: List[CropCandidate] = Field(default_factory=list)
     latency_ms: float = Field(..., examples=[42.5])
     inference_latency_ms: float = Field(..., examples=[42.5])
     model_names: List[str] = Field(default_factory=list)

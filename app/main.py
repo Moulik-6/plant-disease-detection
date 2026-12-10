@@ -103,7 +103,7 @@ def configure_cors(target_app: FastAPI, origins: List[str]) -> None:
 
 def _require_loaded_predictor() -> PlantDiseasePredictor:
     """Ensures predictor is initialized with at least one loaded model checkpoint."""
-    if predictor is None or len(predictor.models) == 0:
+    if predictor is None or predictor.loaded_model_count == 0:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Model service unavailable: no model checkpoints loaded.",
@@ -127,9 +127,11 @@ def _unloaded_health_response() -> JSONResponse:
         payload = HealthResponse(
             status="error",
             mode="ensemble",
+            backend="pytorch",
             device="cpu",
             models_loaded=0,
             model_names=[],
+            weights=[],
             loaded_models=[],
             calibration=calib_info,
             temperature=1.0,
@@ -155,9 +157,11 @@ def _unloaded_health_response() -> JSONResponse:
         payload = HealthResponse(
             status="error",
             mode=predictor.mode,
+            backend=predictor.backend,
             device=str(predictor.device),
             models_loaded=0,
             model_names=[],
+            weights=[],
             loaded_models=[],
             calibration=calib_info,
             temperature=predictor.temperature,
@@ -202,11 +206,12 @@ async def lifespan(fastapi_app: FastAPI):
     max_image_pixels = app_settings.max_image_pixels
 
     logger.info(
-        "Plant Disease Detection service ready. Mode=%s, Device=%s, Models=%d, TTA=%s, "
+        "Plant Disease Detection service ready. Mode=%s, Backend=%s, Device=%s, Models=%d, TTA=%s, "
         "T=%.4f, Confident>=%.4f, Uncertain>=%.4f, StoreImages=%s",
         predictor.mode,
+        predictor.backend,
         predictor.device,
-        len(predictor.models),
+        predictor.loaded_model_count,
         predictor.tta,
         predictor.temperature,
         predictor.confident_threshold,
@@ -283,7 +288,7 @@ router = APIRouter()
 @router.get("/health", response_model=HealthResponse)
 async def get_health():
     """Returns system status, mode, loaded model architectures, device, and calibration thresholds."""
-    if predictor is None or len(predictor.models) == 0:
+    if predictor is None or predictor.loaded_model_count == 0:
         return _unloaded_health_response()
 
     loaded_info = [
@@ -306,9 +311,11 @@ async def get_health():
     return HealthResponse(
         status="ok",
         mode=predictor.mode,
+        backend=predictor.backend,
         device=str(predictor.device),
-        models_loaded=len(predictor.models),
+        models_loaded=predictor.loaded_model_count,
         model_names=predictor.architectures,
+        weights=[round(float(w), 6) for w in predictor._resolve_model_weights()],
         loaded_models=loaded_info,
         calibration=calib_info,
         temperature=predictor.temperature,
@@ -389,6 +396,7 @@ async def predict_disease(
     plot_id: Optional[str] = Form(None),
     lat: Optional[float] = Form(None),
     lon: Optional[float] = Form(None),
+    crop: Optional[str] = Form(None),
 ):
     """
     Classifies a crop leaf image, returning predicted disease, confidence,
@@ -400,7 +408,11 @@ async def predict_disease(
     active_pipeline = _get_active_pipeline(active_predictor)
 
     try:
-        pipeline_res = await anyio.to_thread.run_sync(active_pipeline.run, pil_img, gradcam)
+        pipeline_res = await anyio.to_thread.run_sync(
+            active_pipeline.run, pil_img, gradcam, None, crop
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except NotImplementedError as e:
         raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail=str(e))
     except RuntimeError as e:
