@@ -1,13 +1,13 @@
 # Project State
 
-> Updated: 2026-12-04 | Branch: `main` | S3: `s3://plantdoc-checkpoints-results-2026`
+> Updated: 2026-12-10 | Branch: `main` | S3: `s3://plantdoc-checkpoints-results-2026`
 
 ## Current Architecture & App Stack
 - **Backend (`app/`)**: Python 3.12 (`.venv`; CI Python 3.13), PyTorch 2.5.1, FastAPI + Pydantic v2 (`app/main.py`, `app/pipeline.py`, `app/settings.py`, `app/predictor.py`), SQLite (`app/db.py`).
-- **5-Stage `app/` Pipeline**: `quality_gate` -> `plant_gate` (HSV/ExG/texture) -> `predictor` + Grad-CAM -> `severity` (HSV/ExG + optional Grad-CAM heuristic proxy) -> `advisory` (38-class active-ingredient IPM cards) + optional `weather` + `plot_id` history / `POST /feedback`.
-- **Frontend (`frontend/`)**: React 19 + TypeScript + TanStack Start + Vite 8 + Tailwind CSS v4 on `http://localhost:8080`, wired to FastAPI (`http://127.0.0.1:8000` / `http://localhost:8000` via `APP_CORS_ORIGINS`). `app/static/` (`en`/`te`/`hi`) remains as the legacy/fallback UI.
-- **Setup & Launch Scripts**: `download_weights.ps1` (fetches Stage-III `b_v2` ensemble weights from GitHub Release `v1.0-weights` into `runs/`) and `start_agriscan.ps1` (launches FastAPI `:8000` + Vite `:8080` and opens the browser).
-- **Current `app/config.yaml` Defaults**: Still pinned to Stage-II v1 (`b_mixed_*`, `results/stage2/calibration/b_ensemble.json`, $T = 0.9078$, `confident >= 0.6782`, `uncertain >= 0.4290`) until `v2.0-freeze`; override via `APP_CHECKPOINTS` and `APP_CALIBRATION="results/stage3/b_v2_ensemble.json"` for Stage-III `b_v2`.
+- **5-Stage `app/` Pipeline**: `quality_gate` -> `plant_gate` (HSV/ExG/texture + flat-green-UI guard) -> `predictor` (auto-loaded calibration weights, optional `crop` filter, crop-sum ambiguity guardrail) + Grad-CAM -> `severity` (HSV/ExG + optional Grad-CAM heuristic proxy) -> `advisory` (38-class active-ingredient IPM cards) + optional `weather` + `plot_id` history / `POST /feedback`.
+- **Frontend (`frontend/`)**: React 19 + TypeScript + TanStack Start + Vite 8 + Tailwind CSS v4 on `http://localhost:8080`, wired to FastAPI (`http://127.0.0.1:8000` / `http://localhost:8000` via `APP_CORS_ORIGINS`), with optional 14-crop selector and crop-confirmation prompt. `app/static/` (`en`/`te`/`hi`) remains as the legacy/fallback UI.
+- **Setup & Launch Scripts**: `download_weights.ps1` (fetches Stage-III `b_v2` ensemble weights from GitHub Release `v1.0-weights` into `runs/`) and `start_agriscan.ps1` (launches FastAPI `:8000` with `APP_CHECKPOINTS`, `APP_WEIGHTS`, `APP_CALIBRATION` + Vite `:8080`).
+- **Current `app/config.yaml` Defaults**: Promoted to Stage-III `b_v2` ensemble (`b_v2_resnet50`, `b_v2_efficientnet_v2_s`, `b_v2_vit_b_16`, simplex weights `[0.2310, 0.3035, 0.4654]`, `results/stage3/b_v2_ensemble.json`, $T = 0.8220$, `confident >= 0.7858`, `uncertain >= 0.4325`); `/health` exposes `weights` and `backend`.
 
 ## Stage-III (`b_v2`) Verified Results (`results/stage3/`)
 - **`data/manifest_v2.csv`**: `75,425` rows (`plantwild_v2_ingest_summary.json`: `11,488` scanned, `897` eval-leakage dropped, `1,650` train pHash duplicates + `1` exact duplicate dropped).

@@ -50,6 +50,11 @@ const en = {
   untranslatedAdvisoryNote: "",
   demoHint: "Demo mode is on — results use sample data.",
   emptyResult: "Upload a leaf photo and tap Scan Leaf to see the diagnosis.",
+  cropLabel: "Crop (optional)",
+  cropAuto: "Auto-detect",
+  confirmCropTitle: "Confirm crop to narrow diagnosis",
+  confirmCropHint: "Visual symptoms match multiple crops closely. Select the crop below to re-scan:",
+  cropFilteredBadge: "Filtered",
 };
 
 type Dict = typeof en;
@@ -102,6 +107,11 @@ const te: Dict = {
   untranslatedAdvisoryNote: "గమనిక: వ్యాధి-నిర్దిష్ట IPM వివరాలు ప్రస్తుతం ఆంగ్లంలో చూపబడుతున్నాయి.",
   demoHint: "డెమో మోడ్ ఆన్‌లో ఉంది — నమూనా డేటా.",
   emptyResult: "ఆకు ఫోటో అప్‌లోడ్ చేసి స్కాన్ నొక్కండి.",
+  cropLabel: "పంట (ఐచ్ఛికం)",
+  cropAuto: "స్వయంచాలకంగా గుర్తించు",
+  confirmCropTitle: "నిర్ధారణ కోసం పంటను ఖరారు చేయండి",
+  confirmCropHint: "లక్షణాలు ఒకటి కంటే ఎక్కువ పంటలకు దగ్గరగా ఉన్నాయి. మళ్లీ స్కాన్ చేయడానికి పంటను ఎంచుకోండి:",
+  cropFilteredBadge: "ఫిల్టర్ చేయబడింది",
 };
 
 const hi: Dict = {
@@ -152,6 +162,11 @@ const hi: Dict = {
   untranslatedAdvisoryNote: "नोट: रोग-विशिष्ट IPM विवरण फ़िलहाल अंग्रेज़ी में दिखाए जा रहे हैं।",
   demoHint: "डेमो मोड चालू है — नमूना डेटा।",
   emptyResult: "पत्ती की फ़ोटो अपलोड करें और स्कैन दबाएँ।",
+  cropLabel: "फ़सल (वैकल्पिक)",
+  cropAuto: "स्वतः पहचानें",
+  confirmCropTitle: "सटीक निदान के लिए फ़सल की पुष्टि करें",
+  confirmCropHint: "लक्षण एक से अधिक फ़सलों से मिलते-जुलते हैं। पुनः स्कैन करने के लिए नीचे फ़सल चुनें:",
+  cropFilteredBadge: "फ़िल्टर किया गया",
 };
 
 export const dictionaries: Record<Lang, Dict> = { en, te, hi };
