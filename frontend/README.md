@@ -7,8 +7,8 @@ Mobile-first **React + TypeScript + TanStack Start + Vite + Tailwind CSS** web c
 ## Features
 
 - **Header**: AgriScan green-leaf logo, live backend status badge (`GET /health`), language switcher (`EN`, `TE`, `HI` via `src/lib/i18n.ts`), Demo Mode toggle, and History drawer (`GET /history`, `DELETE /history`).
-- **Upload Zone**: Drag-and-drop or camera file input with instant preview and a **Scan Leaf** action posting `multipart/form-data` (`image` + `gradcam=true`) to `POST /predict`.
-- **Diagnosis Result Card**: Color-coded confidence tier banner (`confident`, `uncertain`, `not_recognised`), crop and condition display, latency badge, confidence gauge, and Top 3 differential diagnoses (`crop · condition` + calibrated percentages).
+- **Upload Zone**: Drag-and-drop or camera file input with instant preview, an optional **Crop** selector (`Auto-detect` + 14 canonical crops), and a **Scan Leaf** action posting `multipart/form-data` (`image`, `gradcam=true`, optional `crop`) to `POST /predict`.
+- **Diagnosis Result Card**: Color-coded confidence tier banner (`confident`, `uncertain`, `not_recognised`), crop and condition display (with filtered badge when crop-conditioned), interactive candidate-crop confirmation buttons when `needsCropConfirmation` triggers, latency badge, confidence gauge, and Top 3 differential diagnoses (`crop · condition` + calibrated percentages).
 - **Interactive Grad-CAM Viewer**: Before/after comparison slider and side-by-side view comparing the uploaded leaf photo with the returned Grad-CAM heatmap.
 - **IPM Field Advisory Card**: Low-confidence warnings, advisory `summary`, `symptoms_to_verify`, safe `triage_steps`, `cultural_controls`, `organic_biological`, severity-gated `chemical_active_ingredients`, `prevention`, and `safety_note` / `caution` guidance.
 

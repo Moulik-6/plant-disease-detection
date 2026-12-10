@@ -1,13 +1,14 @@
 # Project State
 
-> Updated: 2026-12-10 | Branch: `main` | S3: `s3://plantdoc-checkpoints-results-2026`
+> Updated: 2026-12-10 | Branch: `dev/v2-improvements` (`main` stays demo-ready `v1.0-paper` baseline) | S3: `s3://plantdoc-checkpoints-results-2026`
 
 ## Current Architecture & App Stack
-- **Backend (`app/`)**: Python 3.12 (`.venv`; CI Python 3.13), PyTorch 2.5.1, FastAPI + Pydantic v2 (`app/main.py`, `app/pipeline.py`, `app/settings.py`, `app/predictor.py`), SQLite (`app/db.py`).
-- **5-Stage `app/` Pipeline**: `quality_gate` -> `plant_gate` (HSV/ExG/texture + flat-green-UI guard) -> `predictor` (auto-loaded calibration weights, optional `crop` filter, crop-sum ambiguity guardrail) + Grad-CAM -> `severity` (HSV/ExG + optional Grad-CAM heuristic proxy) -> `advisory` (38-class active-ingredient IPM cards) + optional `weather` + `plot_id` history / `POST /feedback`.
-- **Frontend (`frontend/`)**: React 19 + TypeScript + TanStack Start + Vite 8 + Tailwind CSS v4 on `http://localhost:8080`, wired to FastAPI (`http://127.0.0.1:8000` / `http://localhost:8000` via `APP_CORS_ORIGINS`), with optional 14-crop selector and crop-confirmation prompt. `app/static/` (`en`/`te`/`hi`) remains as the legacy/fallback UI.
-- **Setup & Launch Scripts**: `download_weights.ps1` (fetches Stage-III `b_v2` ensemble weights from GitHub Release `v1.0-weights` into `runs/`) and `start_agriscan.ps1` (launches FastAPI `:8000` with `APP_CHECKPOINTS`, `APP_WEIGHTS`, `APP_CALIBRATION` + Vite `:8080`).
+- **Backend (`app/`)**: Python 3.12 (`.venv`; CI Python 3.13), PyTorch 2.5.1, FastAPI + Pydantic v2 (`app/main.py`, `app/pipeline.py`, `app/settings.py`, `app/predictor.py`), SQLite (`app/db.py`), optional ONNX Runtime (`APP_BACKEND=pytorch|onnx`).
+- **5-Stage `app/` Pipeline**: `quality_gate` -> `plant_gate` (HSV/ExG/texture + flat-foliage UI guard) -> `predictor` (auto-loaded calibration `"weights"`, optional `crop` filter, crop-sum ambiguity guardrail returning `crop_filter` / `needs_crop_confirmation` / `candidate_crops`) + Grad-CAM -> `severity` (HSV/ExG + optional Grad-CAM heuristic proxy) -> `advisory` (38-class active-ingredient IPM cards) + optional `weather` + `plot_id` history / `POST /feedback`.
+- **Frontend (`frontend/`)**: React 19 + TypeScript + TanStack Start + Vite 8 + Tailwind CSS v4 on `http://localhost:8080`, wired to FastAPI (`http://127.0.0.1:8000` / `http://localhost:8000` via `APP_CORS_ORIGINS`), with optional 14-crop selector (`Auto-detect` + 14 crops) and interactive crop-confirmation buttons (`en`/`te`/`hi`). `app/static/` remains as legacy/fallback UI.
+- **Setup & Launch Scripts**: `download_weights.ps1` (fetches Stage-III `b_v2` weights from GitHub Release `v1.0-weights` into `runs/`) and `start_agriscan.ps1` (launches FastAPI `:8000` with `APP_CHECKPOINTS`, `APP_WEIGHTS`, `APP_CALIBRATION` + Vite `:8080`).
 - **Current `app/config.yaml` Defaults**: Promoted to Stage-III `b_v2` ensemble (`b_v2_resnet50`, `b_v2_efficientnet_v2_s`, `b_v2_vit_b_16`, simplex weights `[0.2310, 0.3035, 0.4654]`, `results/stage3/b_v2_ensemble.json`, $T = 0.8220$, `confident >= 0.7858`, `uncertain >= 0.4325`); `/health` exposes `weights` and `backend`.
+- **ML, ONNX & Audit Tooling**: `ml/analysis/calibrate.py` (`torch.logsumexp` energy OOD scoring + `energy_fpr95`), `scripts/export_onnx.py` (`runs/onnx/`), `scripts/benchmark_onnx_vs_pytorch.py`, `scripts/audit_production.py` (`results/stage3/production_audit.json`).
 
 ## Stage-III (`b_v2`) Verified Results (`results/stage3/`)
 - **`data/manifest_v2.csv`**: `75,425` rows (`plantwild_v2_ingest_summary.json`: `11,488` scanned, `897` eval-leakage dropped, `1,650` train pHash duplicates + `1` exact duplicate dropped).
@@ -22,10 +23,11 @@
   - `b_v2_ablation_no_phone.json`: `pv_clean_test` **99.33%**, `field_test` **73.95%** [71.65, 76.23], Macro-F1 **0.7397**, ECE **0.0568 -> 0.0563** ($T = 0.9264$), AUROC **0.6799**.
   - `b_v2_ablation_no_ema_cutmix.json`: `pv_clean_test` **99.33%**, `field_test` **72.17%** [69.66, 74.65], Macro-F1 **0.7209**, ECE **0.0421 -> 0.0434** ($T = 1.0140$), AUROC **0.6759**.
 
-## Completed Frontend & Integration Milestones (2026-12-04)
-- **React Frontend (`frontend/`)**: Complete with CORS/API integration (`agriscan-api.ts`), Top-3 differential crop/condition labels (`ResultCard.tsx`), interactive Grad-CAM slider/side-by-side viewer (`GradCamViewer.tsx`), full IPM field advisory card (`AdvisoryCard.tsx`: summary, safe triage steps, symptoms to verify, cultural/organic/chemical recommendations, safety note, low-confidence warnings), `en`/`te`/`hi` localization including Quality/Plant Gate translations (`i18n.ts`), AgriScan green-leaf `favicon.svg`, and standalone Vite + TanStack Start config.
-- **Verification**: `frontend/` `tsc --noEmit`, Vitest (`7/7` tests), and `vite build` passing; `results/stage3/` overnight runs (`error_analysis_ensemble`, `error_analysis_effnet_gradcam`, TTA, light, ablations) synced locally.
+## Completed v2 Improvements & Verification (`dev/v2-improvements`, `34dc907`..`a8bbbe1`)
+- **Production Audit (`scripts/audit_production.py` -> `results/stage3/production_audit.json`)**: Confirmed `0.0` transform tensor diff (`Resize((224,224))`), `0..37` index parity across `.pth`/`.onnx`/`unified_classes.yaml`/`ipm_cards.yaml`, `99.03%` `pv_clean_test` Top-1 (`0` confident misclassifications), `0%` perturbation flip rate across 14 crops, and `0/0` gate false rejections/passes after `plant_gate` hardening.
+- **Verification Passing**: `ruff check .`, `133` Python tests (`75` in `tests/app/`, `58` in `--ignore=tests/app`), and `frontend/` `tsc --noEmit`, Vitest (`8/8`), and `vite build`.
 
-## Remaining Milestones
-1. **Paper Pack & Submission (2026-12-04–2026-12-05)**: Rebuild paper pack from synced `results/stage3/` artifacts and submit AgriScan v2 paper.
-2. **Deployment & `v2.0-freeze` (2026-12-06–2026-12-12)**: Update `app/config.yaml` defaults to `b_v2`, wire S3 checkpoint loading into `Dockerfile`/app, deploy backend + `frontend/` on AWS, verify mobile scans, and tag `v2.0-freeze`.
+## Remaining Pending Items (`dev/v2-improvements`)
+1. Run `scripts/benchmark_onnx_vs_pytorch.py` locally to record CPU latency speedup.
+2. Re-evaluate `logits_*.npy` on AWS EC2 to populate real `energy_auroc_known_vs_unknown` and `energy_fpr95`.
+3. Wire S3 checkpoint loading into `Dockerfile`/AWS deployment and tag `v2.0-freeze`.

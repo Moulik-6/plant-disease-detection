@@ -179,7 +179,7 @@ All chosen thresholds are evaluated strictly on held-out `field_test` (known tes
 - **Known Test Coverage**: Fraction of real field test samples retained ($c_i \ge \tau$).
 - **Accepted Accuracy**: Top-1 classification accuracy evaluated exclusively on retained field test images.
 - **Unknown Rejection Rate**: Fraction of open-set anomaly images safely rejected ($c_j < \tau$).
-- **Known vs. Unknown AUROC**: Area Under the ROC Curve discriminating known field test from open-set test imagery via confidence score.
+- **Known vs. Unknown AUROC & Energy OOD Scoring**: Area Under the ROC Curve discriminating `field_test` from `unknown_test` via maximum calibrated probability (MSP) and, when raw `logits_<set>.npy` are present, `torch.logsumexp` energy scoring (`compute_energy_score`, `compute_energy_ood_auroc`, and `compute_energy_ood_fpr95` -> `energy_auroc_known_vs_unknown` and `energy_fpr95`).
 - **Risk-Coverage Curve**:
   - Evaluates selective risk (error rate among accepted images, $\text{Risk} = 1 - \text{Accuracy}$) from $100\%$ down to $20\%$ coverage in steps of $10\%$.
   - Equipped with two-sided 95% confidence intervals derived from 1,000 cluster bootstrap resamples by `group_id` on `field_test` (seed 42).

@@ -22,17 +22,19 @@ Mobile-first FastAPI backend (`app/`) for 38-class plant disease screening, diff
                         |
             HTTP / REST API (FastAPI)
                         |
-        [Stage 1: Quality Gate] -> [Stage 2: Plant Gate]
+        [Stage 1: Quality Gate] -> [Stage 2: Plant Gate (HSV/ExG + Flat-UI Guard)]
                         |
         +---------------+---------------+
         |                               |
    [POST /predict]               [POST /gradcam]
-        |                               |
-  EXIF-Transpose & Squash     EXIF-Transpose & Squash
-      (224 x 224)                   (224 x 224)
-        |                               |
-  Calibrated Ensemble         PyTorch Grad-CAM Overlay
-  (Optional weights + TTA)        (501 on Fusion)
+   (optional crop filter)               |
+        |                       EXIF-Transpose & Squash
+  EXIF-Transpose & Squash             (224 x 224)
+      (224 x 224)                       |
+        |                       PyTorch Grad-CAM Overlay
+  Calibrated Ensemble               (501 on Fusion)
+  (PyTorch or ONNX, weights + TTA,
+   crop-sum ambiguity guardrail)
         |
   [Stage 3: Severity Proxy] -> [Stage 4: IPM Advisory]
         |
@@ -43,15 +45,19 @@ Mobile-first FastAPI backend (`app/`) for 38-class plant disease screening, diff
 
 ## Configuration & Environment Variables
 
-All settings can be configured via environment variables or `app/config.yaml` (which currently defaults to Stage-II v1 `b_mixed_*` until `v2.0-freeze`; override with the Stage-III `b_v2` paths below):
+All settings can be configured via environment variables or `app/config.yaml` (promoted on `dev/v2-improvements` to Stage-III `b_v2` defaults; calibration JSON `"weights"` are also auto-loaded when neither `APP_WEIGHTS` nor explicit `weights` are passed):
 
 | Environment Variable | Default (`app/config.yaml`) | Description |
 |---|---|---|
 | `APP_MODE` | `ensemble` | `ensemble` (3-model) or `light` (single model). |
-| `APP_CHECKPOINTS` | `b_mixed_*` (`resnet50`, `efficientnet_v2_s`, `vit_b_16`) | Comma-separated paths to `.pth` model checkpoints to ensemble. |
-| `APP_WEIGHTS` | `null` (uniform `1/N`) | Optional comma-separated positive ensemble weights (e.g. Stage-III simplex weights). |
+| `APP_BACKEND` | `pytorch` | Inference runtime: `pytorch` or `onnx` (`CPUExecutionProvider`). |
+| `APP_CHECKPOINTS` | `b_v2_*` (`resnet50`, `efficientnet_v2_s`, `vit_b_16`) | Comma-separated paths to `.pth` model checkpoints to ensemble. |
+| `APP_WEIGHTS` | `[0.231038, 0.303529, 0.465433]` | Comma-separated positive ensemble weights (auto-loaded from calibration JSON if unset). |
 | `APP_TTA` | `false` | Enable 2x horizontal-flip Test-Time Augmentation in logit space. |
-| `APP_CALIBRATION` | `results/stage2/calibration/b_ensemble.json` | Path to calibration JSON (`results/stage3/b_v2_ensemble.json` for Stage-III `b_v2`). |
+| `APP_CALIBRATION` | `results/stage3/b_v2_ensemble.json` | Path to calibration JSON (`T = 0.8220`, `confident >= 0.7858`, `uncertain >= 0.4325`). |
+| `APP_ONNX_DIR` | `runs/onnx` | Directory containing exported `<arch>.onnx` models when `APP_BACKEND=onnx`. |
+| `APP_ONNX_MODELS` | `[]` | Optional explicit comma-separated `.onnx` paths overriding `APP_ONNX_DIR`. |
+| `APP_GRADCAM` | `false` | Whether ONNX mode loads the primary PyTorch backbone for Grad-CAM. |
 | `APP_DB` | `app.db` | Path to the SQLite history database. |
 | `APP_DEVICE` | `auto` | Execution device: `auto`, `cpu`, or `cuda`. |
 | `APP_STORE_IMAGES` | `0` | Whether to store uploaded raw image files to disk (`0` = disabled, `1` = `app/uploads`). |
@@ -118,7 +124,7 @@ docker run -d \
 ## API Endpoints Summary
 
 ### `GET /health`
-Returns system status, device, loaded models, and calibration parameters:
+Returns system status, mode, `backend`, `device`, loaded models, active ensemble `weights`, and calibration thresholds:
 ```bash
 curl http://localhost:8000/health
 ```
@@ -130,11 +136,12 @@ curl http://localhost:8000/classes
 ```
 
 ### `POST /predict`
-Classifies a crop leaf image with optional Grad-CAM heatmap:
+Classifies a crop leaf image with optional Grad-CAM heatmap and optional `crop` filter (`auto` or any of the 14 canonical crops); in `auto` mode, returns `needs_crop_confirmation` and `candidate_crops` when cross-crop ambiguity is detected (`crop_filter` is echoed when filtered):
 ```bash
 curl -X POST "http://localhost:8000/predict" \
   -F "image=@sample_leaf.jpg" \
-  -F "gradcam=true"
+  -F "gradcam=true" \
+  -F "crop=Corn (maize)"
 ```
 
 ### `POST /gradcam`
