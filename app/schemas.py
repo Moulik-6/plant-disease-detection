@@ -19,6 +19,7 @@ class CalibrationInfo(BaseModel):
     uncertain_threshold: float = Field(0.4290, examples=[0.4290])
     thresholds: Dict[str, float] = Field(default_factory=dict)
     operating_points: Optional[Dict[str, Any]] = None
+    energy_threshold: Optional[float] = Field(default=None, examples=[4.0256])
     source: Optional[str] = Field(None, examples=["results/stage2/calibration/b_ensemble.json"])
 
 
@@ -127,6 +128,10 @@ class PredictionResponse(BaseModel):
     gradcam_image: Optional[str] = Field(
         default=None,
         description="data:image/png;base64 string if gradcam was requested",
+    )
+    energy_score: Optional[float] = Field(
+        default=None,
+        description="Unmasked ensemble Helmholtz energy score T * logsumexp(logits / T) (higher = known)",
     )
     rejection_reason: Optional[str] = Field(
         default=None,

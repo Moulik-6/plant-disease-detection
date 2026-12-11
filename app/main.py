@@ -152,6 +152,7 @@ def _unloaded_health_response() -> JSONResponse:
             uncertain_threshold=predictor.uncertain_threshold,
             thresholds=thresholds_map,
             operating_points=predictor.operating_points or None,
+            energy_threshold=getattr(predictor, "energy_threshold", None),
             source=str(predictor.calibration_path) if predictor.calibration_path else None,
         )
         payload = HealthResponse(
@@ -306,6 +307,7 @@ async def get_health():
         uncertain_threshold=predictor.uncertain_threshold,
         thresholds=thresholds_map,
         operating_points=predictor.operating_points or None,
+        energy_threshold=getattr(predictor, "energy_threshold", None),
         source=str(predictor.calibration_path) if predictor.calibration_path else None,
     )
     return HealthResponse(

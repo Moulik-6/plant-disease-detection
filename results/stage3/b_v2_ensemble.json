@@ -64,7 +64,44 @@
     }
   },
   "auroc_known_vs_unknown": 0.7468825120626098,
-  "energy_auroc_known_vs_unknown": null,
+  "energy_auroc_known_vs_unknown": 0.7951868864318765,
+  "energy_fpr95": 0.6849663697509544,
+  "energy_threshold": 4.025562238026182,
+  "energy_operating_points": {
+    "youden_j": {
+      "name": "Maximum Youden J (Energy Known vs Unknown)",
+      "threshold": 4.7289805283623085,
+      "val_metric_name": "Youden J",
+      "val_metric_val": 0.44133667536838717,
+      "val_known_coverage": 0.7000677048070413,
+      "val_unknown_rejection": 0.7412689705613458,
+      "test_known_coverage": 0.7141041931385006,
+      "test_accepted_accuracy": 0.8629893238434164,
+      "test_unknown_rejection": 0.7467733139429195,
+      "test_accepted_samples": 1124
+    },
+    "keep_90_known": {
+      "name": "Keep >= 90% Known Images (Energy)",
+      "threshold": 4.025562238026182,
+      "val_metric_name": "Coverage",
+      "val_metric_val": 0.9004739336492891,
+      "val_known_coverage": 0.9004739336492891,
+      "val_accepted_accuracy": 0.7796992481203008,
+      "test_known_coverage": 0.9123252858958069,
+      "test_accepted_accuracy": 0.8057103064066853,
+      "test_unknown_rejection": 0.4422832212325032,
+      "test_accepted_samples": 1436
+    }
+  },
+  "combined_msp_or_energy": {
+    "msp_uncertain_threshold": 0.43254680336411044,
+    "energy_threshold": 4.025562238026182,
+    "test_known_total": 1574,
+    "test_accepted_samples": 1375,
+    "test_known_coverage": 0.8735705209656925,
+    "test_accepted_accuracy": 0.8254545454545454,
+    "test_unknown_rejection": 0.4791856026177059
+  },
   "other_pool_split": {
     "unknown_val_samples": 5469,
     "unknown_test_samples": 5501

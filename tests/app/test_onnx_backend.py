@@ -95,6 +95,7 @@ def test_predictor_onnx_parity_and_gradcam_backbone_loading(tmp_path, monkeypatc
     assert ort_pred.models == []  # Still no PyTorch models loaded after forward inference
     assert ort_res["predicted_class"] == pt_res["predicted_class"]
     assert ort_res["confidence"] == pytest.approx(pt_res["confidence"], abs=1e-4)
+    assert ort_res["energy_score"] == pytest.approx(pt_res["energy_score"], abs=1e-4)
     assert [t["class_name"] for t in ort_res["top3"]] == [t["class_name"] for t in pt_res["top3"]]
     for t_ort, t_pt in zip(ort_res["top3"], pt_res["top3"]):
         assert t_ort["confidence"] == pytest.approx(t_pt["confidence"], abs=1e-4)
@@ -130,6 +131,7 @@ def test_fastapi_predict_and_health_with_app_backend_onnx(tmp_path, monkeypatch)
         h_json = h.json()
         assert h_json["status"] == "ok"
         assert h_json["backend"] == "onnx"
+        assert "energy_threshold" in h_json["calibration"]
         assert h_json["models_loaded"] == 2
         assert h_json["model_names"] == ["resnet50", "efficientnet_v2_s"]
 
@@ -140,6 +142,7 @@ def test_fastapi_predict_and_health_with_app_backend_onnx(tmp_path, monkeypatch)
         assert resp.status_code == 200
         payload = resp.json()
         assert payload["status"] in ("confident", "uncertain", "not_recognised")
+        assert isinstance(payload["energy_score"], float)
         assert app_main_module.predictor.models == []
 
 

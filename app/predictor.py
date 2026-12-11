@@ -190,6 +190,7 @@ class PlantDiseasePredictor:
             self.uncertain_threshold = self.settings.default_uncertain_threshold
 
         self.operating_points: Dict[str, Any] = {}
+        self.energy_threshold: Optional[float] = None
 
         if self.calibration_path and self.calibration_path.exists():
             self._load_calibration(self.calibration_path)
@@ -348,10 +349,27 @@ class PlantDiseasePredictor:
                 except ValueError as w_err:
                     logger.warning("Ignoring invalid weights in %s: %s", calib_path, w_err)
 
+            raw_energy_th = data.get("energy_threshold")
+            if raw_energy_th is not None:
+                try:
+                    energy_val = float(raw_energy_th)
+                    if math.isfinite(energy_val):
+                        self.energy_threshold = energy_val
+                except (TypeError, ValueError):
+                    logger.warning(
+                        "Ignoring invalid energy_threshold in %s: %r",
+                        calib_path,
+                        raw_energy_th,
+                    )
+
             self.threshold = self.confident_threshold
             logger.info(
-                "Loaded calibration from %s: T=%.4f, confident>=%.4f, uncertain>=%.4f",
-                calib_path, self.temperature, self.confident_threshold, self.uncertain_threshold,
+                "Loaded calibration from %s: T=%.4f, confident>=%.4f, uncertain>=%.4f, energy>=%s",
+                calib_path,
+                self.temperature,
+                self.confident_threshold,
+                self.uncertain_threshold,
+                f"{self.energy_threshold:.4f}" if self.energy_threshold is not None else "disabled",
             )
         except Exception as e:
             logger.warning("Failed to parse calibration JSON at %s: %s. Using defaults.", calib_path, e)
@@ -626,8 +644,18 @@ class PlantDiseasePredictor:
         exps = np.exp(shifted)
         return exps / np.sum(exps, axis=-1, keepdims=True)
 
-    def _compute_onnx_scaled_logits(self, tensor: torch.Tensor) -> np.ndarray:
-        """Runs calibrated weighted-ensemble inference via ONNX Runtime and returns temperature-scaled logits."""
+    def _compute_energy_score_from_logits(self, raw_ensemble_logits: np.ndarray) -> float:
+        """Computes Helmholtz ID energy score T * logsumexp(logits / T) (higher = known)."""
+        t_val = max(1e-5, float(self.temperature))
+        logits_t = torch.as_tensor(raw_ensemble_logits, dtype=torch.float64)
+        if logits_t.ndim == 1:
+            logits_t = logits_t.unsqueeze(0)
+        return float((t_val * torch.logsumexp(logits_t / t_val, dim=-1))[0].item())
+
+    def _compute_onnx_scaled_logits_and_energy(
+        self, tensor: torch.Tensor
+    ) -> Tuple[np.ndarray, float]:
+        """Runs calibrated weighted-ensemble ONNX inference and returns (scaled_logits, energy_score)."""
         if not self.onnx_sessions:
             raise RuntimeError("No ONNX sessions loaded in PlantDiseasePredictor.")
 
@@ -638,43 +666,65 @@ class PlantDiseasePredictor:
         )
 
         weighted_probs: Optional[np.ndarray] = None
+        weighted_logits: Optional[np.ndarray] = None
         for sess, in_name, out_name, weight in zip(
             self.onnx_sessions, self.onnx_input_names, self.onnx_output_names, norm_weights
         ):
-            logits = sess.run([out_name], {in_name: input_np})[0]
+            logits = sess.run([out_name], {in_name: input_np})[0].astype(np.float64)
             if flipped_np is not None:
-                logits_flip = sess.run([out_name], {in_name: flipped_np})[0]
+                logits_flip = sess.run([out_name], {in_name: flipped_np})[0].astype(np.float64)
                 logits = 0.5 * (logits + logits_flip)
-            member_probs = self._numpy_softmax(logits.astype(np.float64))
-            term = weight * member_probs
-            weighted_probs = term if weighted_probs is None else weighted_probs + term
+            member_probs = self._numpy_softmax(logits)
+            prob_term = weight * member_probs
+            logit_term = weight * logits
+            weighted_probs = prob_term if weighted_probs is None else weighted_probs + prob_term
+            weighted_logits = logit_term if weighted_logits is None else weighted_logits + logit_term
 
-        assert weighted_probs is not None
+        assert weighted_probs is not None and weighted_logits is not None
+        energy_score = self._compute_energy_score_from_logits(weighted_logits)
         ens_logits = np.log(np.clip(weighted_probs, 1e-12, None))
-        return (ens_logits / max(1e-5, self.temperature))[0]
+        return (ens_logits / max(1e-5, self.temperature))[0], energy_score
+
+    def _compute_onnx_scaled_logits(self, tensor: torch.Tensor) -> np.ndarray:
+        """Runs calibrated weighted-ensemble inference via ONNX Runtime and returns temperature-scaled logits."""
+        return self._compute_onnx_scaled_logits_and_energy(tensor)[0]
 
     def _predict_onnx_probs(self, tensor: torch.Tensor) -> np.ndarray:
         """Runs calibrated weighted-ensemble inference via ONNX Runtime CPUExecutionProvider."""
         return self._numpy_softmax(self._compute_onnx_scaled_logits(tensor))
 
-    def _compute_pytorch_scaled_logits(self, tensor: torch.Tensor) -> np.ndarray:
-        """Runs calibrated weighted-ensemble PyTorch inference and returns temperature-scaled logits."""
+    def _compute_pytorch_scaled_logits_and_energy(
+        self, tensor: torch.Tensor
+    ) -> Tuple[np.ndarray, float]:
+        """Runs calibrated weighted-ensemble PyTorch inference and returns (scaled_logits, energy_score)."""
         if not self.models:
             raise RuntimeError("No model checkpoints loaded in PlantDiseasePredictor.")
 
         norm_weights = self._resolve_model_weights()
         weighted_probs: Optional[torch.Tensor] = None
+        weighted_logits: Optional[torch.Tensor] = None
         with torch.no_grad():
             for model, weight in zip(self.models, norm_weights):
                 member_logits = self._forward_member_logits(model, tensor)
                 member_probs = F.softmax(member_logits, dim=-1)
-                term = weight * member_probs
-                weighted_probs = term if weighted_probs is None else weighted_probs + term
+                prob_term = weight * member_probs
+                logit_term = weight * member_logits.to(dtype=torch.float64)
+                weighted_probs = prob_term if weighted_probs is None else weighted_probs + prob_term
+                weighted_logits = (
+                    logit_term if weighted_logits is None else weighted_logits + logit_term
+                )
 
-            assert weighted_probs is not None
+            assert weighted_probs is not None and weighted_logits is not None
+            energy_score = self._compute_energy_score_from_logits(
+                weighted_logits.detach().cpu().numpy()
+            )
             ens_logits = torch.log(torch.clamp(weighted_probs, min=1e-12))
             scaled = ens_logits / max(1e-5, self.temperature)
-            return scaled[0].cpu().numpy().astype(np.float64)
+            return scaled[0].cpu().numpy().astype(np.float64), energy_score
+
+    def _compute_pytorch_scaled_logits(self, tensor: torch.Tensor) -> np.ndarray:
+        """Runs calibrated weighted-ensemble PyTorch inference and returns temperature-scaled logits."""
+        return self._compute_pytorch_scaled_logits_and_energy(tensor)[0]
 
     def _resolve_crop_filter(self, crop: Optional[str]) -> Optional[str]:
         """Normalizes an optional crop filter string to a canonical crop name or None (auto-detect)."""
@@ -710,9 +760,9 @@ class PlantDiseasePredictor:
         tensor, _ = self.preprocess_image(pil_image)
 
         if self.backend == "onnx":
-            scaled_logits = self._compute_onnx_scaled_logits(tensor)
+            scaled_logits, energy_score = self._compute_onnx_scaled_logits_and_energy(tensor)
         else:
-            scaled_logits = self._compute_pytorch_scaled_logits(tensor)
+            scaled_logits, energy_score = self._compute_pytorch_scaled_logits_and_energy(tensor)
 
         if crop_filter is not None:
             crop_mask = np.array(
@@ -739,6 +789,8 @@ class PlantDiseasePredictor:
         pred_crop, condition, healthy = parse_label(pred_class)
 
         status = self.classify_confidence(confidence)
+        if self.energy_threshold is not None and energy_score < self.energy_threshold:
+            status = "not_recognised"
         needs_crop_confirmation = False
         candidate_crops: List[Dict[str, Any]] = []
 
@@ -803,6 +855,7 @@ class PlantDiseasePredictor:
             "model_names": self.architectures,
             "caution": caution,
             "gradcam_image": gradcam_b64,
+            "energy_score": float(round(energy_score, 6)),
         }
 
     def generate_gradcam_with_heatmap(
