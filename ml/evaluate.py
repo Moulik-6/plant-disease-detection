@@ -80,6 +80,9 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger("evaluate")
 
 ALLOWED_SETS: Set[str] = {
+    "train",
+    "pv_train",
+    "field_train",
     "pv_clean_test",
     "pv_test",
     "pv_legacy_test",
@@ -406,7 +409,22 @@ def build_dataset_for_split(
     manifest_p = Path(manifest_path).resolve()
 
     # Determine split configuration
-    if set_name == "pv_clean_test":
+    if set_name == "train":
+        split_column = "split"
+        splits = ["pv_train", "field_train"]
+        source_filter = None
+        filter_unmapped = True
+    elif set_name == "pv_train":
+        split_column = "split"
+        splits = ["pv_train"]
+        source_filter = None
+        filter_unmapped = True
+    elif set_name == "field_train":
+        split_column = "split"
+        splits = ["field_train"]
+        source_filter = None
+        filter_unmapped = True
+    elif set_name == "pv_clean_test":
         split_column = "split"
         splits = ["pv_test"]
         source_filter = ["plantvillage"]
@@ -480,8 +498,7 @@ def build_dataset_for_split(
         # Rule: rows with pv_dup=1 stay in the set only if their split says so
         if is_pv_dup:
             row_split = row.get("split", "").strip()
-            expected_split = "pv_test" if set_name in ("pv_legacy_test", "pv_clean_test") else set_name
-            if row_split != expected_split:
+            if row_split not in splits:
                 continue
 
         s["confidence_level"] = row.get("confidence_level", "").strip().lower()
@@ -516,6 +533,83 @@ def build_dataset_for_split(
     return ds
 
 
+def stratified_subsample_dataset(
+    dataset: ManifestDataset,
+    max_samples_per_class: int,
+    seed: int = 42,
+) -> ManifestDataset:
+    """
+    Deterministically caps each class in `dataset` to at most `max_samples_per_class`
+    samples while preserving original manifest order. No-op when `max_samples_per_class <= 0`.
+    """
+    if max_samples_per_class <= 0 or len(dataset.samples) == 0:
+        return dataset
+
+    by_class: Dict[int, List[int]] = {}
+    for idx, sample in enumerate(dataset.samples):
+        lbl = int(sample.get("label_idx", -1))
+        by_class.setdefault(lbl, []).append(idx)
+
+    rng = np.random.default_rng(seed)
+    selected_indices: List[int] = []
+    for lbl in sorted(by_class.keys()):
+        idxs = by_class[lbl]
+        if len(idxs) > max_samples_per_class:
+            chosen = rng.choice(idxs, size=max_samples_per_class, replace=False).tolist()
+        else:
+            chosen = list(idxs)
+        selected_indices.extend(int(i) for i in chosen)
+
+    selected_indices.sort()
+    dataset.samples = [dataset.samples[i] for i in selected_indices]
+    dataset.labels = [dataset.labels[i] for i in selected_indices]
+    dataset.sources = [dataset.sources[i] for i in selected_indices]
+    dataset.is_field = [dataset.is_field[i] for i in selected_indices]
+    return dataset
+
+
+def _extract_last_linear(module: nn.Module) -> Optional[nn.Linear]:
+    """Returns the final nn.Linear layer from a classifier module or Sequential block."""
+    if isinstance(module, nn.Linear):
+        return module
+    if isinstance(module, nn.Sequential) and len(module) > 0:
+        for sub in reversed(list(module.children())):
+            if isinstance(sub, nn.Linear):
+                return sub
+    if hasattr(module, "head") and isinstance(module.head, nn.Linear):
+        return module.head
+    return None
+
+
+def _resolve_classifier_linear_layer(model: nn.Module) -> nn.Linear:
+    """
+    Resolves the final classification nn.Linear layer across supported architectures
+    (resnet50 -> fc, efficientnet_v2_s -> classifier, vit_b_16 -> heads/heads.head,
+    FusionModel -> head/classifier, or timm fallback).
+    """
+    for attr in ("fc", "classifier", "heads", "head"):
+        if hasattr(model, attr):
+            linear = _extract_last_linear(getattr(model, attr))
+            if linear is not None:
+                return linear
+
+    if hasattr(model, "get_classifier") and callable(model.get_classifier):
+        linear = _extract_last_linear(model.get_classifier())
+        if linear is not None:
+            return linear
+
+    last_linear: Optional[nn.Linear] = None
+    for mod in model.modules():
+        if isinstance(mod, nn.Linear):
+            last_linear = mod
+    if last_linear is not None:
+        return last_linear
+
+    raise ValueError(
+        f"Could not locate final nn.Linear classification layer on {type(model).__name__}."
+    )
+
+
 def _forward_logits(model: nn.Module, images: torch.Tensor, tta: bool) -> torch.Tensor:
     """Computes logits for a batch, averaging original and horizontal-flip logits when TTA is enabled."""
     logits = model(images)
@@ -524,6 +618,115 @@ def _forward_logits(model: nn.Module, images: torch.Tensor, tta: bool) -> torch.
     flipped = torch.flip(images, dims=[-1])
     logits_flip = model(flipped)
     return 0.5 * (logits + logits_flip)
+
+
+def run_inference_with_logits_and_features(
+    model: nn.Module,
+    dataset: ManifestDataset,
+    device: torch.device,
+    use_cuda: bool,
+    use_channels_last: bool = False,
+    precision: str = "fp32",
+    batch_size: int = 32,
+    num_workers: int = 0,
+    tta: bool = False,
+    save_features: bool = False,
+) -> Tuple[np.ndarray, np.ndarray, Optional[np.ndarray]]:
+    """
+    Runs model inference over `dataset`, returning float32 (probs, logits) of shape (N, C)
+    and optional float16 penultimate features of shape (N, D) when `save_features=True`.
+    """
+    num_classes = len(dataset.class_to_idx)
+    classifier_layer = _resolve_classifier_linear_layer(model) if save_features else None
+    if len(dataset) == 0:
+        empty = np.zeros((0, num_classes), dtype=np.float32)
+        empty_feat = (
+            np.zeros((0, classifier_layer.in_features), dtype=np.float16)
+            if classifier_layer is not None
+            else None
+        )
+        return empty, empty.copy(), empty_feat
+
+    loader = torch.utils.data.DataLoader(
+        dataset,
+        batch_size=batch_size,
+        shuffle=False,
+        num_workers=num_workers,
+        pin_memory=use_cuda,
+    )
+
+    model.eval()
+    all_probs: List[np.ndarray] = []
+    all_logits: List[np.ndarray] = []
+    all_features: List[np.ndarray] = []
+    use_bf16 = (precision.lower().strip() == "bf16")
+
+    captured_features: List[torch.Tensor] = []
+    hook_handle = None
+
+    def _pre_hook(_module: nn.Module, inputs: Tuple[torch.Tensor, ...]) -> None:
+        if not inputs:
+            raise RuntimeError("Classifier forward pre-hook received empty inputs.")
+        feat = inputs[0].detach()
+        if feat.dim() > 2:
+            feat = feat.reshape(feat.shape[0], -1)
+        captured_features.append(feat)
+
+    if classifier_layer is not None:
+        hook_handle = classifier_layer.register_forward_pre_hook(_pre_hook)
+
+    try:
+        with torch.no_grad():
+            for images, _, _ in loader:
+                if images.dim() == 4 and use_cuda and use_channels_last:
+                    images = images.to(device, memory_format=torch.channels_last, non_blocking=True)
+                else:
+                    images = images.to(device, non_blocking=True)
+
+                captured_features.clear()
+                if use_bf16:
+                    with torch.autocast(
+                        device_type="cuda" if use_cuda else "cpu",
+                        dtype=torch.bfloat16,
+                        enabled=True,
+                    ):
+                        logits = _forward_logits(model, images, tta=tta)
+                        probs = torch.softmax(logits, dim=-1)
+                else:
+                    logits = _forward_logits(model, images, tta=tta)
+                    probs = torch.softmax(logits, dim=-1)
+
+                all_probs.append(probs.cpu().float().numpy())
+                all_logits.append(logits.cpu().float().numpy())
+
+                if save_features:
+                    expected_calls = 2 if tta else 1
+                    if len(captured_features) != expected_calls:
+                        raise RuntimeError(
+                            f"Expected {expected_calls} feature capture(s) per batch, got {len(captured_features)}."
+                        )
+                    if tta:
+                        feat_fp32 = 0.5 * (
+                            captured_features[0].float() + captured_features[1].float()
+                        )
+                    else:
+                        feat_fp32 = captured_features[0].float()
+                    all_features.append(feat_fp32.cpu().numpy().astype(np.float16))
+    finally:
+        if hook_handle is not None:
+            hook_handle.remove()
+
+    if not all_probs:
+        empty = np.zeros((0, num_classes), dtype=np.float32)
+        empty_feat = (
+            np.zeros((0, classifier_layer.in_features), dtype=np.float16)
+            if classifier_layer is not None
+            else None
+        )
+        return empty, empty.copy(), empty_feat
+
+    features_out = np.concatenate(all_features, axis=0) if save_features else None
+    return np.concatenate(all_probs, axis=0), np.concatenate(all_logits, axis=0), features_out
 
 
 def run_inference_with_logits(
@@ -542,50 +745,19 @@ def run_inference_with_logits(
     Autocast is used only when precision is 'bf16'.
     When tta is True, averages logits of original and horizontally flipped images before softmax.
     """
-    num_classes = len(dataset.class_to_idx)
-    if len(dataset) == 0:
-        empty = np.zeros((0, num_classes), dtype=np.float32)
-        return empty, empty.copy()
-
-    loader = torch.utils.data.DataLoader(
-        dataset,
+    probs, logits, _ = run_inference_with_logits_and_features(
+        model=model,
+        dataset=dataset,
+        device=device,
+        use_cuda=use_cuda,
+        use_channels_last=use_channels_last,
+        precision=precision,
         batch_size=batch_size,
-        shuffle=False,
         num_workers=num_workers,
-        pin_memory=use_cuda,
+        tta=tta,
+        save_features=False,
     )
-
-    model.eval()
-    all_probs: List[np.ndarray] = []
-    all_logits: List[np.ndarray] = []
-    use_bf16 = (precision.lower().strip() == "bf16")
-
-    with torch.no_grad():
-        for images, _, _ in loader:
-            if images.dim() == 4 and use_cuda and use_channels_last:
-                images = images.to(device, memory_format=torch.channels_last, non_blocking=True)
-            else:
-                images = images.to(device, non_blocking=True)
-
-            if use_bf16:
-                with torch.autocast(
-                    device_type="cuda" if use_cuda else "cpu",
-                    dtype=torch.bfloat16,
-                    enabled=True,
-                ):
-                    logits = _forward_logits(model, images, tta=tta)
-                    probs = torch.softmax(logits, dim=-1)
-            else:
-                logits = _forward_logits(model, images, tta=tta)
-                probs = torch.softmax(logits, dim=-1)
-
-            all_probs.append(probs.cpu().float().numpy())
-            all_logits.append(logits.cpu().float().numpy())
-
-    if not all_probs:
-        empty = np.zeros((0, num_classes), dtype=np.float32)
-        return empty, empty.copy()
-    return np.concatenate(all_probs, axis=0), np.concatenate(all_logits, axis=0)
+    return probs, logits
 
 
 def run_inference(
@@ -846,7 +1018,7 @@ Examples:
         "--sets",
         type=str,
         default="pv_clean_test,field_test",
-        help="Comma-separated dataset splits to evaluate (allowed: pv_clean_test, pv_test, pv_legacy_test, field_test, field_val, other_pool). Default: pv_clean_test,field_test.",
+        help="Comma-separated dataset splits to evaluate (allowed: train, pv_train, field_train, pv_clean_test, pv_test, pv_legacy_test, field_test, field_val, other_pool). Default: pv_clean_test,field_test.",
     )
     parser.add_argument(
         "--ensemble",
@@ -896,8 +1068,22 @@ Examples:
         default=False,
         help="Enable 2x horizontal-flip TTA (average original and horizontally flipped logits before softmax).",
     )
+    parser.add_argument(
+        "--save-features",
+        action="store_true",
+        default=False,
+        help="Save float16 penultimate embeddings to features_<set>.npy alongside logits_<set>.npy.",
+    )
+    parser.add_argument(
+        "--max-samples-per-class",
+        type=int,
+        default=0,
+        help="Optional deterministic stratified cap per class (seed=42; 0 = no limit).",
+    )
 
     args = parser.parse_args()
+    if args.max_samples_per_class < 0:
+        parser.error("--max-samples-per-class must be >= 0.")
 
     # Flatten run directory arguments
     run_paths: List[Path] = []
@@ -1097,6 +1283,8 @@ Examples:
             "checkpoint": str(ckpt_path),
             "precision": args.precision,
             "tta": bool(args.tta),
+            "save_features": bool(args.save_features),
+            "max_samples_per_class": int(args.max_samples_per_class),
             "timestamp": datetime.now().isoformat(),
             "skipped_sets": {},
             "sets": {},
@@ -1183,9 +1371,15 @@ Examples:
                 source_roots=source_roots,
                 use_cache=use_cache,
             )
+            if args.max_samples_per_class > 0:
+                ds = stratified_subsample_dataset(
+                    ds,
+                    max_samples_per_class=args.max_samples_per_class,
+                    seed=42,
+                )
             datasets_by_set[set_name] = ds
 
-            probs, logits = run_inference_with_logits(
+            probs, logits, features = run_inference_with_logits_and_features(
                 model=model,
                 dataset=ds,
                 device=device,
@@ -1195,17 +1389,21 @@ Examples:
                 batch_size=args.batch_size,
                 num_workers=num_workers,
                 tta=args.tta,
+                save_features=args.save_features,
             )
 
             # Record probabilities and raw logits for ensemble
             probs_by_set[set_name][target_id] = probs
             logits_by_set[set_name][target_id] = logits
 
-            # Save probs_<set>.npy and logits_<set>.npy
+            # Save probs_<set>.npy, logits_<set>.npy, and optional features_<set>.npy
             npy_path = run_eval_dir / f"probs_{set_name}.npy"
             np.save(npy_path, probs)
             logits_npy_path = run_eval_dir / f"logits_{set_name}.npy"
             np.save(logits_npy_path, logits)
+            if features is not None:
+                features_npy_path = run_eval_dir / f"features_{set_name}.npy"
+                np.save(features_npy_path, features)
 
             # Save predictions_<set>.csv
             csv_path = run_eval_dir / f"predictions_{set_name}.csv"
