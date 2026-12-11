@@ -1,8 +1,9 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { AdvisoryCard } from "@/components/agriscan/AdvisoryCard";
 import { ResultCard } from "@/components/agriscan/ResultCard";
-import { normalizeDiagnosis } from "@/lib/agriscan-api";
+import { UploadZone } from "@/components/agriscan/UploadZone";
+import { CROPS, normalizeDiagnosis } from "@/lib/agriscan-api";
 import { dictionaries } from "@/lib/i18n";
 
 describe("FastAPI /predict normalization and rendering", () => {
@@ -294,5 +295,54 @@ describe("FastAPI /predict normalization and rendering", () => {
 
     rerender(<AdvisoryCard t={dictionaries.en} d={diagnosis} />);
     expect(screen.queryByTestId("untranslated-note")).not.toBeInTheDocument();
+  });
+
+  it("renders optional 14-crop selector in UploadZone and crop confirmation buttons in ResultCard", () => {
+    const onCropChange = vi.fn();
+    const onConfirmCrop = vi.fn();
+
+    render(
+      <UploadZone
+        t={dictionaries.en}
+        preview={null}
+        scanning={false}
+        canScan={false}
+        crop=""
+        onCropChange={onCropChange}
+        onFile={vi.fn()}
+        onScan={vi.fn()}
+      />,
+    );
+
+    const select = screen.getByTestId("crop-select") as HTMLSelectElement;
+    expect(select.options).toHaveLength(CROPS.length + 1);
+    fireEvent.change(select, { target: { value: "Corn (maize)" } });
+    expect(onCropChange).toHaveBeenCalledWith("Corn (maize)");
+
+    const ambiguous = normalizeDiagnosis({
+      predicted_class: "Potato___Early_blight",
+      crop: "Potato",
+      condition: "Early blight",
+      confidence: 0.51,
+      status: "uncertain",
+      crop_filter: null,
+      needs_crop_confirmation: true,
+      candidate_crops: [
+        { crop: "Potato", probability: 0.51 },
+        { crop: "Tomato", probability: 0.39 },
+      ],
+      top3: [],
+      latency_ms: 110,
+      caution: "Preliminary aid.",
+    });
+
+    expect(ambiguous.needsCropConfirmation).toBe(true);
+    expect(ambiguous.candidateCrops).toHaveLength(2);
+
+    render(<ResultCard t={dictionaries.en} d={ambiguous} onConfirmCrop={onConfirmCrop} />);
+    const promptBox = screen.getByTestId("crop-confirmation");
+    expect(promptBox).toHaveTextContent(dictionaries.en.confirmCropTitle);
+    fireEvent.click(screen.getByRole("button", { name: /Tomato/i }));
+    expect(onConfirmCrop).toHaveBeenCalledWith("Tomato");
   });
 });

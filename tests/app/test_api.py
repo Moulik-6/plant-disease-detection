@@ -48,8 +48,10 @@ def test_health_endpoint(client):
     data = response.json()
     assert data["status"] == "ok"
     assert data["mode"] == "ensemble"
+    assert data["backend"] == "pytorch"
     assert data["device"] == "cpu"
     assert data["models_loaded"] >= 1
+    assert data["weights"] == pytest.approx([1.0])
     assert "resnet50" in data["model_names"]
     assert "calibration" in data
     assert data["temperature"] == pytest.approx(0.9078)
@@ -265,17 +267,23 @@ def test_app_mode_light_endpoint(synthetic_checkpoints_dir, tmp_path, monkeypatc
 
 
 def test_default_config_yaml_b_models_and_calibration():
-    """Verifies app/config.yaml specifies the 3 B checkpoints by default and light EfficientNet config."""
+    """Verifies app/config.yaml specifies the Stage-III b_v2 checkpoints, weights, and calibration."""
     cfg_path = REPO_ROOT / "app" / "config.yaml"
     with open(cfg_path, "r", encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
 
     assert cfg["mode"] == "ensemble"
     assert len(cfg["checkpoints"]) == 3
-    assert any("b_mixed_resnet50" in p for p in cfg["checkpoints"])
-    assert any("b_mixed_efficientnet_v2_s" in p for p in cfg["checkpoints"])
-    assert any("b_mixed_vit_b_16" in p for p in cfg["checkpoints"])
-    assert cfg["calibration_path"] == "results/stage2/calibration/b_ensemble.json"
+    assert any("b_v2_resnet50" in p for p in cfg["checkpoints"])
+    assert any("b_v2_efficientnet_v2_s" in p for p in cfg["checkpoints"])
+    assert any("b_v2_vit_b_16" in p for p in cfg["checkpoints"])
+    assert cfg["weights"] == pytest.approx(
+        [0.23103831256354718, 0.3035288108202008, 0.46543287661625204]
+    )
+    assert cfg["calibration_path"] == "results/stage3/b_v2_ensemble.json"
+    assert cfg["default_temperature"] == pytest.approx(0.8220)
+    assert cfg["default_confident_threshold"] == pytest.approx(0.7858)
+    assert cfg["default_uncertain_threshold"] == pytest.approx(0.4325)
 
     assert len(cfg["light_checkpoints"]) == 1
     assert "b_mixed_efficientnet_v2_s" in cfg["light_checkpoints"][0]
@@ -970,3 +978,241 @@ def test_feedback_endpoint_persists_sqlite_and_jsonl(synthetic_checkpoints_dir, 
         assert len(lines) == 1
         assert lines[0]["predicted_class"] == "Tomato___Early_blight"
         assert lines[0]["plot_id"] == "north-plot-2"
+
+
+def test_calibration_weights_auto_loaded_unless_overridden(synthetic_checkpoints_dir, tmp_path, monkeypatch):
+    """Calibration JSON weights auto-load when APP_WEIGHTS is unset and length matches checkpoints."""
+    calib_with_weights = tmp_path / "calib_weights.json"
+    calib_with_weights.write_text(
+        json.dumps({
+            "temperature": 0.8220,
+            "operating_points": {
+                "youden_j": {"threshold": 0.7858},
+                "keep_90_known": {"threshold": 0.4325},
+            },
+            "weights": [0.25, 0.75],
+        }),
+        encoding="utf-8",
+    )
+    two_ckpts = f"{synthetic_checkpoints_dir['resnet_path']},{synthetic_checkpoints_dir['effnet_path']}"
+    monkeypatch.setenv("APP_CHECKPOINTS", two_ckpts)
+    monkeypatch.setenv("APP_CALIBRATION", str(calib_with_weights))
+    monkeypatch.setenv("APP_DEVICE", "cpu")
+    monkeypatch.delenv("APP_WEIGHTS", raising=False)
+
+    auto_predictor = PlantDiseasePredictor()
+    assert auto_predictor._resolve_model_weights() == pytest.approx([0.25, 0.75])
+
+    # Explicit APP_WEIGHTS takes precedence over calibration JSON weights
+    monkeypatch.setenv("APP_WEIGHTS", "0.9,0.1")
+    override_predictor = PlantDiseasePredictor()
+    assert override_predictor._resolve_model_weights() == pytest.approx([0.9, 0.1])
+
+    # Mismatched calibration weights length is ignored safely
+    monkeypatch.delenv("APP_WEIGHTS", raising=False)
+    monkeypatch.setenv("APP_CHECKPOINTS", synthetic_checkpoints_dir["resnet_path"])
+    single_predictor = PlantDiseasePredictor()
+    assert single_predictor._resolve_model_weights() == pytest.approx([1.0])
+
+
+def test_crop_masking_and_hierarchical_crop_sum_guardrail(synthetic_checkpoints_dir, tmp_path, monkeypatch):
+    """Tests crop masking (Corn cannot return Apple) and crop-sum ambiguity downgrade."""
+    calib = tmp_path / "calib.json"
+    calib.write_text(
+        json.dumps({
+            "temperature": 1.0,
+            "operating_points": {
+                "youden_j": {"threshold": 0.50},
+                "keep_90_known": {"threshold": 0.30},
+            },
+        }),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("APP_CHECKPOINTS", synthetic_checkpoints_dir["resnet_path"])
+    monkeypatch.setenv("APP_CALIBRATION", str(calib))
+    monkeypatch.setenv("APP_DEVICE", "cpu")
+
+    class AmbiguousLogitModel(nn.Module):
+        def __init__(self, logits_vec):
+            super().__init__()
+            self.register_buffer("logits_vec", torch.tensor(logits_vec, dtype=torch.float32))
+
+        def forward(self, x):
+            return self.logits_vec.unsqueeze(0).expand(x.shape[0], -1)
+
+    predictor = PlantDiseasePredictor()
+    c2i = predictor.class_to_idx
+    apple_idx = c2i["Apple___Apple_scab"]
+    corn_nlb = c2i["Corn_(maize)___Northern_Leaf_Blight"]
+    corn_rust = c2i["Corn_(maize)___Common_rust_"]
+
+    # Case 1: Top-1 class is Apple (prob ~0.52 >= 0.50), while Corn sum across 2 classes (~0.45) makes margin < 0.25
+    logits = np.full(len(c2i), -10.0, dtype=np.float32)
+    logits[apple_idx] = 2.0
+    logits[corn_nlb] = 1.2
+    logits[corn_rust] = 1.15
+    predictor.models = [AmbiguousLogitModel(logits)]
+    predictor.architectures = ["fixed"]
+
+    img = _make_leaf_image((128, 128))
+    auto_res = predictor.predict(img)
+    assert auto_res["predicted_class"] == "Apple___Apple_scab"
+    assert auto_res["status"] == "uncertain"
+    assert auto_res["needs_crop_confirmation"] is True
+    assert auto_res["crop_filter"] is None
+    assert len(auto_res["candidate_crops"]) == 2
+    assert {c["crop"] for c in auto_res["candidate_crops"]} == {"Apple", "Corn (maize)"}
+
+    # Case 2: Supplying crop="Corn (maize)" masks Apple out and returns Corn confidently
+    corn_res = predictor.predict(img, crop="Corn (maize)")
+    assert corn_res["crop"] == "Corn (maize)"
+    assert corn_res["predicted_class"] == "Corn_(maize)___Northern_Leaf_Blight"
+    assert corn_res["crop_filter"] == "Corn (maize)"
+    assert corn_res["needs_crop_confirmation"] is False
+    assert all(item["crop"] == "Corn (maize)" for item in corn_res["top3"])
+
+    # Case 3: Top-1 class is Apple, but argmax P(Crop) is Corn (two Corn classes sum higher than Apple)
+    logits_flip = np.full(len(c2i), -10.0, dtype=np.float32)
+    logits_flip[apple_idx] = 2.0
+    logits_flip[corn_nlb] = 1.65
+    logits_flip[corn_rust] = 1.65
+    predictor.models = [AmbiguousLogitModel(logits_flip)]
+    flip_res = predictor.predict(img)
+    assert flip_res["predicted_class"] == "Apple___Apple_scab"
+    assert flip_res["status"] == "uncertain"
+    assert flip_res["needs_crop_confirmation"] is True
+    assert flip_res["candidate_crops"][0]["crop"] == "Corn (maize)"
+
+
+def test_predict_endpoint_crop_filter_and_validation(client, sample_leaf_bytes):
+    """POST /predict supports crop filter form parameter and rejects invalid crops with HTTP 400."""
+    files = {"image": ("leaf.jpg", sample_leaf_bytes, "image/jpeg")}
+    resp = client.post(
+        "/predict",
+        files=files,
+        data={"gradcam": "false", "crop": "Corn (maize)"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["crop"] == "Corn (maize)"
+    assert body["crop_filter"] == "Corn (maize)"
+    assert body["needs_crop_confirmation"] is False
+    assert all(item["crop"] == "Corn (maize)" for item in body["top3"])
+
+    bad_resp = client.post(
+        "/predict",
+        files={"image": ("leaf.jpg", sample_leaf_bytes, "image/jpeg")},
+        data={"crop": "Banana"},
+    )
+    assert bad_resp.status_code == 400
+
+
+def test_plant_gate_rejects_flat_green_ui_card():
+    """Hardened plant_gate rejects synthetic flat green UI graphics on bright neutral backgrounds."""
+    green_ui = Image.new("RGB", (224, 224), color=(240, 244, 242))
+    draw = ImageDraw.Draw(green_ui)
+    draw.rectangle([20, 40, 200, 90], fill=(45, 165, 75))
+    draw.rectangle([20, 120, 160, 170], fill=(35, 145, 65))
+    res = check_is_plant(green_ui)
+    assert res.is_plant is False
+    assert res.reason == "document_or_achromatic_image"
+
+
+def test_energy_ood_gating_crop_filter_invariance_and_fallback(
+    synthetic_checkpoints_dir, tmp_path, monkeypatch, sample_leaf_bytes
+):
+    """Tests Energy OOD gating, crop_filter energy invariance, /health metadata, and fallback."""
+
+    class FixedLogitModel(nn.Module):
+        def __init__(self, logits_vec):
+            super().__init__()
+            self.register_buffer("logits_vec", torch.tensor(logits_vec, dtype=torch.float32))
+
+        def forward(self, x):
+            return self.logits_vec.unsqueeze(0).expand(x.shape[0], -1)
+
+    calib_energy = tmp_path / "calib_energy.json"
+    calib_energy.write_text(
+        json.dumps({
+            "temperature": 0.8220,
+            "operating_points": {
+                "youden_j": {"threshold": 0.7858},
+                "keep_90_known": {"threshold": 0.4325},
+            },
+            "energy_threshold": 4.0256,
+        }),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("APP_CHECKPOINTS", synthetic_checkpoints_dir["resnet_path"])
+    monkeypatch.setenv("APP_CALIBRATION", str(calib_energy))
+    monkeypatch.setenv("APP_DEVICE", "cpu")
+
+    predictor = PlantDiseasePredictor()
+    assert predictor.energy_threshold == pytest.approx(4.0256)
+    c2i = predictor.class_to_idx
+    apple_idx = c2i["Apple___Apple_scab"]
+    corn_nlb = c2i["Corn_(maize)___Northern_Leaf_Blight"]
+    img = _make_leaf_image((128, 128))
+
+    # 1. Low-energy logit vector with high MSP (~0.92 >= 0.7858) -> demoted to not_recognised
+    low_energy_logits = np.full(len(c2i), -3.0, dtype=np.float32)
+    low_energy_logits[apple_idx] = 2.0
+    predictor.models = [FixedLogitModel(low_energy_logits)]
+    predictor.architectures = ["fixed"]
+    low_res = predictor.predict(img)
+    assert low_res["confidence"] >= 0.7858
+    assert low_res["energy_score"] < 4.0256
+    assert low_res["status"] == "not_recognised"
+    assert low_res["needs_crop_confirmation"] is False
+
+    # 2. Ambiguous multi-crop low-energy vector also stays not_recognised with needs_crop_confirmation=False
+    ambig_low_logits = np.full(len(c2i), -3.0, dtype=np.float32)
+    ambig_low_logits[apple_idx] = 2.0
+    ambig_low_logits[corn_nlb] = 1.5
+    predictor.models = [FixedLogitModel(ambig_low_logits)]
+    ambig_res = predictor.predict(img)
+    assert ambig_res["energy_score"] < 4.0256
+    assert ambig_res["status"] == "not_recognised"
+    assert ambig_res["needs_crop_confirmation"] is False
+
+    # 3. High-energy logit vector passes Energy gate; crop_filter masking leaves energy_score identical
+    high_energy_logits = np.full(len(c2i), -2.0, dtype=np.float32)
+    high_energy_logits[apple_idx] = 5.5
+    high_energy_logits[corn_nlb] = 2.0
+    predictor.models = [FixedLogitModel(high_energy_logits)]
+    auto_res = predictor.predict(img)
+    crop_res = predictor.predict(img, crop="Corn (maize)")
+    assert auto_res["energy_score"] > 4.0256
+    assert auto_res["status"] == "confident"
+    assert crop_res["energy_score"] == pytest.approx(auto_res["energy_score"], abs=1e-6)
+
+    # 4. Graceful fallback when energy_threshold is absent from calibration JSON
+    calib_legacy = tmp_path / "calib_no_energy.json"
+    calib_legacy.write_text(
+        json.dumps({
+            "temperature": 0.8220,
+            "operating_points": {
+                "youden_j": {"threshold": 0.7858},
+                "keep_90_known": {"threshold": 0.4325},
+            },
+        }),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("APP_CALIBRATION", str(calib_legacy))
+    legacy_pred = PlantDiseasePredictor()
+    assert legacy_pred.energy_threshold is None
+    legacy_pred.models = [FixedLogitModel(low_energy_logits)]
+    legacy_pred.architectures = ["fixed"]
+    legacy_res = legacy_pred.predict(img)
+    assert legacy_res["status"] == "confident"
+    assert isinstance(legacy_res["energy_score"], float)
+
+    # 5. FastAPI /health and /predict expose energy_threshold & energy_score
+    monkeypatch.setenv("APP_CALIBRATION", str(calib_energy))
+    monkeypatch.setenv("APP_DB", str(tmp_path / "energy_api.db"))
+    test_app = create_app()
+    with TestClient(test_app) as energy_client:
+        h = energy_client.get("/health").json()
+        assert h["calibration"]["energy_threshold"] == pytest.approx(4.0256)
+        p = energy_client.post("/predict", files={"image": ("leaf.jpg", sample_leaf_bytes, "image/jpeg")}).json()
+        assert isinstance(p["energy_score"], float)

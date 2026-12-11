@@ -45,9 +45,10 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+import torch
 from scipy.optimize import minimize
 from scipy.special import logsumexp, softmax
-from sklearn.metrics import roc_auc_score
+from sklearn.metrics import roc_auc_score, roc_curve
 
 # Ensure repository root is in sys.path
 _repo_root = Path(__file__).resolve().parents[2]
@@ -262,7 +263,9 @@ def fit_ensemble_weights(
 def compute_energy_score(logits: np.ndarray, temperature: float = 1.0) -> np.ndarray:
     """Computes Helmholtz free energy E(x) = -T * log sum_i exp(z_i / T) (lower = known)."""
     t_val = max(1e-5, float(temperature))
-    return -t_val * logsumexp(logits / t_val, axis=1)
+    logits_t = torch.as_tensor(logits, dtype=torch.float64)
+    energy = -t_val * torch.logsumexp(logits_t / t_val, dim=1)
+    return energy.detach().cpu().numpy()
 
 
 def compute_energy_ood_auroc(
@@ -276,6 +279,25 @@ def compute_energy_ood_auroc(
     y_domain = np.concatenate([np.ones_like(known_scores), np.zeros_like(unknown_scores)])
     scores = np.concatenate([known_scores, unknown_scores])
     return float(roc_auc_score(y_domain, scores))
+
+
+def compute_energy_ood_fpr95(
+    known_logits: np.ndarray,
+    unknown_logits: np.ndarray,
+    temperature: float = 1.0,
+) -> float:
+    """Computes FPR@95 (unknown accepted at 95% known TPR) using -E(x) as the ID score."""
+    known_scores = -compute_energy_score(known_logits, temperature=temperature)
+    unknown_scores = -compute_energy_score(unknown_logits, temperature=temperature)
+    y_domain = np.concatenate([np.ones_like(known_scores), np.zeros_like(unknown_scores)])
+    scores = np.concatenate([known_scores, unknown_scores])
+    if len(known_scores) == 0 or len(unknown_scores) == 0 or len(np.unique(y_domain)) < 2:
+        raise ValueError("Both known and unknown samples are required to compute energy FPR@95.")
+    fpr, tpr, _ = roc_curve(y_domain, scores)
+    idxs = np.where(tpr >= 0.95)[0]
+    if len(idxs) == 0:
+        return float(fpr[-1])
+    return float(fpr[idxs[0]])
 
 
 def compute_nll(probs: np.ndarray, targets: np.ndarray) -> float:
@@ -498,6 +520,82 @@ def select_rejection_thresholds(
     }
 
 
+def select_energy_operating_points(
+    val_known_energy: np.ndarray,
+    val_known_correct: np.ndarray,
+    val_unknown_energy: np.ndarray,
+) -> Dict[str, Dict[str, Any]]:
+    """
+    Selects Energy OOD operating points strictly on field_val (known) and unknown_val (unknown),
+    where higher score (-E(x) = T * logsumexp(logits / T)) indicates in-distribution:
+      (a) youden_j: Maximises Youden's J = TPR (known coverage) + TNR (unknown rejection) - 1
+      (b) keep_90_known: Highest threshold maintaining >= 90% coverage on field_val
+    """
+    sk = np.sort(np.asarray(val_known_energy, dtype=np.float64))
+    su = np.sort(np.asarray(val_unknown_energy, dtype=np.float64))
+    all_scores = np.unique(np.concatenate([sk, su]))
+
+    tpr_all = 1.0 - np.searchsorted(sk, all_scores, side="left") / max(1, len(sk))
+    tnr_all = np.searchsorted(su, all_scores, side="left") / max(1, len(su))
+    j_all = tpr_all + tnr_all - 1.0
+    best_a_idx = int(np.argmax(j_all))
+    best_tau_a = float(all_scores[best_a_idx])
+
+    valid_b_mask = tpr_all >= 0.90
+    if np.any(valid_b_mask):
+        best_tau_b = float(np.max(all_scores[valid_b_mask]))
+    else:
+        best_tau_b = float(all_scores[0])
+
+    acc_mask_b = val_known_energy >= best_tau_b
+    val_b_cov = float(np.mean(acc_mask_b))
+    val_b_acc = float(np.mean(val_known_correct[acc_mask_b])) if np.any(acc_mask_b) else 0.0
+
+    return {
+        "youden_j": {
+            "name": "Maximum Youden J (Energy Known vs Unknown)",
+            "threshold": best_tau_a,
+            "val_metric_name": "Youden J",
+            "val_metric_val": float(j_all[best_a_idx]),
+            "val_known_coverage": float(tpr_all[best_a_idx]),
+            "val_unknown_rejection": float(tnr_all[best_a_idx]),
+        },
+        "keep_90_known": {
+            "name": "Keep >= 90% Known Images (Energy)",
+            "threshold": best_tau_b,
+            "val_metric_name": "Coverage",
+            "val_metric_val": val_b_cov,
+            "val_known_coverage": val_b_cov,
+            "val_accepted_accuracy": val_b_acc,
+        },
+    }
+
+
+def evaluate_energy_operating_points_on_test(
+    thresholds: Dict[str, Dict[str, Any]],
+    test_known_energy: np.ndarray,
+    test_known_correct: np.ndarray,
+    test_unknown_energy: np.ndarray,
+) -> Dict[str, Dict[str, Any]]:
+    """Evaluates validation-chosen Energy operating points on held-out field_test and unknown_test."""
+    evaluated_points: Dict[str, Dict[str, Any]] = {}
+    for key, op in thresholds.items():
+        tau = float(op["threshold"])
+        accepted_k = test_known_energy >= tau
+        n_accepted = int(np.sum(accepted_k))
+        cov_k = float(np.mean(accepted_k))
+        acc_k = float(np.mean(test_known_correct[accepted_k])) if n_accepted > 0 else 0.0
+        rej_u = float(np.mean(test_unknown_energy < tau))
+        evaluated_points[key] = {
+            **op,
+            "test_known_coverage": cov_k,
+            "test_accepted_accuracy": acc_k,
+            "test_unknown_rejection": rej_u,
+            "test_accepted_samples": n_accepted,
+        }
+    return evaluated_points
+
+
 def evaluate_operating_points_on_test(
     thresholds: Dict[str, Dict[str, Any]],
     cal_test_known_probs: np.ndarray,
@@ -700,7 +798,10 @@ def print_summary_tables(
     risk_table: List[Dict[str, Any]],
     auroc: float,
     energy_auroc: Optional[float] = None,
+    energy_fpr95: Optional[float] = None,
     weights: Optional[List[float]] = None,
+    energy_operating_points: Optional[Dict[str, Dict[str, Any]]] = None,
+    combined_msp_or_energy: Optional[Dict[str, Any]] = None,
 ) -> None:
     """Prints all formatted results tables to stdout."""
     print("\n" + "=" * 90)
@@ -731,6 +832,8 @@ def print_summary_tables(
 
     print("\n" + "=" * 105)
     energy_str = f" | Energy AUROC = {energy_auroc:.4f}" if energy_auroc is not None else ""
+    if energy_fpr95 is not None:
+        energy_str += f" | Energy FPR@95 = {energy_fpr95 * 100:.2f}%"
     print(
         f" 2. OUT-OF-DOMAIN UNKNOWN HANDLING (MSP AUROC on Test = {auroc:.4f}{energy_str})"
     )
@@ -751,6 +854,34 @@ def print_summary_tables(
         print(row)
     print(sep_op)
     print("Note: Thresholds chosen strictly on field_val and unknown_val. Evaluated on field_test and unknown_test.")
+
+    if energy_operating_points:
+        print("\n" + "=" * 105)
+        print(" 2b. ENERGY OOD OPERATING POINTS (T * logsumexp(logits / T), higher = known)")
+        print("=" * 105)
+        print(op_hdr)
+        print(sep_op)
+        for op in energy_operating_points.values():
+            row = (
+                f"{op['name']:<32} | "
+                f"{op['threshold']:>9.4f} | "
+                f"{op.get('val_known_coverage', 0.0)*100:>12.1f}% | "
+                f"{op['test_known_coverage']*100:>13.1f}% | "
+                f"{op['test_accepted_accuracy']*100:>14.2f}% | "
+                f"{op['test_unknown_rejection']*100:>13.1f}%"
+            )
+            print(row)
+        print(sep_op)
+        if combined_msp_or_energy is not None:
+            cm = combined_msp_or_energy
+            print(
+                f"Combined Gate (MSP < {cm['msp_uncertain_threshold']:.4f} OR "
+                f"Energy < {cm['energy_threshold']:.4f}): "
+                f"Test Known Cov = {cm['test_known_coverage']*100:.2f}% "
+                f"({cm['test_accepted_samples']}/{cm['test_known_total']}), "
+                f"Test Acc = {cm['test_accepted_accuracy']*100:.2f}%, "
+                f"Test Unk. Rej. = {cm['test_unknown_rejection']*100:.2f}%"
+            )
 
     print("\n" + "=" * 95)
     print(" 3. RISK-COVERAGE CURVE (field_test with group_id Cluster Bootstrap 95% CIs)")
@@ -838,6 +969,9 @@ def main() -> None:
     test_member_probs, test_meta = load_eval_members_data(eval_dirs, "field_test")
     other_member_probs, other_meta = load_eval_members_data(eval_dirs, "other_pool")
 
+    val_member_logits = load_eval_members_logits(
+        eval_dirs, "field_val", expected_shapes=[p.shape for p in val_member_probs]
+    )
     test_member_logits = load_eval_members_logits(
         eval_dirs, "field_test", expected_shapes=[p.shape for p in test_member_probs]
     )
@@ -926,19 +1060,70 @@ def main() -> None:
     auroc = float(roc_auc_score(y_test_domain, scores_test_domain))
 
     energy_auroc: Optional[float] = None
+    energy_fpr95: Optional[float] = None
+    energy_operating_points: Optional[Dict[str, Dict[str, Any]]] = None
+    energy_threshold: Optional[float] = None
+    combined_msp_or_energy: Optional[Dict[str, Any]] = None
     if test_member_logits is not None and other_member_logits is not None:
         test_raw_logits = combine_member_arrays(test_member_logits, weights=optimized_weights)
         other_raw_logits = combine_member_arrays(other_member_logits, weights=optimized_weights)
-        _, u_test_raw_logits, _, _ = split_other_pool_by_group(
+        u_val_raw_logits, u_test_raw_logits, _, _ = split_other_pool_by_group(
             other_raw_logits, other_meta, seed=args.seed
         )
-        energy_auroc = compute_energy_ood_auroc(
-            test_raw_logits, u_test_raw_logits, temperature=T_opt
-        )
+        if len(test_raw_logits) > 0 and len(u_test_raw_logits) > 0:
+            energy_auroc = compute_energy_ood_auroc(
+                test_raw_logits, u_test_raw_logits, temperature=T_opt
+            )
+            energy_fpr95 = compute_energy_ood_fpr95(
+                test_raw_logits, u_test_raw_logits, temperature=T_opt
+            )
+        if (
+            val_member_logits is not None
+            and len(u_val_raw_logits) > 0
+            and len(test_raw_logits) > 0
+            and len(u_test_raw_logits) > 0
+        ):
+            val_raw_logits = combine_member_arrays(val_member_logits, weights=optimized_weights)
+            val_known_energy = -compute_energy_score(val_raw_logits, temperature=T_opt)
+            val_unknown_energy = -compute_energy_score(u_val_raw_logits, temperature=T_opt)
+            test_known_energy = -compute_energy_score(test_raw_logits, temperature=T_opt)
+            test_unknown_energy = -compute_energy_score(u_test_raw_logits, temperature=T_opt)
+            val_energy_ops = select_energy_operating_points(
+                val_known_energy=val_known_energy,
+                val_known_correct=(np.argmax(val_cal_probs, axis=1) == val_targets),
+                val_unknown_energy=val_unknown_energy,
+            )
+            energy_operating_points = evaluate_energy_operating_points_on_test(
+                thresholds=val_energy_ops,
+                test_known_energy=test_known_energy,
+                test_known_correct=(np.argmax(test_cal_probs, axis=1) == test_targets),
+                test_unknown_energy=test_unknown_energy,
+            )
+            energy_threshold = float(energy_operating_points["keep_90_known"]["threshold"])
+            msp_unc_th = float(test_eval_points["keep_90_known"]["threshold"])
+            comb_known_acc_mask = (test_known_conf >= msp_unc_th) & (
+                test_known_energy >= energy_threshold
+            )
+            comb_unk_rej_mask = (test_unknown_conf < msp_unc_th) | (
+                test_unknown_energy < energy_threshold
+            )
+            n_comb_acc = int(np.sum(comb_known_acc_mask))
+            test_cal_correct = np.argmax(test_cal_probs, axis=1) == test_targets
+            combined_msp_or_energy = {
+                "msp_uncertain_threshold": msp_unc_th,
+                "energy_threshold": energy_threshold,
+                "test_known_total": int(len(test_targets)),
+                "test_accepted_samples": n_comb_acc,
+                "test_known_coverage": float(np.mean(comb_known_acc_mask)),
+                "test_accepted_accuracy": (
+                    float(np.mean(test_cal_correct[comb_known_acc_mask])) if n_comb_acc > 0 else 0.0
+                ),
+                "test_unknown_rejection": float(np.mean(comb_unk_rej_mask)),
+            }
     else:
         logger.warning(
             "Raw logits_<set>.npy not found across all eval dirs; "
-            "setting energy_auroc_known_vs_unknown=None."
+            "setting energy_auroc_known_vs_unknown=None and energy_fpr95=None."
         )
 
     # Risk-coverage curve with group_id cluster bootstrap
@@ -957,7 +1142,10 @@ def main() -> None:
         risk_table=risk_table,
         auroc=auroc,
         energy_auroc=energy_auroc,
+        energy_fpr95=energy_fpr95,
         weights=optimized_weights,
+        energy_operating_points=energy_operating_points,
+        combined_msp_or_energy=combined_msp_or_energy,
     )
 
     # 6. Step 5: Save outputs
@@ -972,6 +1160,10 @@ def main() -> None:
         "operating_points": test_eval_points,
         "auroc_known_vs_unknown": auroc,
         "energy_auroc_known_vs_unknown": energy_auroc,
+        "energy_fpr95": energy_fpr95,
+        "energy_threshold": energy_threshold,
+        "energy_operating_points": energy_operating_points,
+        "combined_msp_or_energy": combined_msp_or_energy,
         "other_pool_split": {
             "unknown_val_samples": len(u_val_probs),
             "unknown_test_samples": len(u_test_probs),

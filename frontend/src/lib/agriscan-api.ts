@@ -1,5 +1,27 @@
 export type Tier = "confident" | "uncertain" | "not_recognised";
 
+export const CROPS = [
+  "Apple",
+  "Blueberry",
+  "Cherry (including sour)",
+  "Corn (maize)",
+  "Grape",
+  "Orange",
+  "Peach",
+  "Pepper, bell",
+  "Potato",
+  "Raspberry",
+  "Soybean",
+  "Squash",
+  "Strawberry",
+  "Tomato",
+] as const;
+
+export interface CropCandidate {
+  crop: string;
+  probability: number; // 0..1
+}
+
 export interface Differential {
   label: string;
   confidence: number; // 0..1
@@ -28,6 +50,9 @@ export interface Diagnosis {
   tier: Tier;
   status: string;
   rejectionReason?: string;
+  cropFilter?: string | null;
+  needsCropConfirmation?: boolean;
+  candidateCrops?: CropCandidate[];
   latencyMs: number;
   top3: Differential[];
   gradcam: string | null; // image src
@@ -234,6 +259,18 @@ export function normalizeDiagnosis(r: Raw): Diagnosis {
 
   const rawDisease = str(r["disease"] ?? r["condition"]).trim();
   const rawCrop = str(r["crop"]).trim();
+  const rawCropFilter = typeof r["crop_filter"] === "string" && r["crop_filter"].trim() ? r["crop_filter"].trim() : null;
+  const needsCropConfirmation = Boolean(r["needs_crop_confirmation"]);
+  const rawCandidates = r["candidate_crops"];
+  const candidateCrops: CropCandidate[] = Array.isArray(rawCandidates)
+    ? rawCandidates
+        .map((c) => {
+          const obj = (c && typeof c === "object" ? c : {}) as Raw;
+          const cName = str(obj["crop"]).trim();
+          return cName ? { crop: cName, probability: pct(obj["probability"] ?? obj["confidence"]) } : null;
+        })
+        .filter((x): x is CropCandidate => x !== null)
+    : [];
 
   return {
     crop: rawCrop || split.crop || "Unknown crop",
@@ -242,6 +279,9 @@ export function normalizeDiagnosis(r: Raw): Diagnosis {
     tier: normalizeTier(r["tier"] ?? r["confidence_tier"] ?? r["status"], confidence),
     status,
     ...(rejectionReason ? { rejectionReason } : {}),
+    cropFilter: rawCropFilter,
+    needsCropConfirmation,
+    candidateCrops,
     latencyMs: Math.round(num(r["latency_ms"] ?? r["latency"] ?? r["inference_ms"] ?? r["inference_latency_ms"])),
     top3,
     gradcam: imgSrc(r["gradcam"] ?? r["gradcam_image"] ?? r["heatmap"] ?? r["gradcam_url"]),
@@ -271,10 +311,13 @@ export async function checkHealth(): Promise<boolean> {
   }
 }
 
-export async function predict(file: File): Promise<Diagnosis> {
+export async function predict(file: File, crop?: string | null): Promise<Diagnosis> {
   const fd = new FormData();
   fd.append("image", file);
   fd.append("gradcam", "true");
+  if (crop && crop.trim() && crop.trim().toLowerCase() !== "auto") {
+    fd.append("crop", crop.trim());
+  }
   const res = await fetch(`${API_BASE_URL}/predict`, { method: "POST", body: fd });
   if (!res.ok) throw new Error(`Scan failed (${res.status})`);
   return normalizeDiagnosis((await res.json()) as Raw);

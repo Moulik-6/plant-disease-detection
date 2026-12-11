@@ -155,7 +155,11 @@ Stage-III trains Regime B v2 models on `data/manifest_v2.csv` (`75,425` rows aft
 | **[`b_v2_ablation_no_phone.json`](../results/stage3/b_v2_ablation_no_phone.json)** | **0.9264** | 0.0568 &rarr; **0.0563** | 0.9372 &rarr; **0.9269** | 0.6799 | `0.8550` &rarr; 54.76% / 91.18% / 72.82% | `0.4792` &rarr; 91.23% / 77.86% / 25.25% |
 | **[`b_v2_ablation_no_ema_cutmix.json`](../results/stage3/b_v2_ablation_no_ema_cutmix.json)** | **1.0140** | 0.0421 &rarr; 0.0434 | 1.0687 &rarr; 1.0695 | 0.6759 | `0.7969` &rarr; 56.61% / 87.77% / 69.28% | `0.4590` &rarr; 91.04% / 75.72% / 26.14% |
 
-*(Note: `acc_90_max_cov` on `b_v2_ensemble.json` is threshold `0.7817` &rarr; `59.72%` coverage / `92.02%` accepted accuracy / `75.60%` unknown rejected; on `b_v2_ensemble_tta.json` it is `0.7898` &rarr; `59.59%` coverage / `92.22%` accepted accuracy / `75.77%` unknown rejected. `energy_auroc_known_vs_unknown` is `null` in all Stage-III JSONs above because `calibrate.py` ran on `probs_*.npy`.)*
+*(Note: `acc_90_max_cov` on `b_v2_ensemble.json` is threshold `0.7817` &rarr; `59.72%` coverage / `92.02%` accepted accuracy / `75.60%` unknown rejected; on `b_v2_ensemble_tta.json` it is `0.7898` &rarr; `59.59%` coverage / `92.22%` accepted accuracy / `75.77%` unknown rejected. `ml/analysis/calibrate.py` now supports `torch.logsumexp` energy OOD metrics `energy_auroc_known_vs_unknown` and `energy_fpr95`, which remain `null` in the current Stage-III JSONs pending re-evaluation of `logits_*.npy` on AWS EC2.)*
+
+### 6.3 Production Serving Audit & ONNX Status (`dev/v2-improvements`)
+- **4-Layer Production Audit ([`production_audit.json`](../results/stage3/production_audit.json))**: Run via `scripts/audit_production.py` on CPU (`batch_size=32`); verified `0.0` transform tensor diff (`Resize((224,224))`), exact `0..37` index parity across `.pth`/`.onnx`/`unified_classes.yaml`/`ipm_cards.yaml`, `99.03%` Top-1 on `pv_clean_test` (`1,342` images, `0` confident misclassifications, `2` `Potato <-> Tomato` uncertain cross-crop errors), `0.00%` perturbation flip rate across 14 crops (`168` trials), and `0` false rejections / `0` false passes across the 22-case gate stress suite after `plant_gate` hardening.
+- **ONNX Export & CPU Benchmark**: `scripts/export_onnx.py` exports static `(1, 3, 224, 224)` models to `runs/onnx/` for `APP_BACKEND=onnx`; running `scripts/benchmark_onnx_vs_pytorch.py` locally to record CPU latency speedup remains pending on `dev/v2-improvements`.
 
 ---
 

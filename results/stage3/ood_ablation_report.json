@@ -1,0 +1,1141 @@
+{
+  "timestamp_utc": "2026-12-11T06:54:15.004874+00:00",
+  "config": {
+    "run_dirs": [
+      "C:\\Major Project\\plant-disease-detection\\runs\\b_v2_resnet50\\20261201_135846",
+      "C:\\Major Project\\plant-disease-detection\\runs\\b_v2_efficientnet_v2_s\\20261201_131239",
+      "C:\\Major Project\\plant-disease-detection\\runs\\b_v2_vit_b_16\\20261201_142739"
+    ],
+    "model_names": [
+      "resnet50",
+      "efficientnet_v2_s",
+      "vit_b_16"
+    ],
+    "weights": [
+      0.23103831256354718,
+      0.3035288108202008,
+      0.46543287661625204
+    ],
+    "temperature": 0.8220114681818518,
+    "confident_threshold": 0.7857890243832505,
+    "uncertain_threshold": 0.43254680336411044,
+    "seed": 42,
+    "n_train_ref": 7600,
+    "n_field_val": 1477,
+    "n_field_test": 1574,
+    "n_other_pool": 10970,
+    "n_unknown_val": 5469,
+    "n_unknown_test": 5501
+  },
+  "leakage_and_evaluation_protocol": "All reference statistics (train class means, Ledoit-Wolf shrinkage covariances, ViM PCA principal subspace/alpha, ReAct activation clip percentiles, Cosine kNN bank, and z-score normalizers) are fitted strictly on eval_train_ref (train) and/or field_val. Threshold-free AUROC, AUPR (OOD as positive), FPR@95% TPR, and test max Youden-J are evaluated on field_test (known=1, N=1,574) vs. other_pool (unknown=0, N=10,970), where other_pool is used only at test time; val_tuned_youden_j additionally picks thresholds on (field_val, unknown_val) and evaluates on (field_test, unknown_test).",
+  "feature_to_logit_reconstruction_max_abs_diff": {
+    "resnet50": 0.0004639625549316406,
+    "efficientnet_v2_s": 0.0002970695495605469,
+    "vit_b_16": 0.0004194974899291992
+  },
+  "ood_scorers": [
+    {
+      "id": "calibrated_msp",
+      "name": "Calibrated MSP (baseline)",
+      "category": "zero_cost_logit_prob",
+      "ensemble": {
+        "n_known": 1574,
+        "n_unknown": 10970,
+        "auroc": 0.7440219890448595,
+        "aupr_ood": 0.9450618353867163,
+        "fpr95": 0.8011850501367366,
+        "youden_j": {
+          "j": 0.3703746732164306,
+          "threshold": 0.7315630442371578,
+          "known_tpr": 0.6664548919949174,
+          "unknown_rejection": 0.7039197812215132
+        },
+        "val_tuned_youden_j": {
+          "threshold": 0.785789019138819,
+          "val_j": 0.350182037910978,
+          "test_known_tpr": 0.5933926302414231,
+          "test_unknown_rejection": 0.7594982730412653,
+          "test_j": 0.35289090328268835,
+          "n_unknown_val": 5469,
+          "n_unknown_test": 5501
+        }
+      },
+      "per_model": {
+        "resnet50": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.702794672776279,
+          "aupr_ood": 0.9349950262374721,
+          "fpr95": 0.8251595259799454,
+          "youden_j": {
+            "j": 0.30595849370872863,
+            "threshold": 0.8375316823536995,
+            "known_tpr": 0.5965692503176621,
+            "unknown_rejection": 0.7093892433910666
+          },
+          "val_tuned_youden_j": {
+            "threshold": 0.834083891042001,
+            "val_j": 0.27896955487277153,
+            "test_known_tpr": 0.5984752223634053,
+            "test_unknown_rejection": 0.7138702054171969,
+            "test_j": 0.31234542778060226,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        },
+        "efficientnet_v2_s": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.67629610153138,
+          "aupr_ood": 0.9297440533594599,
+          "fpr95": 0.8224247948951686,
+          "youden_j": {
+            "j": 0.28034097845689815,
+            "threshold": 0.8867963257994691,
+            "known_tpr": 0.5762388818297332,
+            "unknown_rejection": 0.7041020966271649
+          },
+          "val_tuned_youden_j": {
+            "threshold": 0.8930159448717251,
+            "val_j": 0.2898069045037871,
+            "test_known_tpr": 0.5616264294790343,
+            "test_unknown_rejection": 0.7156880567169606,
+            "test_j": 0.27731448619599486,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        },
+        "vit_b_16": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.721899798341092,
+          "aupr_ood": 0.9412580281266443,
+          "fpr95": 0.8162260711030082,
+          "youden_j": {
+            "j": 0.3242811919767323,
+            "threshold": 0.8125340631948734,
+            "known_tpr": 0.5965692503176621,
+            "unknown_rejection": 0.7277119416590703
+          },
+          "val_tuned_youden_j": {
+            "threshold": 0.7553056687113715,
+            "val_j": 0.29668706971886727,
+            "test_known_tpr": 0.6486658195679796,
+            "test_unknown_rejection": 0.6682421377931286,
+            "test_j": 0.3169079573611082,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        }
+      }
+    },
+    {
+      "id": "maxlogit_weighted_sum",
+      "name": "MaxLogit (weighted sum)",
+      "category": "zero_cost_logit_prob",
+      "ensemble": {
+        "n_known": 1574,
+        "n_unknown": 10970,
+        "auroc": 0.7808180795724506,
+        "aupr_ood": 0.9562969344423231,
+        "fpr95": 0.6984503190519599,
+        "youden_j": {
+          "j": 0.43205392088160044,
+          "threshold": 4.568405950734052,
+          "known_tpr": 0.716010165184244,
+          "unknown_rejection": 0.7160437556973565
+        },
+        "val_tuned_youden_j": {
+          "threshold": 4.538849653391293,
+          "val_j": 0.41217990785263103,
+          "test_known_tpr": 0.7217280813214739,
+          "test_unknown_rejection": 0.7096891474277404,
+          "test_j": 0.4314172287492143,
+          "n_unknown_val": 5469,
+          "n_unknown_test": 5501
+        }
+      },
+      "per_model": {
+        "resnet50": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.7435280637154119,
+          "aupr_ood": 0.9474249294171825,
+          "fpr95": 0.7369188696444849,
+          "youden_j": {
+            "j": 0.3797721404917419,
+            "threshold": 3.3142757415771484,
+            "known_tpr": 0.7687420584498094,
+            "unknown_rejection": 0.6110300820419325
+          },
+          "val_tuned_youden_j": {
+            "threshold": 3.644380569458008,
+            "val_j": 0.3581694472185383,
+            "test_known_tpr": 0.6664548919949174,
+            "test_unknown_rejection": 0.7029630976186148,
+            "test_j": 0.3694179896135321,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        },
+        "efficientnet_v2_s": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.7062149109445999,
+          "aupr_ood": 0.9414582395062503,
+          "fpr95": 0.7492251595259799,
+          "youden_j": {
+            "j": 0.3319294043243732,
+            "threshold": 4.577909469604492,
+            "known_tpr": 0.7236340533672173,
+            "unknown_rejection": 0.6082953509571558
+          },
+          "val_tuned_youden_j": {
+            "threshold": 4.789977550506592,
+            "val_j": 0.31305457373887885,
+            "test_known_tpr": 0.6454891994917408,
+            "test_unknown_rejection": 0.6836938738411198,
+            "test_j": 0.32918307333286057,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        },
+        "vit_b_16": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.7630546633477695,
+          "aupr_ood": 0.9524639384257081,
+          "fpr95": 0.7418413855970829,
+          "youden_j": {
+            "j": 0.41159347602737745,
+            "threshold": 5.0652008056640625,
+            "known_tpr": 0.704574332909784,
+            "unknown_rejection": 0.7070191431175934
+          },
+          "val_tuned_youden_j": {
+            "threshold": 4.890661239624023,
+            "val_j": 0.3886325250723812,
+            "test_known_tpr": 0.747141041931385,
+            "test_unknown_rejection": 0.6562443192146883,
+            "test_j": 0.40338536114607326,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        }
+      }
+    },
+    {
+      "id": "maxlogit_of_weighted_logits",
+      "name": "MaxLogit (max weighted)",
+      "category": "zero_cost_logit_prob",
+      "ensemble": {
+        "n_known": 1574,
+        "n_unknown": 10970,
+        "auroc": 0.7828779888317335,
+        "aupr_ood": 0.9565247052436239,
+        "fpr95": 0.6969006381039198,
+        "youden_j": {
+          "j": 0.4422596454000109,
+          "threshold": 4.300149365966543,
+          "known_tpr": 0.758576874205845,
+          "unknown_rejection": 0.683682771194166
+        },
+        "val_tuned_youden_j": {
+          "threshold": 4.4778581725211914,
+          "val_j": 0.41775883842369743,
+          "test_known_tpr": 0.7007623888182973,
+          "test_unknown_rejection": 0.737138702054172,
+          "test_j": 0.4379010908724693,
+          "n_unknown_val": 5469,
+          "n_unknown_test": 5501
+        }
+      },
+      "per_model": {
+        "resnet50": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.7435280637154119,
+          "aupr_ood": 0.9474249294171825,
+          "fpr95": 0.7369188696444849,
+          "youden_j": {
+            "j": 0.3797721404917419,
+            "threshold": 3.3142757415771484,
+            "known_tpr": 0.7687420584498094,
+            "unknown_rejection": 0.6110300820419325
+          },
+          "val_tuned_youden_j": {
+            "threshold": 3.644380569458008,
+            "val_j": 0.3581694472185383,
+            "test_known_tpr": 0.6664548919949174,
+            "test_unknown_rejection": 0.7029630976186148,
+            "test_j": 0.3694179896135321,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        },
+        "efficientnet_v2_s": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.7062149109445999,
+          "aupr_ood": 0.9414582395062503,
+          "fpr95": 0.7492251595259799,
+          "youden_j": {
+            "j": 0.3319294043243732,
+            "threshold": 4.577909469604492,
+            "known_tpr": 0.7236340533672173,
+            "unknown_rejection": 0.6082953509571558
+          },
+          "val_tuned_youden_j": {
+            "threshold": 4.789977550506592,
+            "val_j": 0.31305457373887885,
+            "test_known_tpr": 0.6454891994917408,
+            "test_unknown_rejection": 0.6836938738411198,
+            "test_j": 0.32918307333286057,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        },
+        "vit_b_16": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.7630546633477695,
+          "aupr_ood": 0.9524639384257081,
+          "fpr95": 0.7418413855970829,
+          "youden_j": {
+            "j": 0.41159347602737745,
+            "threshold": 5.0652008056640625,
+            "known_tpr": 0.704574332909784,
+            "unknown_rejection": 0.7070191431175934
+          },
+          "val_tuned_youden_j": {
+            "threshold": 4.890661239624023,
+            "val_j": 0.3886325250723812,
+            "test_known_tpr": 0.747141041931385,
+            "test_unknown_rejection": 0.6562443192146883,
+            "test_j": 0.40338536114607326,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        }
+      }
+    },
+    {
+      "id": "energy",
+      "name": "Energy (T*logsumexp)",
+      "category": "zero_cost_logit_prob",
+      "ensemble": {
+        "n_known": 1574,
+        "n_unknown": 10970,
+        "auroc": 0.7937230334781586,
+        "aupr_ood": 0.9594316046057325,
+        "fpr95": 0.687693710118505,
+        "youden_j": {
+          "j": 0.4654331612495207,
+          "threshold": 4.632786624865762,
+          "known_tpr": 0.7541296060991105,
+          "unknown_rejection": 0.7113035551504102
+        },
+        "val_tuned_youden_j": {
+          "threshold": 4.7289805283623085,
+          "val_j": 0.44133667536838705,
+          "test_known_tpr": 0.7141041931385006,
+          "test_unknown_rejection": 0.7467733139429195,
+          "test_j": 0.46087750708142006,
+          "n_unknown_val": 5469,
+          "n_unknown_test": 5501
+        }
+      },
+      "per_model": {
+        "resnet50": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.750604165918602,
+          "aupr_ood": 0.9499506858904365,
+          "fpr95": 0.7373746581586144,
+          "youden_j": {
+            "j": 0.40064505368111486,
+            "threshold": 3.722778401971776,
+            "known_tpr": 0.7484116899618806,
+            "unknown_rejection": 0.6522333637192343
+          },
+          "val_tuned_youden_j": {
+            "threshold": 3.829353592213671,
+            "val_j": 0.3800823327097657,
+            "test_known_tpr": 0.704574332909784,
+            "test_unknown_rejection": 0.69369205598982,
+            "test_j": 0.398266388899604,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        },
+        "efficientnet_v2_s": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.71571833312291,
+          "aupr_ood": 0.9445971496479892,
+          "fpr95": 0.7238833181403829,
+          "youden_j": {
+            "j": 0.3513092771205749,
+            "threshold": 4.7518303185796125,
+            "known_tpr": 0.752858958068615,
+            "unknown_rejection": 0.5984503190519599
+          },
+          "val_tuned_youden_j": {
+            "threshold": 4.8043466753831785,
+            "val_j": 0.3291863674780225,
+            "test_known_tpr": 0.7166454891994918,
+            "test_unknown_rejection": 0.6249772768587529,
+            "test_j": 0.3416227660582447,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        },
+        "vit_b_16": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.7738818123587605,
+          "aupr_ood": 0.9556507473111358,
+          "fpr95": 0.7243391066545123,
+          "youden_j": {
+            "j": 0.42953208415234345,
+            "threshold": 5.343718108723071,
+            "known_tpr": 0.7090216010165185,
+            "unknown_rejection": 0.720510483135825
+          },
+          "val_tuned_youden_j": {
+            "threshold": 5.266478377327133,
+            "val_j": 0.4102874167477849,
+            "test_known_tpr": 0.7331639135959339,
+            "test_unknown_rejection": 0.6929649154699146,
+            "test_j": 0.4261288290658485,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        }
+      }
+    },
+    {
+      "id": "neg_entropy",
+      "name": "Negative Entropy",
+      "category": "zero_cost_logit_prob",
+      "ensemble": {
+        "n_known": 1574,
+        "n_unknown": 10970,
+        "auroc": 0.7731815659897213,
+        "aupr_ood": 0.9545327194803582,
+        "fpr95": 0.6972652689152233,
+        "youden_j": {
+          "j": 0.42455837162458776,
+          "threshold": -1.1866910014136216,
+          "known_tpr": 0.7623888182973316,
+          "unknown_rejection": 0.6621695533272561
+        },
+        "val_tuned_youden_j": {
+          "threshold": -1.1366618328001823,
+          "val_j": 0.3946315002773681,
+          "test_known_tpr": 0.7363405336721728,
+          "test_unknown_rejection": 0.690238138520269,
+          "test_j": 0.42657867219244183,
+          "n_unknown_val": 5469,
+          "n_unknown_test": 5501
+        }
+      },
+      "per_model": {
+        "resnet50": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.7229753318221463,
+          "aupr_ood": 0.943254416898974,
+          "fpr95": 0.7590701914311759,
+          "youden_j": {
+            "j": 0.3302973687045297,
+            "threshold": -1.2331346475286966,
+            "known_tpr": 0.8049555273189326,
+            "unknown_rejection": 0.525341841385597
+          },
+          "val_tuned_youden_j": {
+            "threshold": -0.9530583730901834,
+            "val_j": 0.3087855436309757,
+            "test_known_tpr": 0.6804320203303685,
+            "test_unknown_rejection": 0.6478822032357753,
+            "test_j": 0.3283142235661438,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        },
+        "efficientnet_v2_s": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.6910719311880964,
+          "aupr_ood": 0.9368933245510214,
+          "fpr95": 0.7781221513217866,
+          "youden_j": {
+            "j": 0.29427524993079196,
+            "threshold": -0.7359065293043372,
+            "known_tpr": 0.6416772554002541,
+            "unknown_rejection": 0.6525979945305378
+          },
+          "val_tuned_youden_j": {
+            "threshold": -0.6361569717655262,
+            "val_j": 0.2945909318640066,
+            "test_known_tpr": 0.5775095298602287,
+            "test_unknown_rejection": 0.7000545355389929,
+            "test_j": 0.2775640653992216,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        },
+        "vit_b_16": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.7528538036622926,
+          "aupr_ood": 0.9507867568817483,
+          "fpr95": 0.7342752962625342,
+          "youden_j": {
+            "j": 0.38532951714216546,
+            "threshold": -0.9428456808640286,
+            "known_tpr": 0.6861499364675985,
+            "unknown_rejection": 0.699179580674567
+          },
+          "val_tuned_youden_j": {
+            "threshold": -1.0708365577955372,
+            "val_j": 0.3717063233120562,
+            "test_known_tpr": 0.7312579415501906,
+            "test_unknown_rejection": 0.6467914924559172,
+            "test_j": 0.3780494340061078,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        }
+      }
+    },
+    {
+      "id": "neg_jsd",
+      "name": "Neg. Disagreement (-JSD)",
+      "category": "zero_cost_disagreement",
+      "ensemble": {
+        "n_known": 1574,
+        "n_unknown": 10970,
+        "auroc": 0.7547262431096012,
+        "aupr_ood": 0.9450139975047958,
+        "fpr95": 0.8372835004557885,
+        "youden_j": {
+          "j": 0.4143154658830425,
+          "threshold": -0.08274958624532491,
+          "known_tpr": 0.6658195679796697,
+          "unknown_rejection": 0.7484958979033729
+        },
+        "val_tuned_youden_j": {
+          "threshold": -0.09435549785049802,
+          "val_j": 0.4035260970524702,
+          "test_known_tpr": 0.6880559085133418,
+          "test_unknown_rejection": 0.7275040901654245,
+          "test_j": 0.41555999867876625,
+          "n_unknown_val": 5469,
+          "n_unknown_test": 5501
+        }
+      },
+      "per_model": {}
+    },
+    {
+      "id": "fusion_z_msp_neg_jsd",
+      "name": "Fusion: z(MSP) + z(-JSD)",
+      "category": "zero_cost_fusion",
+      "ensemble": {
+        "n_known": 1574,
+        "n_unknown": 10970,
+        "auroc": 0.7572469794599803,
+        "aupr_ood": 0.9474975801689648,
+        "fpr95": 0.8002734731084776,
+        "youden_j": {
+          "j": 0.400482776753975,
+          "threshold": -0.7187495746182931,
+          "known_tpr": 0.7229987293519695,
+          "unknown_rejection": 0.6774840474020054
+        },
+        "val_tuned_youden_j": {
+          "threshold": -0.28764954204408455,
+          "val_j": 0.3790436723859836,
+          "test_known_tpr": 0.6670902160101652,
+          "test_unknown_rejection": 0.7295037265951645,
+          "test_j": 0.39659394260532965,
+          "n_unknown_val": 5469,
+          "n_unknown_test": 5501
+        }
+      },
+      "per_model": {}
+    },
+    {
+      "id": "fusion_z_energy_neg_jsd",
+      "name": "Fusion: z(Energy) + z(-JSD)",
+      "category": "zero_cost_fusion",
+      "ensemble": {
+        "n_known": 1574,
+        "n_unknown": 10970,
+        "auroc": 0.7819712187217304,
+        "aupr_ood": 0.9539741407025296,
+        "fpr95": 0.758249772105743,
+        "youden_j": {
+          "j": 0.45267722180974096,
+          "threshold": -0.6984968186706353,
+          "known_tpr": 0.7318932655654383,
+          "unknown_rejection": 0.7207839562443026
+        },
+        "val_tuned_youden_j": {
+          "threshold": -0.47184009727561554,
+          "val_j": 0.43183819479597757,
+          "test_known_tpr": 0.6988564167725541,
+          "test_unknown_rejection": 0.7504090165424468,
+          "test_j": 0.4492654333150009,
+          "n_unknown_val": 5469,
+          "n_unknown_test": 5501
+        }
+      },
+      "per_model": {}
+    },
+    {
+      "id": "react_p90_energy",
+      "name": "ReAct (p90) + Energy",
+      "category": "feature_space",
+      "ensemble": {
+        "n_known": 1574,
+        "n_unknown": 10970,
+        "auroc": 0.8036888464438651,
+        "aupr_ood": 0.9611234652738674,
+        "fpr95": 0.6961713764813127,
+        "youden_j": {
+          "j": 0.48775127730821843,
+          "threshold": 3.7549306454114233,
+          "known_tpr": 0.716010165184244,
+          "unknown_rejection": 0.7717411121239744
+        },
+        "val_tuned_youden_j": {
+          "threshold": 3.6527289078752476,
+          "val_j": 0.46856789786911224,
+          "test_known_tpr": 0.7776365946632783,
+          "test_unknown_rejection": 0.7027813124886384,
+          "test_j": 0.4804179071519167,
+          "n_unknown_val": 5469,
+          "n_unknown_test": 5501
+        }
+      },
+      "per_model": {
+        "resnet50": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.7553772330451886,
+          "aupr_ood": 0.9482096679884512,
+          "fpr95": 0.7898814949863263,
+          "youden_j": {
+            "j": 0.3899830773311526,
+            "threshold": 2.4966442269695333,
+            "known_tpr": 0.6226175349428208,
+            "unknown_rejection": 0.7673655423883319
+          },
+          "val_tuned_youden_j": {
+            "threshold": 2.4594614463122433,
+            "val_j": 0.3772253359335742,
+            "test_known_tpr": 0.6740787801778907,
+            "test_unknown_rejection": 0.7182330485366297,
+            "test_j": 0.3923118287145204,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        },
+        "efficientnet_v2_s": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.7456812735205985,
+          "aupr_ood": 0.9499059402504125,
+          "fpr95": 0.7002734731084777,
+          "youden_j": {
+            "j": 0.3926543339290824,
+            "threshold": 3.569028198921669,
+            "known_tpr": 0.7204574332909784,
+            "unknown_rejection": 0.6721969006381039
+          },
+          "val_tuned_youden_j": {
+            "threshold": 3.5248733363172207,
+            "val_j": 0.37015514168428615,
+            "test_known_tpr": 0.764294790343075,
+            "test_unknown_rejection": 0.6286129794582803,
+            "test_j": 0.39290776980135533,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        },
+        "vit_b_16": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.7792010148968135,
+          "aupr_ood": 0.9563448811807231,
+          "fpr95": 0.7262534184138559,
+          "youden_j": {
+            "j": 0.4397723258187109,
+            "threshold": 4.913334653996691,
+            "known_tpr": 0.7020330368487929,
+            "unknown_rejection": 0.7377392889699179
+          },
+          "val_tuned_youden_j": {
+            "threshold": 4.814980499486742,
+            "val_j": 0.4189803475315352,
+            "test_known_tpr": 0.7420584498094028,
+            "test_unknown_rejection": 0.6964188329394656,
+            "test_j": 0.43847728274886844,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        }
+      }
+    },
+    {
+      "id": "react_p95_energy",
+      "name": "ReAct (p95) + Energy",
+      "category": "feature_space",
+      "ensemble": {
+        "n_known": 1574,
+        "n_unknown": 10970,
+        "auroc": 0.8023645694217452,
+        "aupr_ood": 0.9610028920265973,
+        "fpr95": 0.6883318140382862,
+        "youden_j": {
+          "j": 0.48833042408601945,
+          "threshold": 4.069414933278165,
+          "known_tpr": 0.7503176620076238,
+          "unknown_rejection": 0.7380127620783956
+        },
+        "val_tuned_youden_j": {
+          "threshold": 4.091781668061138,
+          "val_j": 0.4632739489506498,
+          "test_known_tpr": 0.7350698856416773,
+          "test_unknown_rejection": 0.7524086529721868,
+          "test_j": 0.48747853861386414,
+          "n_unknown_val": 5469,
+          "n_unknown_test": 5501
+        }
+      },
+      "per_model": {
+        "resnet50": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.764096229870306,
+          "aupr_ood": 0.9522756803796136,
+          "fpr95": 0.7649954421148587,
+          "youden_j": {
+            "j": 0.4350788045020554,
+            "threshold": 2.696143718982171,
+            "known_tpr": 0.7121982210927573,
+            "unknown_rejection": 0.7228805834092981
+          },
+          "val_tuned_youden_j": {
+            "threshold": 2.695116218763078,
+            "val_j": 0.4207489174225428,
+            "test_known_tpr": 0.7121982210927573,
+            "test_unknown_rejection": 0.724777313215779,
+            "test_j": 0.4369755343085363,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        },
+        "efficientnet_v2_s": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.7425909463142519,
+          "aupr_ood": 0.9497640814942553,
+          "fpr95": 0.702461257976299,
+          "youden_j": {
+            "j": 0.3849425312652388,
+            "threshold": 3.9453483211451736,
+            "known_tpr": 0.795425667090216,
+            "unknown_rejection": 0.5895168641750228
+          },
+          "val_tuned_youden_j": {
+            "threshold": 3.9440925378435048,
+            "val_j": 0.3607760018213076,
+            "test_known_tpr": 0.795425667090216,
+            "test_unknown_rejection": 0.5929830939829122,
+            "test_j": 0.38840876107312816,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        },
+        "vit_b_16": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.7784440121435495,
+          "aupr_ood": 0.9562921087227816,
+          "fpr95": 0.7280765724703737,
+          "youden_j": {
+            "j": 0.4353133589470648,
+            "threshold": 5.076684584356592,
+            "known_tpr": 0.7210927573062261,
+            "unknown_rejection": 0.7142206016408387
+          },
+          "val_tuned_youden_j": {
+            "threshold": 5.143045242145843,
+            "val_j": 0.41700256000677416,
+            "test_known_tpr": 0.6899618805590851,
+            "test_unknown_rejection": 0.7444101072532266,
+            "test_j": 0.4343719878123118,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        }
+      }
+    },
+    {
+      "id": "cosine_knn_k10",
+      "name": "Cosine kNN (k=10)",
+      "category": "feature_space",
+      "ensemble": {
+        "n_known": 1574,
+        "n_unknown": 10970,
+        "auroc": 0.8158409384957704,
+        "aupr_ood": 0.9618604603340565,
+        "fpr95": 0.6986326344576117,
+        "youden_j": {
+          "j": 0.49490721489472844,
+          "threshold": 0.6650320490201315,
+          "known_tpr": 0.6639135959339263,
+          "unknown_rejection": 0.8309936189608021
+        },
+        "val_tuned_youden_j": {
+          "threshold": 0.6494328379631042,
+          "val_j": 0.47265766931803593,
+          "test_known_tpr": 0.6950444726810674,
+          "test_unknown_rejection": 0.7940374477367751,
+          "test_j": 0.4890819204178425,
+          "n_unknown_val": 5469,
+          "n_unknown_test": 5501
+        }
+      },
+      "per_model": {
+        "resnet50": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.7831257767806158,
+          "aupr_ood": 0.9486621657385451,
+          "fpr95": 0.8153144940747493,
+          "youden_j": {
+            "j": 0.4518263393637957,
+            "threshold": 0.6530057787895203,
+            "known_tpr": 0.6346886912325286,
+            "unknown_rejection": 0.8171376481312671
+          },
+          "val_tuned_youden_j": {
+            "threshold": 0.6298009157180786,
+            "val_j": 0.4230513017731628,
+            "test_known_tpr": 0.6937738246505718,
+            "test_unknown_rejection": 0.752954008362116,
+            "test_j": 0.4467278330126878,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        },
+        "efficientnet_v2_s": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.8002625561917162,
+          "aupr_ood": 0.958947228031247,
+          "fpr95": 0.709845031905196,
+          "youden_j": {
+            "j": 0.45936405050623225,
+            "threshold": 0.7079351544380188,
+            "known_tpr": 0.662007623888183,
+            "unknown_rejection": 0.7973564266180493
+          },
+          "val_tuned_youden_j": {
+            "threshold": 0.6767857074737549,
+            "val_j": 0.45136389470633576,
+            "test_known_tpr": 0.7090216010165185,
+            "test_unknown_rejection": 0.7407744046536994,
+            "test_j": 0.4497960056702178,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        },
+        "vit_b_16": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.7875031997859473,
+          "aupr_ood": 0.9566362221299658,
+          "fpr95": 0.7372835004557885,
+          "youden_j": {
+            "j": 0.44005251702981096,
+            "threshold": 0.6474663615226746,
+            "known_tpr": 0.658831003811944,
+            "unknown_rejection": 0.7812215132178669
+          },
+          "val_tuned_youden_j": {
+            "threshold": 0.6496543288230896,
+            "val_j": 0.42143463131210523,
+            "test_known_tpr": 0.650571791613723,
+            "test_unknown_rejection": 0.7905835302672242,
+            "test_j": 0.4411553218809472,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        }
+      }
+    },
+    {
+      "id": "vim",
+      "name": "ViM (Virtual-logit)",
+      "category": "feature_space",
+      "ensemble": {
+        "n_known": 1574,
+        "n_unknown": 10970,
+        "auroc": 0.8181942435126873,
+        "aupr_ood": 0.9626779563005449,
+        "fpr95": 0.7110300820419325,
+        "youden_j": {
+          "j": 0.492111325910216,
+          "threshold": 0.004201636205914961,
+          "known_tpr": 0.6778907242693774,
+          "unknown_rejection": 0.8142206016408386
+        },
+        "val_tuned_youden_j": {
+          "threshold": 0.004860328926969456,
+          "val_j": 0.4796105036165559,
+          "test_known_tpr": 0.6613722998729352,
+          "test_unknown_rejection": 0.8343937465915288,
+          "test_j": 0.495766046464464,
+          "n_unknown_val": 5469,
+          "n_unknown_test": 5501
+        }
+      },
+      "per_model": {
+        "resnet50": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.782359015404146,
+          "aupr_ood": 0.9504818596576795,
+          "fpr95": 0.804922515952598,
+          "youden_j": {
+            "j": 0.4454619795931841,
+            "threshold": 0.0032643720085201444,
+            "known_tpr": 0.6308767471410419,
+            "unknown_rejection": 0.8145852324521422
+          },
+          "val_tuned_youden_j": {
+            "threshold": 0.003372379584281493,
+            "val_j": 0.41893825640995175,
+            "test_known_tpr": 0.6245235069885642,
+            "test_unknown_rejection": 0.8202145064533721,
+            "test_j": 0.4447380134419363,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        },
+        "efficientnet_v2_s": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.8181795331845313,
+          "aupr_ood": 0.9618291959616014,
+          "fpr95": 0.7179580674567001,
+          "youden_j": {
+            "j": 0.49940000393819817,
+            "threshold": 0.0005675461881541333,
+            "known_tpr": 0.7204574332909784,
+            "unknown_rejection": 0.7789425706472197
+          },
+          "val_tuned_youden_j": {
+            "threshold": 0.00043823232377204757,
+            "val_j": 0.49197155184889585,
+            "test_known_tpr": 0.735705209656925,
+            "test_unknown_rejection": 0.7593164879112888,
+            "test_j": 0.4950216975682138,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        },
+        "vit_b_16": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.8029062743603614,
+          "aupr_ood": 0.9599040597396724,
+          "fpr95": 0.7128532360984503,
+          "youden_j": {
+            "j": 0.46616694021699473,
+            "threshold": 0.002810347162079063,
+            "known_tpr": 0.6905972045743329,
+            "unknown_rejection": 0.7755697356426619
+          },
+          "val_tuned_youden_j": {
+            "threshold": 0.002000220801831376,
+            "val_j": 0.45552014536787827,
+            "test_known_tpr": 0.7217280813214739,
+            "test_unknown_rejection": 0.7364115615342665,
+            "test_j": 0.4581396428557404,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        }
+      }
+    },
+    {
+      "id": "rmd",
+      "name": "Relative Mahalanobis (RMD)",
+      "category": "feature_space",
+      "ensemble": {
+        "n_known": 1574,
+        "n_unknown": 10970,
+        "auroc": 0.7748926841020735,
+        "aupr_ood": 0.9534414028552521,
+        "fpr95": 0.7382862351868733,
+        "youden_j": {
+          "j": 0.4438754649100759,
+          "threshold": -0.3050999838160326,
+          "known_tpr": 0.764294790343075,
+          "unknown_rejection": 0.6795806745670009
+        },
+        "val_tuned_youden_j": {
+          "threshold": -0.1849473578281947,
+          "val_j": 0.4338845660894365,
+          "test_known_tpr": 0.7147395171537484,
+          "test_unknown_rejection": 0.7202326849663697,
+          "test_j": 0.4349722021201181,
+          "n_unknown_val": 5469,
+          "n_unknown_test": 5501
+        }
+      },
+      "per_model": {
+        "resnet50": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.5961872740603633,
+          "aupr_ood": 0.9190998550469338,
+          "fpr95": 0.8078395624430265,
+          "youden_j": {
+            "j": 0.2518922462671094,
+            "threshold": 82.43573867430314,
+            "known_tpr": 0.8487928843710292,
+            "unknown_rejection": 0.4030993618960802
+          },
+          "val_tuned_youden_j": {
+            "threshold": 88.61829911323184,
+            "val_j": 0.22509811873732088,
+            "test_known_tpr": 0.8398983481575604,
+            "test_unknown_rejection": 0.4139247409561898,
+            "test_j": 0.2538230891137502,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        },
+        "efficientnet_v2_s": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.7016490335777719,
+          "aupr_ood": 0.9410288319582967,
+          "fpr95": 0.7725615314494074,
+          "youden_j": {
+            "j": 0.3728085954648174,
+            "threshold": -76.03481915604425,
+            "known_tpr": 0.7560355781448539,
+            "unknown_rejection": 0.6167730173199635
+          },
+          "val_tuned_youden_j": {
+            "threshold": -47.158245390182856,
+            "val_j": 0.37176067037786564,
+            "test_known_tpr": 0.7223634053367217,
+            "test_unknown_rejection": 0.6382475913470278,
+            "test_j": 0.3606109966837495,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        },
+        "vit_b_16": {
+          "n_known": 1574,
+          "n_unknown": 10970,
+          "auroc": 0.7673279268051136,
+          "aupr_ood": 0.9471054770669987,
+          "fpr95": 0.8127620783956244,
+          "youden_j": {
+            "j": 0.41793559656172147,
+            "threshold": -116.381197833226,
+            "known_tpr": 0.7134688691232529,
+            "unknown_rejection": 0.7044667274384686
+          },
+          "val_tuned_youden_j": {
+            "threshold": -116.90745975890377,
+            "val_j": 0.42086776294230804,
+            "test_known_tpr": 0.7141041931385006,
+            "test_unknown_rejection": 0.698600254499182,
+            "test_j": 0.41270444763768255,
+            "n_unknown_val": 5469,
+            "n_unknown_test": 5501
+          }
+        }
+      }
+    }
+  ],
+  "tta_ablation": {
+    "no_tta": {
+      "n_field_test": 1574,
+      "n_other_pool": 10970,
+      "field_test_top1": 0.7719186785260482,
+      "field_test_macro_f1": 0.7693339812567375,
+      "field_test_ece_uncalibrated": 0.07932378135567245,
+      "field_test_ece_calibrated": 0.025931331675241583,
+      "msp_auroc": 0.7440219890448595,
+      "msp_fpr95": 0.8011850501367366,
+      "energy_auroc": 0.7937230334781586,
+      "energy_fpr95": 0.687693710118505
+    },
+    "tta_2x": {
+      "n_field_test": 1574,
+      "n_other_pool": 10970,
+      "field_test_top1": 0.7712833545108005,
+      "field_test_macro_f1": 0.7692372693984989,
+      "field_test_ece_uncalibrated": 0.07798151724402667,
+      "field_test_ece_calibrated": 0.022687308069886003,
+      "msp_auroc": 0.7447013282152202,
+      "msp_fpr95": 0.7936189608021877,
+      "energy_auroc": 0.7943920638358745,
+      "energy_fpr95": 0.6955332725615314
+    },
+    "delta_tta_minus_notta": {
+      "field_test_top1": -0.0006353240152476847,
+      "field_test_macro_f1": -9.671185823856288e-05,
+      "field_test_ece_calibrated": -0.0032440236053555803,
+      "msp_auroc": 0.000679339170360671,
+      "msp_fpr95": -0.007566089334548831,
+      "energy_auroc": 0.0006690303577158163,
+      "energy_fpr95": 0.007839562443026415
+    }
+  },
+  "crop_conditioning_ablation": {
+    "n_samples": 1574,
+    "auto_detect": {
+      "top1_accuracy": 0.7719186785260482,
+      "macro_f1": 0.7693339812567375,
+      "total_errors": 359,
+      "cross_crop_error_count": 154,
+      "same_crop_error_count": 205
+    },
+    "crop_conditioned": {
+      "top1_accuracy": 0.8532401524777636,
+      "macro_f1": 0.8586293535501095,
+      "top1_uplift": 0.0813214739517154,
+      "macro_f1_uplift": 0.08929537229337203,
+      "total_errors": 231,
+      "cross_crop_error_count": 0,
+      "cross_crop_errors_recovered_to_correct_class": 128
+    },
+    "guardrail_on_field_test": {
+      "crop_margin_threshold": 0.25,
+      "uncertain_threshold": 0.43254680336411044,
+      "confident_threshold": 0.7857890243832505,
+      "all_samples_flagged_by_crop_sum_rule": 114,
+      "all_samples_flagged_by_prod_guardrail": 47,
+      "cross_crop_errors_total": 154,
+      "cross_crop_errors_flagged_by_crop_sum_rule": 66,
+      "cross_crop_errors_flagged_by_prod_guardrail": 27,
+      "cross_crop_errors_status_breakdown": {
+        "confident": 24,
+        "uncertain": 83,
+        "not_recognised": 47
+      }
+    }
+  }
+}

@@ -24,10 +24,21 @@ function Gauge({ value, tier }: { value: number; tier: Tier }) {
   );
 }
 
-export function ResultCard({ t, d }: { t: T; d: Diagnosis }) {
+export function ResultCard({
+  t,
+  d,
+  onConfirmCrop,
+  scanning,
+}: {
+  t: T;
+  d: Diagnosis;
+  onConfirmCrop?: (crop: string) => void;
+  scanning?: boolean;
+}) {
   const s = tierStyles[d.tier];
   const Icon = icons[d.tier];
   const localized = localizeResultText(d, t);
+  const showCropPrompt = Boolean(d.needsCropConfirmation && d.candidateCrops && d.candidateCrops.length > 0);
   return (
     <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-card" data-testid="result">
       <div className={`flex items-center gap-2 px-5 py-3 font-display text-sm font-semibold ${s.banner}`}>
@@ -37,7 +48,14 @@ export function ResultCard({ t, d }: { t: T; d: Diagnosis }) {
         <div className="min-w-0 space-y-3">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t.crop}</p>
-            <p className="font-display text-xl font-semibold">{localized.crop}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-display text-xl font-semibold">{localized.crop}</p>
+              {d.cropFilter && (
+                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                  {t.cropFilteredBadge}
+                </span>
+              )}
+            </div>
           </div>
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t.disease}</p>
@@ -52,6 +70,26 @@ export function ResultCard({ t, d }: { t: T; d: Diagnosis }) {
           <p className="mt-1 text-xs text-muted-foreground">{t.confidence}</p>
         </div>
       </div>
+      {showCropPrompt && (
+        <div className="border-t border-border bg-warning/10 px-5 py-4" data-testid="crop-confirmation">
+          <p className="font-display text-sm font-semibold text-foreground">{t.confirmCropTitle}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{t.confirmCropHint}</p>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            {d.candidateCrops!.map((cand) => (
+              <button
+                key={cand.crop}
+                type="button"
+                disabled={scanning || !onConfirmCrop}
+                onClick={() => onConfirmCrop?.(cand.crop)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-semibold hover:bg-accent disabled:opacity-50"
+              >
+                <span>{cand.crop}</span>
+                <span className="text-muted-foreground tabular-nums">({Math.round(cand.probability * 100)}%)</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {d.top3.length > 0 && (
         <div className="border-t border-border p-5">
           <p className="mb-3 font-display text-sm font-semibold">{t.differentials}</p>

@@ -53,13 +53,17 @@ class PlantDiseasePredictor:
         weights: Optional[List[float]] = None,
         tta: Optional[bool] = None,
         settings: Optional[AppSettings] = None,
+        backend: Optional[str] = None,
+        onnx_dir: Optional[Union[str, Path]] = None,
+        onnx_paths: Optional[List[str]] = None,
+        gradcam: Optional[bool] = None,
     ):
         # 1. Load & validate typed configuration (YAML + APP_* env overrides)
         self.config_path = Path(config_path) if config_path else DEFAULT_CONFIG_PATH
         self.settings = settings if settings is not None else load_settings(config_path=self.config_path)
         self.raw_config: Dict[str, Any] = self.settings.model_dump()
 
-        # 2. Resolve inference mode ("ensemble" or "light")
+        # 2. Resolve inference mode ("ensemble" or "light") and backend ("pytorch" or "onnx")
         if mode is not None:
             raw_mode = str(mode).strip().lower()
             if raw_mode in ("ensemble", "default", "full", ""):
@@ -70,6 +74,32 @@ class PlantDiseasePredictor:
                 raise ValueError(f"Unsupported APP_MODE '{raw_mode}'. Expected 'ensemble' or 'light'.")
         else:
             self.mode = self.settings.mode
+
+        if backend is not None:
+            raw_backend = str(backend).strip().lower()
+            if raw_backend in ("pytorch", "torch", "pt", ""):
+                self.backend = "pytorch"
+            elif raw_backend in ("onnx", "onnxruntime", "ort"):
+                self.backend = "onnx"
+            else:
+                raise ValueError(
+                    f"Unsupported APP_BACKEND '{raw_backend}'. Expected 'pytorch' or 'onnx'."
+                )
+        else:
+            self.backend = self.settings.backend
+
+        self.gradcam_enabled: bool = bool(
+            gradcam if gradcam is not None else self.settings.gradcam
+        )
+        self.onnx_dir: Path = Path(onnx_dir) if onnx_dir is not None else Path(self.settings.onnx_dir)
+        if onnx_paths is not None:
+            self.explicit_onnx_paths: Optional[List[str]] = [
+                str(p).strip() for p in onnx_paths if str(p).strip()
+            ]
+        elif self.settings.active_onnx_models:
+            self.explicit_onnx_paths = list(self.settings.active_onnx_models)
+        else:
+            self.explicit_onnx_paths = None
 
         # 3. Resolve PyTorch Device
         if device_str is not None:
@@ -87,6 +117,11 @@ class PlantDiseasePredictor:
             self.device = torch.device("cpu")
 
         # 4. Resolve Checkpoint Paths, optional Weights, and 2x TTA
+        self._explicit_weights_configured: bool = (weights is not None) or (
+            self.settings.weights_override is not None
+        )
+        self._calibration_weights: Optional[List[float]] = None
+
         if checkpoint_paths is not None:
             self.ckpt_paths = [str(p).strip() for p in checkpoint_paths if str(p).strip()]
         elif self.settings.checkpoints_override is not None:
@@ -155,6 +190,7 @@ class PlantDiseasePredictor:
             self.uncertain_threshold = self.settings.default_uncertain_threshold
 
         self.operating_points: Dict[str, Any] = {}
+        self.energy_threshold: Optional[float] = None
 
         if self.calibration_path and self.calibration_path.exists():
             self._load_calibration(self.calibration_path)
@@ -194,15 +230,58 @@ class PlantDiseasePredictor:
 
         self.threshold: float = self.confident_threshold
 
-        # 6. Load Models
+        # 6. Load Models (PyTorch default, or ONNX Runtime CPU with optional PyTorch Grad-CAM)
         self.models: List[torch.nn.Module] = []
+        self.onnx_sessions: List[Any] = []
+        self.onnx_input_names: List[str] = []
+        self.onnx_output_names: List[str] = []
+        self.primary_ckpt_path: Optional[str] = None
         self.model_configs: List[Dict[str, Any]] = []
         self.architectures: List[str] = []
         self.loaded_model_paths: List[str] = []
         self.class_to_idx: Dict[str, int] = {}
         self.idx_to_class: Dict[int, str] = {}
 
-        self._load_all_models()
+        if self.backend == "onnx":
+            preferred_device = self.device
+            configured_weights = list(self.weights) if self.weights is not None else None
+            self.device = torch.device("cpu")
+            self._load_onnx_models()
+            expected_count = (
+                len(self.explicit_onnx_paths)
+                if self.explicit_onnx_paths is not None
+                else len(self.ckpt_paths)
+            )
+            has_pytorch_fallback = any(
+                not p.lower().endswith(".onnx") and Path(p).is_file() for p in self.ckpt_paths
+            )
+            onnx_incomplete = (
+                len(self.onnx_sessions) == 0
+                or (expected_count > 0 and len(self.onnx_sessions) < expected_count and has_pytorch_fallback)
+            )
+            if onnx_incomplete:
+                logger.warning(
+                    "ONNX backend requested but models are missing/incomplete (%d/%d loaded); "
+                    "falling back to PyTorch backend.",
+                    len(self.onnx_sessions),
+                    expected_count,
+                )
+                self.onnx_sessions.clear()
+                self.onnx_input_names.clear()
+                self.onnx_output_names.clear()
+                self.architectures.clear()
+                self.loaded_model_paths.clear()
+                self.class_to_idx.clear()
+                self.idx_to_class.clear()
+                self.primary_ckpt_path = None
+                self.weights = configured_weights
+                self.backend = "pytorch"
+                self.device = preferred_device
+                self._load_all_models()
+        else:
+            self._load_all_models()
+
+        self._apply_calibration_weights()
 
         # ImageNet constants
         self.mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
@@ -261,13 +340,57 @@ class PlantDiseasePredictor:
                 # Fallback for simple calibration JSONs without keep_90_known
                 self.uncertain_threshold = 0.5 * self.confident_threshold
 
+            raw_weights = data.get("weights")
+            if isinstance(raw_weights, list) and raw_weights:
+                try:
+                    self._calibration_weights = _validate_weight_list(
+                        raw_weights, "calibration.weights"
+                    )
+                except ValueError as w_err:
+                    logger.warning("Ignoring invalid weights in %s: %s", calib_path, w_err)
+
+            raw_energy_th = data.get("energy_threshold")
+            if raw_energy_th is not None:
+                try:
+                    energy_val = float(raw_energy_th)
+                    if math.isfinite(energy_val):
+                        self.energy_threshold = energy_val
+                except (TypeError, ValueError):
+                    logger.warning(
+                        "Ignoring invalid energy_threshold in %s: %r",
+                        calib_path,
+                        raw_energy_th,
+                    )
+
             self.threshold = self.confident_threshold
             logger.info(
-                "Loaded calibration from %s: T=%.4f, confident>=%.4f, uncertain>=%.4f",
-                calib_path, self.temperature, self.confident_threshold, self.uncertain_threshold,
+                "Loaded calibration from %s: T=%.4f, confident>=%.4f, uncertain>=%.4f, energy>=%s",
+                calib_path,
+                self.temperature,
+                self.confident_threshold,
+                self.uncertain_threshold,
+                f"{self.energy_threshold:.4f}" if self.energy_threshold is not None else "disabled",
             )
         except Exception as e:
             logger.warning("Failed to parse calibration JSON at %s: %s. Using defaults.", calib_path, e)
+
+    def _apply_calibration_weights(self) -> None:
+        """Applies calibration JSON simplex weights when no explicit weights or APP_WEIGHTS were supplied."""
+        if self._explicit_weights_configured or self._calibration_weights is None:
+            return
+        n_loaded = self.loaded_model_count
+        if n_loaded == 0:
+            return
+        if len(self._calibration_weights) == n_loaded:
+            self.weights = list(self._calibration_weights)
+            logger.info("Applied ensemble weights from calibration JSON: %s", self.weights)
+        else:
+            logger.warning(
+                "Calibration weights length (%d) does not match loaded model count (%d); keeping %s.",
+                len(self._calibration_weights),
+                n_loaded,
+                self.weights if self.weights is not None else "uniform 1/N",
+            )
 
     def classify_confidence(self, confidence: float) -> str:
         """
@@ -316,9 +439,153 @@ class PlantDiseasePredictor:
             self.class_to_idx = load_unified_class_to_idx()
             self.idx_to_class = {v: k for k, v in self.class_to_idx.items()}
 
+    @property
+    def loaded_model_count(self) -> int:
+        """Returns number of loaded inference models for the active backend."""
+        if self.backend == "onnx":
+            return len(self.onnx_sessions)
+        return len(self.models)
+
+    @staticmethod
+    def _infer_arch_from_path(path_str: str) -> Optional[str]:
+        norm = str(path_str).lower().replace("\\", "/")
+        for candidate in (
+            "efficientnet_v2_s",
+            "efficientnet_b0",
+            "resnet50",
+            "vit_b_16",
+            "fusion_concat",
+            "fusion_gated",
+        ):
+            if candidate in norm:
+                return candidate
+        return None
+
+    def _resolve_onnx_model_path(self, ckpt_str: str) -> Optional[Path]:
+        raw_p = Path(ckpt_str)
+        if ckpt_str.lower().endswith(".onnx") and raw_p.is_file():
+            return raw_p
+        sibling = raw_p.with_suffix(".onnx")
+        if sibling.is_file():
+            return sibling
+        parent_name = raw_p.parent.parent.name if raw_p.parent.parent else ""
+        if parent_name:
+            cand = self.onnx_dir / f"{parent_name}.onnx"
+            if cand.is_file():
+                return cand
+        arch = self._infer_arch_from_path(ckpt_str)
+        if arch:
+            cand = self.onnx_dir / f"{arch}.onnx"
+            if cand.is_file():
+                return cand
+        stem_cand = self.onnx_dir / f"{raw_p.stem}.onnx"
+        if stem_cand.is_file():
+            return stem_cand
+        return None
+
+    def _load_primary_pytorch_model(self) -> None:
+        """Loads only the primary PyTorch backbone on CPU/device for Grad-CAM saliency."""
+        if self.models:
+            return
+        candidates: List[str] = []
+        if self.primary_ckpt_path:
+            candidates.append(self.primary_ckpt_path)
+        for p in self.ckpt_paths:
+            if p not in candidates and not p.lower().endswith(".onnx"):
+                candidates.append(p)
+
+        for ckpt_str in candidates:
+            ckpt_p = Path(ckpt_str)
+            if not ckpt_p.is_file():
+                continue
+            model, m_cfg, arch, c_to_i, i_to_c = load_checkpoint_model(ckpt_p, device=self.device)
+            self.models = [model]
+            self.model_configs = [m_cfg]
+            if not self.architectures:
+                self.architectures = [arch]
+            if not self.class_to_idx:
+                self.class_to_idx = c_to_i
+                self.idx_to_class = i_to_c
+            self.primary_ckpt_path = str(ckpt_p)
+            logger.info("Loaded primary PyTorch backbone '%s' for Grad-CAM from %s", arch, ckpt_p)
+            return
+        raise RuntimeError(
+            "Primary PyTorch checkpoint not available for Grad-CAM in ONNX mode."
+        )
+
+    def _load_onnx_models(self) -> None:
+        """Loads ONNX Runtime CPUExecutionProvider sessions; keeps PyTorch unloaded unless gradcam=True."""
+        import onnxruntime as ort
+
+        configured_weights = self.weights
+        loaded_weights: List[float] = []
+        candidate_specs = (
+            list(self.explicit_onnx_paths)
+            if self.explicit_onnx_paths is not None
+            else list(self.ckpt_paths)
+        )
+
+        for idx, spec in enumerate(candidate_specs):
+            onnx_p = (
+                Path(spec)
+                if self.explicit_onnx_paths is not None
+                else self._resolve_onnx_model_path(spec)
+            )
+            if onnx_p is None or not onnx_p.is_file():
+                logger.warning("ONNX model not found for '%s', skipping.", spec)
+                continue
+            try:
+                sess = ort.InferenceSession(str(onnx_p), providers=["CPUExecutionProvider"])
+                meta_map = sess.get_modelmeta().custom_metadata_map or {}
+                arch = (
+                    meta_map.get("architecture")
+                    or self._infer_arch_from_path(str(onnx_p))
+                    or self._infer_arch_from_path(spec)
+                    or onnx_p.stem
+                )
+                if not self.class_to_idx and "class_to_idx" in meta_map:
+                    parsed = json.loads(meta_map["class_to_idx"])
+                    if isinstance(parsed, dict) and parsed:
+                        self.class_to_idx = {str(k): int(v) for k, v in parsed.items()}
+                        self.idx_to_class = {v: k for k, v in self.class_to_idx.items()}
+
+                if self.primary_ckpt_path is None:
+                    if not spec.lower().endswith(".onnx") and Path(spec).is_file():
+                        self.primary_ckpt_path = spec
+                    elif meta_map.get("source_checkpoint") and Path(meta_map["source_checkpoint"]).is_file():
+                        self.primary_ckpt_path = meta_map["source_checkpoint"]
+
+                self.onnx_sessions.append(sess)
+                self.onnx_input_names.append(sess.get_inputs()[0].name)
+                self.onnx_output_names.append(sess.get_outputs()[0].name)
+                self.architectures.append(arch)
+                self.loaded_model_paths.append(str(onnx_p))
+                if configured_weights is not None and idx < len(configured_weights):
+                    loaded_weights.append(configured_weights[idx])
+                logger.info("Loaded ONNX session '%s' (CPUExecutionProvider) from %s", arch, onnx_p)
+            except Exception as e:
+                logger.error("Error loading ONNX model %s: %s", onnx_p, e, exc_info=True)
+
+        if configured_weights is not None and loaded_weights:
+            self.weights = loaded_weights
+
+        if self.primary_ckpt_path is None and self.ckpt_paths:
+            for p in self.ckpt_paths:
+                if not p.lower().endswith(".onnx") and Path(p).is_file():
+                    self.primary_ckpt_path = p
+                    break
+
+        if not self.class_to_idx:
+            from ml.src.datasets import load_unified_class_to_idx
+            self.class_to_idx = load_unified_class_to_idx()
+            self.idx_to_class = {v: k for k, v in self.class_to_idx.items()}
+
+        if self.gradcam_enabled and self.onnx_sessions:
+            self._load_primary_pytorch_model()
+
     def _resolve_model_weights(self) -> List[float]:
         """Returns normalized positive weights aligned with loaded models (default uniform 1/N)."""
-        n_models = len(self.models)
+        n_models = self.loaded_model_count
         if n_models == 0:
             return []
         if self.weights is None:
@@ -371,46 +638,184 @@ class PlantDiseasePredictor:
         tensor = torch.from_numpy(norm_img).permute(2, 0, 1).unsqueeze(0).float()
         return tensor.to(self.device), rgb_float
 
-    def predict(self, pil_image: Image.Image, include_gradcam: bool = False) -> Dict[str, Any]:
-        """
-        Runs model inference, computes calibrated ensemble predictions,
-        and determines diagnostic confidence status.
-        """
-        t0 = time.perf_counter()
-        tensor, rgb_float = self.preprocess_image(pil_image)
+    @staticmethod
+    def _numpy_softmax(logits: np.ndarray) -> np.ndarray:
+        shifted = logits - np.max(logits, axis=-1, keepdims=True)
+        exps = np.exp(shifted)
+        return exps / np.sum(exps, axis=-1, keepdims=True)
 
+    def _compute_energy_score_from_logits(self, raw_ensemble_logits: np.ndarray) -> float:
+        """Computes Helmholtz ID energy score T * logsumexp(logits / T) (higher = known)."""
+        t_val = max(1e-5, float(self.temperature))
+        logits_t = torch.as_tensor(raw_ensemble_logits, dtype=torch.float64)
+        if logits_t.ndim == 1:
+            logits_t = logits_t.unsqueeze(0)
+        return float((t_val * torch.logsumexp(logits_t / t_val, dim=-1))[0].item())
+
+    def _compute_onnx_scaled_logits_and_energy(
+        self, tensor: torch.Tensor
+    ) -> Tuple[np.ndarray, float]:
+        """Runs calibrated weighted-ensemble ONNX inference and returns (scaled_logits, energy_score)."""
+        if not self.onnx_sessions:
+            raise RuntimeError("No ONNX sessions loaded in PlantDiseasePredictor.")
+
+        norm_weights = self._resolve_model_weights()
+        input_np = np.ascontiguousarray(tensor.detach().cpu().numpy(), dtype=np.float32)
+        flipped_np = (
+            np.ascontiguousarray(input_np[..., ::-1], dtype=np.float32) if self.tta else None
+        )
+
+        weighted_probs: Optional[np.ndarray] = None
+        weighted_logits: Optional[np.ndarray] = None
+        for sess, in_name, out_name, weight in zip(
+            self.onnx_sessions, self.onnx_input_names, self.onnx_output_names, norm_weights
+        ):
+            logits = sess.run([out_name], {in_name: input_np})[0].astype(np.float64)
+            if flipped_np is not None:
+                logits_flip = sess.run([out_name], {in_name: flipped_np})[0].astype(np.float64)
+                logits = 0.5 * (logits + logits_flip)
+            member_probs = self._numpy_softmax(logits)
+            prob_term = weight * member_probs
+            logit_term = weight * logits
+            weighted_probs = prob_term if weighted_probs is None else weighted_probs + prob_term
+            weighted_logits = logit_term if weighted_logits is None else weighted_logits + logit_term
+
+        assert weighted_probs is not None and weighted_logits is not None
+        energy_score = self._compute_energy_score_from_logits(weighted_logits)
+        ens_logits = np.log(np.clip(weighted_probs, 1e-12, None))
+        return (ens_logits / max(1e-5, self.temperature))[0], energy_score
+
+    def _compute_onnx_scaled_logits(self, tensor: torch.Tensor) -> np.ndarray:
+        """Runs calibrated weighted-ensemble inference via ONNX Runtime and returns temperature-scaled logits."""
+        return self._compute_onnx_scaled_logits_and_energy(tensor)[0]
+
+    def _predict_onnx_probs(self, tensor: torch.Tensor) -> np.ndarray:
+        """Runs calibrated weighted-ensemble inference via ONNX Runtime CPUExecutionProvider."""
+        return self._numpy_softmax(self._compute_onnx_scaled_logits(tensor))
+
+    def _compute_pytorch_scaled_logits_and_energy(
+        self, tensor: torch.Tensor
+    ) -> Tuple[np.ndarray, float]:
+        """Runs calibrated weighted-ensemble PyTorch inference and returns (scaled_logits, energy_score)."""
         if not self.models:
-            # If no model is loaded (e.g., bare initialization), raise error
             raise RuntimeError("No model checkpoints loaded in PlantDiseasePredictor.")
 
-        # Ensemble calibrated inference matching ml/analysis/calibrate.py:
-        # optional per-model 2x TTA in logit space -> weighted probability mixture
-        # -> log-probabilities -> temperature scaling -> softmax
         norm_weights = self._resolve_model_weights()
         weighted_probs: Optional[torch.Tensor] = None
+        weighted_logits: Optional[torch.Tensor] = None
         with torch.no_grad():
             for model, weight in zip(self.models, norm_weights):
                 member_logits = self._forward_member_logits(model, tensor)
                 member_probs = F.softmax(member_logits, dim=-1)
-                term = weight * member_probs
-                weighted_probs = term if weighted_probs is None else weighted_probs + term
+                prob_term = weight * member_probs
+                logit_term = weight * member_logits.to(dtype=torch.float64)
+                weighted_probs = prob_term if weighted_probs is None else weighted_probs + prob_term
+                weighted_logits = (
+                    logit_term if weighted_logits is None else weighted_logits + logit_term
+                )
 
-            assert weighted_probs is not None
+            assert weighted_probs is not None and weighted_logits is not None
+            energy_score = self._compute_energy_score_from_logits(
+                weighted_logits.detach().cpu().numpy()
+            )
             ens_logits = torch.log(torch.clamp(weighted_probs, min=1e-12))
-            cal_probs = F.softmax(ens_logits / max(1e-5, self.temperature), dim=-1)
-            avg_probs = cal_probs[0].cpu().numpy()
+            scaled = ens_logits / max(1e-5, self.temperature)
+            return scaled[0].cpu().numpy().astype(np.float64), energy_score
+
+    def _compute_pytorch_scaled_logits(self, tensor: torch.Tensor) -> np.ndarray:
+        """Runs calibrated weighted-ensemble PyTorch inference and returns temperature-scaled logits."""
+        return self._compute_pytorch_scaled_logits_and_energy(tensor)[0]
+
+    def _resolve_crop_filter(self, crop: Optional[str]) -> Optional[str]:
+        """Normalizes an optional crop filter string to a canonical crop name or None (auto-detect)."""
+        if crop is None:
+            return None
+        raw = str(crop).strip()
+        if not raw or raw.lower() in ("auto", "auto-detect", "all"):
+            return None
+        canonical_crops = sorted({parse_label(c)[0] for c in self.idx_to_class.values()})
+        lower_map = {c.lower(): c for c in canonical_crops}
+        if raw.lower() in lower_map:
+            return lower_map[raw.lower()]
+        prefix_matches = [c for c in canonical_crops if c.lower().startswith(raw.lower())]
+        if len(prefix_matches) == 1:
+            return prefix_matches[0]
+        raise ValueError(
+            f"Unsupported crop '{crop}'. Valid options: {', '.join(canonical_crops)}."
+        )
+
+    def predict(
+        self,
+        pil_image: Image.Image,
+        include_gradcam: bool = False,
+        crop: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Runs model inference, computes calibrated ensemble predictions (with optional
+        crop conditioning and hierarchical crop-sum ambiguity guardrail), and determines
+        diagnostic confidence status.
+        """
+        t0 = time.perf_counter()
+        crop_filter = self._resolve_crop_filter(crop)
+        tensor, _ = self.preprocess_image(pil_image)
+
+        if self.backend == "onnx":
+            scaled_logits, energy_score = self._compute_onnx_scaled_logits_and_energy(tensor)
+        else:
+            scaled_logits, energy_score = self._compute_pytorch_scaled_logits_and_energy(tensor)
+
+        if crop_filter is not None:
+            crop_mask = np.array(
+                [
+                    parse_label(self.idx_to_class.get(i, f"Class_{i}"))[0] == crop_filter
+                    for i in range(len(scaled_logits))
+                ],
+                dtype=bool,
+            )
+            if not np.any(crop_mask):
+                raise ValueError(f"No classes found matching crop '{crop_filter}'.")
+            masked_logits = np.where(crop_mask, scaled_logits, -np.inf)
+            avg_probs = self._numpy_softmax(masked_logits)
+            top3_indices = [int(i) for i in np.argsort(avg_probs)[::-1] if crop_mask[int(i)]][:3]
+        else:
+            avg_probs = self._numpy_softmax(scaled_logits)
+            top3_indices = [int(i) for i in np.argsort(avg_probs)[::-1][:3]]
 
         latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
 
         pred_idx = int(np.argmax(avg_probs))
         confidence = float(avg_probs[pred_idx])
         pred_class = self.idx_to_class.get(pred_idx, f"Class_{pred_idx}")
-        crop, condition, healthy = parse_label(pred_class)
+        pred_crop, condition, healthy = parse_label(pred_class)
 
         status = self.classify_confidence(confidence)
+        if self.energy_threshold is not None and energy_score < self.energy_threshold:
+            status = "not_recognised"
+        needs_crop_confirmation = False
+        candidate_crops: List[Dict[str, Any]] = []
+
+        if crop_filter is None:
+            crop_sums: Dict[str, float] = {}
+            for idx, prob in enumerate(avg_probs):
+                c_name = parse_label(self.idx_to_class.get(idx, f"Class_{idx}"))[0]
+                crop_sums[c_name] = crop_sums.get(c_name, 0.0) + float(prob)
+            sorted_crops = sorted(crop_sums.items(), key=lambda kv: (-kv[1], kv[0]))
+            candidate_crops = [
+                {"crop": c, "probability": float(round(p, 4))} for c, p in sorted_crops[:2]
+            ]
+            top_sum_crop = sorted_crops[0][0]
+            top_sum_prob = sorted_crops[0][1]
+            second_sum_prob = sorted_crops[1][1] if len(sorted_crops) > 1 else 0.0
+            crop_margin = top_sum_prob - second_sum_prob
+
+            if status in ("confident", "uncertain") and (
+                top_sum_crop != pred_crop or crop_margin < 0.25
+            ):
+                if status == "confident":
+                    status = "uncertain"
+                needs_crop_confirmation = True
 
         # Differential Diagnoses (Top 3)
-        top3_indices = np.argsort(avg_probs)[::-1][:3]
         top3_list = []
         for idx in top3_indices:
             cls_name = self.idx_to_class.get(int(idx), f"Class_{idx}")
@@ -435,11 +840,14 @@ class PlantDiseasePredictor:
 
         return {
             "predicted_class": pred_class,
-            "crop": crop,
+            "crop": pred_crop,
             "condition": condition,
             "healthy": healthy,
             "confidence": float(round(confidence, 4)),
             "status": status,
+            "crop_filter": crop_filter,
+            "needs_crop_confirmation": needs_crop_confirmation,
+            "candidate_crops": candidate_crops,
             "top3": top3_list,
             "top_3": top3_list,
             "latency_ms": latency_ms,
@@ -447,6 +855,7 @@ class PlantDiseasePredictor:
             "model_names": self.architectures,
             "caution": caution,
             "gradcam_image": gradcam_b64,
+            "energy_score": float(round(energy_score, 6)),
         }
 
     def generate_gradcam_with_heatmap(
@@ -457,6 +866,9 @@ class PlantDiseasePredictor:
         (224, 224) float32 grayscale saliency map.
         Raises NotImplementedError if any model is a dual-backbone fusion model.
         """
+        if self.backend == "onnx" and not self.models:
+            self._load_primary_pytorch_model()
+
         if not self.models:
             raise RuntimeError("No models loaded for Grad-CAM.")
 

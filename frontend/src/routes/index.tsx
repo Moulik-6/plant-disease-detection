@@ -33,6 +33,7 @@ function Index() {
   const [status, setStatus] = useState<"checking" | "online" | "offline">("checking");
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  const [crop, setCrop] = useState<string>("");
   const [scanning, setScanning] = useState(false);
   const [result, setResult] = useState<Diagnosis | null>(null);
   const [demoIdx, setDemoIdx] = useState(0);
@@ -64,7 +65,8 @@ function Index() {
     if (!v && !file) setPreview(null);
   };
 
-  const onScan = async () => {
+  const runScan = async (overrideCrop?: string) => {
+    const activeCrop = overrideCrop !== undefined ? overrideCrop : crop;
     setScanning(true);
     setResult(null);
     try {
@@ -74,13 +76,18 @@ function Index() {
         setDemoIdx((i) => i + 1);
         setResult(file ? d : { ...d });
       } else if (file) {
-        setResult(await predict(file));
+        setResult(await predict(file, activeCrop));
       }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Scan failed", { description: "Check that the backend is running, or turn on Demo mode." });
     } finally {
       setScanning(false);
     }
+  };
+
+  const onConfirmCrop = (chosenCrop: string) => {
+    setCrop(chosenCrop);
+    void runScan(chosenCrop);
   };
 
   const loadHistory = useCallback(async () => {
@@ -110,12 +117,12 @@ function Index() {
               <FlaskConical className="h-4 w-4 shrink-0" /> {t.demoHint}
             </p>
           )}
-          <UploadZone t={t} preview={preview} scanning={scanning} canScan={demo || !!file} onFile={onFile} onScan={onScan} />
+          <UploadZone t={t} preview={preview} scanning={scanning} canScan={demo || !!file} crop={crop} onCropChange={setCrop} onFile={onFile} onScan={() => void runScan()} />
         </div>
         <div className="space-y-5">
           {result ? (
             <>
-              <ResultCard t={t} d={result} />
+              <ResultCard t={t} d={result} onConfirmCrop={onConfirmCrop} scanning={scanning} />
               <GradCamViewer t={t} original={preview ?? DEMO_ORIGINAL} heatmap={result.gradcam} />
               <AdvisoryCard t={t} d={result} />
             </>

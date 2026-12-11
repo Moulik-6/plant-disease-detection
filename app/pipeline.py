@@ -97,6 +97,7 @@ class DiagnosisPipeline:
         pil_image: Image.Image,
         include_gradcam: bool = False,
         request_id: Optional[str] = None,
+        crop: Optional[str] = None,
     ) -> PipelineResult:
         """Executes configured stages and returns response payload, timings, and DB flag."""
         req_id = request_id or str(uuid.uuid4())
@@ -207,7 +208,10 @@ class DiagnosisPipeline:
                 )
 
         t_inf_0 = time.perf_counter()
-        pred = self.predictor.predict(pil_image, include_gradcam=False)
+        if crop is not None and str(crop).strip():
+            pred = self.predictor.predict(pil_image, include_gradcam=False, crop=crop)
+        else:
+            pred = self.predictor.predict(pil_image, include_gradcam=False)
         inference_ms = round((time.perf_counter() - t_inf_0) * 1000.0, 2)
 
         gradcam_ms = 0.0

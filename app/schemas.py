@@ -19,15 +19,18 @@ class CalibrationInfo(BaseModel):
     uncertain_threshold: float = Field(0.4290, examples=[0.4290])
     thresholds: Dict[str, float] = Field(default_factory=dict)
     operating_points: Optional[Dict[str, Any]] = None
+    energy_threshold: Optional[float] = Field(default=None, examples=[4.0256])
     source: Optional[str] = Field(None, examples=["results/stage2/calibration/b_ensemble.json"])
 
 
 class HealthResponse(BaseModel):
     status: str = Field("ok", examples=["ok"])
     mode: str = Field("ensemble", examples=["ensemble"])
+    backend: str = Field("pytorch", examples=["pytorch"])
     device: str = Field(..., examples=["cpu"])
     models_loaded: int = Field(..., examples=[3])
     model_names: List[str] = Field(default_factory=list, examples=[["resnet50", "efficientnet_v2_s", "vit_b_16"]])
+    weights: List[float] = Field(default_factory=list)
     loaded_models: List[LoadedModelInfo] = Field(default_factory=list)
     calibration: CalibrationInfo
     temperature: float = Field(..., examples=[0.9078])
@@ -51,6 +54,11 @@ class Top3Item(BaseModel):
     healthy: bool = Field(..., examples=[False])
     confidence: float = Field(..., examples=[0.9234])
     probability: float = Field(..., examples=[0.9234])
+
+
+class CropCandidate(BaseModel):
+    crop: str = Field(..., examples=["Corn (maize)"])
+    probability: float = Field(..., examples=[0.6123])
 
 
 class SeverityInfo(BaseModel):
@@ -107,6 +115,9 @@ class PredictionResponse(BaseModel):
     top3: List[Top3Item] = Field(default_factory=list)
     top_3: Optional[List[Top3Item]] = Field(default=None)
     top_predictions: Optional[List[Top3Item]] = Field(default=None)
+    crop_filter: Optional[str] = Field(default=None, examples=["Corn (maize)"])
+    needs_crop_confirmation: bool = Field(default=False)
+    candidate_crops: List[CropCandidate] = Field(default_factory=list)
     latency_ms: float = Field(..., examples=[42.5])
     inference_latency_ms: float = Field(..., examples=[42.5])
     model_names: List[str] = Field(default_factory=list)
@@ -117,6 +128,10 @@ class PredictionResponse(BaseModel):
     gradcam_image: Optional[str] = Field(
         default=None,
         description="data:image/png;base64 string if gradcam was requested",
+    )
+    energy_score: Optional[float] = Field(
+        default=None,
+        description="Unmasked ensemble Helmholtz energy score T * logsumexp(logits / T) (higher = known)",
     )
     rejection_reason: Optional[str] = Field(
         default=None,

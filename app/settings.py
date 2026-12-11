@@ -127,6 +127,9 @@ class PlantGateSettings(BaseModel):
     min_foliage_with_bright_bg: float = Field(default=0.08, ge=0.0, le=1.0)
     max_achromatic_ratio: float = Field(default=0.94, ge=0.0, le=1.0)
     min_color_std: float = Field(default=0.02, ge=0.0, le=1.0)
+    flat_foliage_delta: float = Field(default=0.01, ge=0.0, le=1.0)
+    max_flat_foliage_ratio: float = Field(default=0.75, ge=0.0, le=1.0)
+    min_bright_achromatic_for_flat_ui: float = Field(default=0.45, ge=0.0, le=1.0)
 
     @field_validator("enabled", mode="before")
     @classmethod
@@ -218,8 +221,12 @@ class AppSettings(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     mode: str = "ensemble"
+    backend: str = "pytorch"
+    gradcam: bool = False
     checkpoints: List[str] = Field(default_factory=list)
     light_checkpoints: List[str] = Field(default_factory=list)
+    onnx_dir: str = "runs/onnx"
+    onnx_models: List[str] = Field(default_factory=list)
     weights: Optional[List[float]] = None
     light_weights: Optional[List[float]] = None
     tta: bool = False
@@ -253,6 +260,7 @@ class AppSettings(BaseModel):
 
     # Resolved active overrides populated by env or nested calibration
     checkpoints_override: Optional[List[str]] = None
+    onnx_models_override: Optional[List[str]] = None
     weights_override: Optional[List[float]] = None
     calibration_override: Optional[str] = None
     temperature_override: Optional[float] = Field(default=None, gt=0.0)
@@ -277,9 +285,20 @@ class AppSettings(BaseModel):
             raise ValueError(f"Unsupported device '{raw}'. Expected 'auto', 'cpu', or 'cuda'.")
         return raw
 
+    @field_validator("backend", mode="before")
+    @classmethod
+    def _validate_backend(cls, v: Any) -> str:
+        raw = str(v if v is not None else "pytorch").strip().lower()
+        if raw in ("pytorch", "torch", "pt", ""):
+            return "pytorch"
+        if raw in ("onnx", "onnxruntime", "ort"):
+            return "onnx"
+        raise ValueError(f"Unsupported APP_BACKEND '{raw}'. Expected 'pytorch' or 'onnx'.")
+
     @field_validator(
         "checkpoints",
         "light_checkpoints",
+        "onnx_models",
         "cors_origins",
         mode="before",
     )
@@ -309,7 +328,7 @@ class AppSettings(BaseModel):
             raise ValueError("Numeric override must be finite.")
         return v
 
-    @field_validator("tta", "store_images", mode="before")
+    @field_validator("tta", "store_images", "gradcam", mode="before")
     @classmethod
     def _validate_flags(cls, v: Any, info) -> bool:
         return parse_bool_value(v, info.field_name)
@@ -419,6 +438,12 @@ class AppSettings(BaseModel):
         return list(self.checkpoints)
 
     @property
+    def active_onnx_models(self) -> List[str]:
+        if self.onnx_models_override is not None:
+            return list(self.onnx_models_override)
+        return list(self.onnx_models)
+
+    @property
     def active_weights(self) -> Optional[List[float]]:
         if self.weights_override is not None:
             return list(self.weights_override)
@@ -502,6 +527,14 @@ def load_settings(
     if apply_env_overrides:
         if "APP_MODE" in environ and environ["APP_MODE"].strip() != "":
             data["mode"] = environ["APP_MODE"].strip()
+        if "APP_BACKEND" in environ and environ["APP_BACKEND"].strip() != "":
+            data["backend"] = environ["APP_BACKEND"].strip()
+        if "APP_GRADCAM" in environ and environ["APP_GRADCAM"].strip() != "":
+            data["gradcam"] = environ["APP_GRADCAM"].strip()
+        if "APP_ONNX_DIR" in environ and environ["APP_ONNX_DIR"].strip() != "":
+            data["onnx_dir"] = environ["APP_ONNX_DIR"].strip()
+        if "APP_ONNX_MODELS" in environ and environ["APP_ONNX_MODELS"].strip() != "":
+            data["onnx_models_override"] = parse_csv_items(environ["APP_ONNX_MODELS"])
         if "APP_DEVICE" in environ and environ["APP_DEVICE"].strip() != "":
             data["device"] = environ["APP_DEVICE"].strip()
         if "APP_DB" in environ and environ["APP_DB"].strip() != "":

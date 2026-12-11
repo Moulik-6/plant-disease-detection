@@ -29,7 +29,7 @@ Source: [results/stage3/b_v2_light.json](../results/stage3/b_v2_light.json) (`EC
 | **`uncertain`** | $0.3770 \le p_{\max} < 0.7095$ | Between `keep_90_known` (`0.376971`) and `youden_j` | **90.85%** *(cumulative $\ge 0.3770$)* / **76.29%** | **27.41%** *(at 0.3770)* | 1,430 / 1,574 |
 | **`not_recognised`** | $p_{\max} < 0.3770$ | Below `keep_90_known` threshold (`0.376971`) | — *(abstained)* | — | — |
 
-*(Note: Until `v2.0-freeze`, `app/config.yaml` defaults remain pinned to Stage-II v1: `b_mixed_*` + [results/stage2/calibration/b_ensemble.json](../results/stage2/calibration/b_ensemble.json) with $T = 0.9078$, `confident >= 0.6782`, `uncertain >= 0.4290`, and `b_effnet.json` with $T = 1.0675$, `confident >= 0.8042`, `uncertain >= 0.5024`. Pass `APP_CHECKPOINTS`, `APP_WEIGHTS`, and `APP_CALIBRATION` as shown below to serve Stage-III `b_v2`.)*
+*(Note: On `dev/v2-improvements`, `app/config.yaml` defaults are promoted to Stage-III `b_v2`: `b_v2_*` checkpoints, simplex weights `[0.23103831256354718, 0.3035288108202008, 0.46543287661625204]`, [results/stage3/b_v2_ensemble.json](../results/stage3/b_v2_ensemble.json) with $T = 0.8220$, `confident >= 0.7858`, and `uncertain >= 0.4325`. `PlantDiseasePredictor` also auto-loads `"weights"` from `calibration_path` JSON whenever neither explicit `weights` nor `APP_WEIGHTS` is passed and the length matches loaded models.)*
 
 - **Agricultural Decision Warning**: Never apply restricted or expensive fungicides/pesticides based solely on automated screening. Always inspect physical symptoms and consult certified agricultural extension officers before treatment.
 
@@ -45,14 +45,18 @@ The **PlantWild** dataset is released under the **Creative Commons Attribution-N
 | Environment Variable | Default (`ensemble` mode) | `APP_MODE=light` Default | Description |
 | :--- | :--- | :--- | :--- |
 | `APP_MODE` | `"ensemble"` | `"light"` | Selects 3-model ensemble vs. single-model light mode |
-| `APP_CHECKPOINTS` | `b_mixed_*` in `config.yaml` *(override to `b_v2_*`)* | `runs/b_mixed_efficientnet_v2_s/.../best.pth` | Comma-separated `.pth` checkpoint paths |
-| `APP_WEIGHTS` | `null` *(uniform `1/N`)* | `null` | Optional comma-separated positive ensemble weights |
+| `APP_BACKEND` | `"pytorch"` | `"pytorch"` | Inference runtime: `"pytorch"` or `"onnx"` (`CPUExecutionProvider`) |
+| `APP_CHECKPOINTS` | `b_v2_*` in `config.yaml` | `runs/b_mixed_efficientnet_v2_s/.../best.pth` | Comma-separated `.pth` checkpoint paths |
+| `APP_WEIGHTS` | `[0.231038, 0.303529, 0.465433]` | `null` | Positive ensemble weights (auto-loaded from calibration JSON if unset) |
 | `APP_TTA` | `false` | `false` | Enable 2x horizontal-flip TTA in logit space |
-| `APP_CALIBRATION` | `results/stage2/calibration/b_ensemble.json` *(override to `results/stage3/b_v2_ensemble.json`)* | `results/stage2/calibration/b_effnet.json` | Calibration JSON loading `temperature` and `operating_points` |
+| `APP_CALIBRATION` | `results/stage3/b_v2_ensemble.json` | `results/stage2/calibration/b_effnet.json` | Calibration JSON loading `temperature`, `operating_points`, and optional `weights` |
+| `APP_ONNX_DIR` | `"runs/onnx"` | `"runs/onnx"` | Directory containing exported `<arch>.onnx` models for `APP_BACKEND=onnx` |
+| `APP_ONNX_MODELS` | `[]` | `[]` | Explicit comma-separated `.onnx` paths overriding `APP_ONNX_DIR` |
+| `APP_GRADCAM` | `false` | `false` | Load primary PyTorch backbone for Grad-CAM when `APP_BACKEND=onnx` |
 | `APP_CORS_ORIGINS` | `[]` *(disabled)* | `[]` | Comma-separated CORS origins (e.g. `http://localhost:8080,http://127.0.0.1:8080`) |
-| `APP_TEMPERATURE` | `0.9078` *(from JSON)* | `1.0675` *(from JSON)* | Explicit temperature scalar override |
-| `APP_CONFIDENT_THRESHOLD` | `0.6782` *(Youden $J$)* | `0.8042` *(Youden $J$)* | Cutoff at or above which status is `"confident"` (`APP_THRESHOLD` alias) |
-| `APP_UNCERTAIN_THRESHOLD` | `0.4290` *(keep 90% known)* | `0.5024` *(keep 90% known)* | Lower cutoff for `"uncertain"`; below this yields `"not_recognised"` |
+| `APP_TEMPERATURE` | `0.8220` *(from JSON)* | `1.0675` *(from JSON)* | Explicit temperature scalar override |
+| `APP_CONFIDENT_THRESHOLD` | `0.7858` *(Youden $J$)* | `0.8042` *(Youden $J$)* | Cutoff at or above which status is `"confident"` (`APP_THRESHOLD` alias) |
+| `APP_UNCERTAIN_THRESHOLD` | `0.4325` *(keep 90% known)* | `0.5024` *(keep 90% known)* | Lower cutoff for `"uncertain"`; below this yields `"not_recognised"` |
 | `APP_DB` | `"app.db"` | `"app.db"` | SQLite diagnosis history path |
 | `APP_DEVICE` | `"auto"` | `"auto"` | `"auto"`, `"cpu"`, or `"cuda"` |
 | `APP_STORE_IMAGES` | `"0"` | `"0"` | Store uploaded images on disk (`1` = enable, `0` = disable) |
@@ -62,52 +66,54 @@ The **PlantWild** dataset is released under the **Creative Commons Attribution-N
 ## 3. API Endpoints Reference
 
 ### `GET /health`
-- **Purpose**: Readiness and liveness check exposing active mode, loaded checkpoints, fitted temperature, and active status thresholds.
+- **Purpose**: Readiness and liveness check exposing active mode, inference `backend`, loaded checkpoints, normalized ensemble `weights`, fitted temperature, and active status thresholds.
 - **Response**:
 ```json
 {
   "status": "ok",
   "mode": "ensemble",
+  "backend": "pytorch",
   "device": "cpu",
   "models_loaded": 3,
   "model_names": ["resnet50", "efficientnet_v2_s", "vit_b_16"],
+  "weights": [0.231038, 0.303529, 0.465433],
   "loaded_models": [
     {
       "architecture": "resnet50",
-      "path": "runs/b_mixed_resnet50/20261121_131527/best.pth"
+      "path": "runs/b_v2_resnet50/20261201_135846/best.pth"
     },
     {
       "architecture": "efficientnet_v2_s",
-      "path": "runs/b_mixed_efficientnet_v2_s/20261121_122244/best.pth"
+      "path": "runs/b_v2_efficientnet_v2_s/20261201_131239/best.pth"
     },
     {
       "architecture": "vit_b_16",
-      "path": "runs/b_mixed_vit_b_16/20261121_134843/best.pth"
+      "path": "runs/b_v2_vit_b_16/20261201_142739/best.pth"
     }
   ],
   "calibration": {
-    "temperature": 0.9077910747054088,
-    "threshold": 0.6781963109970093,
-    "confident_threshold": 0.6781963109970093,
-    "uncertain_threshold": 0.4289683401584625,
+    "temperature": 0.8220114681818518,
+    "threshold": 0.7857890243832505,
+    "confident_threshold": 0.7857890243832505,
+    "uncertain_threshold": 0.43254680336411044,
     "thresholds": {
-      "confident": 0.6781963109970093,
-      "uncertain": 0.4289683401584625
+      "confident": 0.7857890243832505,
+      "uncertain": 0.43254680336411044
     },
     "operating_points": {
-      "youden_j": { "threshold": 0.6781963109970093 },
-      "keep_90_known": { "threshold": 0.4289683401584625 },
-      "acc_90_max_cov": { "threshold": 0.8248436450958252 }
+      "youden_j": { "threshold": 0.7857890243832505 },
+      "keep_90_known": { "threshold": 0.43254680336411044 },
+      "acc_90_max_cov": { "threshold": 0.7817080954552645 }
     },
-    "source": "results/stage2/calibration/b_ensemble.json"
+    "source": "results/stage3/b_v2_ensemble.json"
   },
-  "temperature": 0.9077910747054088,
-  "threshold": 0.6781963109970093,
-  "confident_threshold": 0.6781963109970093,
-  "uncertain_threshold": 0.4289683401584625,
+  "temperature": 0.8220114681818518,
+  "threshold": 0.7857890243832505,
+  "confident_threshold": 0.7857890243832505,
+  "uncertain_threshold": 0.43254680336411044,
   "thresholds": {
-    "confident": 0.6781963109970093,
-    "uncertain": 0.4289683401584625
+    "confident": 0.7857890243832505,
+    "uncertain": 0.43254680336411044
   }
 }
 ```
@@ -136,9 +142,11 @@ The **PlantWild** dataset is released under the **Creative Commons Attribution-N
 - **Parameters**:
   - `image` (Multipart File): Leaf photograph (`image/jpeg`, `image/png`, `image/webp`). Max size: 5 MB.
   - `gradcam` (Form Bool): Whether to compute and return Grad-CAM attention heatmap overlay.
+  - `crop` (Optional Form String): `null` / `"auto"` (default) or one of the 14 canonical crops (e.g. `"Corn (maize)"`, `"Tomato"`). When supplied, non-matching crop classes are masked out before final probability normalization and thresholding (`HTTP 400` if unknown).
   - `plot_id` (Optional Form String): Optional plot identifier persisted to SQLite history.
   - `lat`, `lon` (Optional Form Float): Optional coordinates for Open-Meteo spray-window & humidity risk (`weather`).
-- **Response** (`PredictionResponse`, including heuristic `severity` proxy and grounded `advisory` IPM card):
+- **Auto-Detect Crop-Sum Ambiguity Guardrail**: In `auto` mode, `PlantDiseasePredictor` computes summed crop probabilities $P(\text{Crop}_k) = \sum_{c \in k} p_c$. If $\arg\max_k P(\text{Crop}_k)$ differs from the Top-1 class's crop OR the top-2 crop margin is `< 0.25` while `status == "confident"`, `status` is downgraded to `"uncertain"`, `needs_crop_confirmation` is set to `true`, and `candidate_crops` returns the top-2 crops so the UI can ask the user to confirm.
+- **Response** (`PredictionResponse`, including `crop_filter`, `needs_crop_confirmation`, `candidate_crops`, heuristic `severity` proxy, and grounded `advisory` IPM card):
 ```json
 {
   "request_id": "f81d4fae-7dec-11d0-a765-00a0c91e6bf6",
@@ -149,6 +157,12 @@ The **PlantWild** dataset is released under the **Creative Commons Attribution-N
   "healthy": false,
   "confidence": 0.968,
   "status": "confident",
+  "crop_filter": null,
+  "needs_crop_confirmation": false,
+  "candidate_crops": [
+    { "crop": "Tomato", "probability": 0.992 },
+    { "crop": "Potato", "probability": 0.005 }
+  ],
   "top3": [
     {
       "class_name": "Tomato___Late_blight",
@@ -262,6 +276,7 @@ tar -xf agriscan_stage3_b_v2_weights.zip && rm agriscan_stage3_b_v2_weights.zip
 .\.venv\Scripts\Activate.ps1
 $env:APP_CORS_ORIGINS="http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173"
 $env:APP_CHECKPOINTS="runs/b_v2_resnet50/20261201_135846/best.pth,runs/b_v2_efficientnet_v2_s/20261201_131239/best.pth,runs/b_v2_vit_b_16/20261201_142739/best.pth"
+$env:APP_WEIGHTS="0.23103831256354718,0.3035288108202008,0.46543287661625204"
 $env:APP_CALIBRATION="results/stage3/b_v2_ensemble.json"
 $env:APP_DEVICE="cpu"
 .\.venv\Scripts\python.exe -u -m uvicorn app.main:app --host 127.0.0.1 --port 8000
@@ -277,17 +292,21 @@ npm.cmd run dev   # Linux/macOS: npm run dev
 *(Light mode alternative for Terminal 1: set `$env:APP_MODE="light"`, `$env:APP_CHECKPOINTS="runs/b_v2_light_efficientnet_b0/20261202_161620/best.pth"`, and `$env:APP_CALIBRATION="results/stage3/b_v2_light.json"`.)*
 
 ### How to Use
-1. **Upload or capture a leaf photo**: Drag and drop an image, click **Choose photo**, or tap **Use camera**, then click **Scan Leaf** (or enable **Demo mode** in the header for sample scans).
+1. **Upload or capture a leaf photo**: Drag and drop an image, click **Choose photo**, or tap **Use camera**, optionally choose a **Crop** (`Auto-detect` or one of 14 crops), then click **Scan Leaf** (or enable **Demo mode** in the header for sample scans).
 2. **Read the calibrated confidence tier**:
    - **Confident**: High calibrated confidence; shows crop, condition, and full IPM recommendations.
-   - **Uncertain**: Moderate confidence; displays a warning banner and safe triage steps without chemical sprays.
-   - **Not recognised**: Below the recognition threshold, or rejected pre-inference by the **Quality Gate** (too dark, overexposed, blurry) or **Plant Gate** (blank, document/screenshot, non-foliage) with retake tips.
+   - **Uncertain**: Moderate confidence or cross-crop ambiguity (`needs_crop_confirmation = true`, showing clickable top-2 candidate crop buttons to re-scan with a crop filter); displays a warning banner and safe triage steps without chemical sprays.
+   - **Not recognised**: Below the recognition threshold, or rejected pre-inference by the **Quality Gate** (too dark, overexposed, blurry) or **Plant Gate** (blank, document/screenshot, flat green UI graphic, non-foliage) with retake tips.
 3. **Inspect results, Grad-CAM, IPM advisory, language & history**:
    - Check the **Top 3 differential diagnoses** bars in `ResultCard`.
    - Toggle the **Grad-CAM viewer** between **Slider** and **Side by side** modes to inspect model attention regions.
    - Review the **IPM field advisory** (`AdvisoryCard`: summary, safe triage steps, symptoms to verify, cultural/organic/chemical controls, prevention, and safety note).
    - Switch between **EN / TE / HI** in the header to translate the UI and standard Quality Gate / Plant Gate messages dynamically (a subtle note indicates when disease-specific IPM card text remains in English).
    - Open the **History** drawer from the header to review or clear previous scans.
+
+### Production Audit & ONNX Tooling
+- **ONNX Export & CPU Benchmark**: Export static `(1, 3, 224, 224)` ONNX models with `.\.venv\Scripts\python.exe -u scripts/export_onnx.py` (writes `runs/onnx/*.onnx` + `runs/onnx/manifest.json`) and benchmark PyTorch vs. ONNX Runtime CPU latency via `.\.venv\Scripts\python.exe -u scripts/benchmark_onnx_vs_pytorch.py` (pending local run on `dev/v2-improvements`).
+- **4-Layer Production Audit**: Run `.\.venv\Scripts\python.exe -u scripts/audit_production.py` to audit training–serving parity across all 38 classes, `0..37` checkpoint/advisory index equality, `pv_clean_test` 14×14 cross-crop errors, and multi-crop perturbation/gate stress tests (saved to `results/stage3/production_audit.json`).
 
 ### Docker Deployment
 ```bash
