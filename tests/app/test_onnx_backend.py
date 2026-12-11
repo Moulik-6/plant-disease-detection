@@ -129,6 +129,7 @@ def test_fastapi_predict_and_health_with_app_backend_onnx(tmp_path, monkeypatch)
         assert h.status_code == 200
         h_json = h.json()
         assert h_json["status"] == "ok"
+        assert h_json["backend"] == "onnx"
         assert h_json["models_loaded"] == 2
         assert h_json["model_names"] == ["resnet50", "efficientnet_v2_s"]
 
@@ -140,3 +141,46 @@ def test_fastapi_predict_and_health_with_app_backend_onnx(tmp_path, monkeypatch)
         payload = resp.json()
         assert payload["status"] in ("confident", "uncertain", "not_recognised")
         assert app_main_module.predictor.models == []
+
+
+def test_onnx_missing_or_partial_falls_back_to_pytorch_and_reports_health(tmp_path, monkeypatch):
+    ckpts, onnx_dir = _build_two_checkpoints_and_onnx(tmp_path)
+    empty_onnx_dir = tmp_path / "missing_onnx"
+    empty_onnx_dir.mkdir()
+
+    # Case 1: Empty/missing ONNX directory falls back to PyTorch cleanly
+    monkeypatch.setenv("APP_BACKEND", "onnx")
+    monkeypatch.setenv("APP_ONNX_DIR", str(empty_onnx_dir))
+    monkeypatch.setenv("APP_GRADCAM", "0")
+    monkeypatch.setenv("APP_CHECKPOINTS", ",".join(ckpts))
+    monkeypatch.setenv("APP_WEIGHTS", "0.7,0.3")
+    monkeypatch.setenv("APP_CALIBRATION", str(B_ENSEMBLE_CALIB))
+    monkeypatch.setenv("APP_DB", str(tmp_path / "fallback_api.db"))
+    monkeypatch.setenv("APP_DEVICE", "cpu")
+
+    img = _make_leaf()
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    img_bytes = buf.getvalue()
+
+    test_app = create_app()
+    with TestClient(test_app) as client:
+        h = client.get("/health")
+        assert h.status_code == 200
+        h_json = h.json()
+        assert h_json["status"] == "ok"
+        assert h_json["backend"] == "pytorch"
+        assert h_json["models_loaded"] == 2
+        assert h_json["model_names"] == ["resnet50", "efficientnet_v2_s"]
+
+        resp = client.post("/predict", files={"image": ("leaf.png", img_bytes, "image/png")})
+        assert resp.status_code == 200
+        assert resp.json()["status"] in ("confident", "uncertain", "not_recognised")
+
+    # Case 2: Partial ONNX directory (one model deleted) also falls back to PyTorch
+    (onnx_dir / "efficientnet_v2_s.onnx").unlink()
+    partial_pred = PlantDiseasePredictor(backend="onnx", onnx_dir=onnx_dir, gradcam=False)
+    assert partial_pred.backend == "pytorch"
+    assert partial_pred.onnx_sessions == []
+    assert partial_pred.loaded_model_count == 2
+    assert partial_pred.weights == [0.7, 0.3]

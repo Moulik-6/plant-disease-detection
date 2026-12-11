@@ -242,8 +242,41 @@ class PlantDiseasePredictor:
         self.idx_to_class: Dict[int, str] = {}
 
         if self.backend == "onnx":
+            preferred_device = self.device
+            configured_weights = list(self.weights) if self.weights is not None else None
             self.device = torch.device("cpu")
             self._load_onnx_models()
+            expected_count = (
+                len(self.explicit_onnx_paths)
+                if self.explicit_onnx_paths is not None
+                else len(self.ckpt_paths)
+            )
+            has_pytorch_fallback = any(
+                not p.lower().endswith(".onnx") and Path(p).is_file() for p in self.ckpt_paths
+            )
+            onnx_incomplete = (
+                len(self.onnx_sessions) == 0
+                or (expected_count > 0 and len(self.onnx_sessions) < expected_count and has_pytorch_fallback)
+            )
+            if onnx_incomplete:
+                logger.warning(
+                    "ONNX backend requested but models are missing/incomplete (%d/%d loaded); "
+                    "falling back to PyTorch backend.",
+                    len(self.onnx_sessions),
+                    expected_count,
+                )
+                self.onnx_sessions.clear()
+                self.onnx_input_names.clear()
+                self.onnx_output_names.clear()
+                self.architectures.clear()
+                self.loaded_model_paths.clear()
+                self.class_to_idx.clear()
+                self.idx_to_class.clear()
+                self.primary_ckpt_path = None
+                self.weights = configured_weights
+                self.backend = "pytorch"
+                self.device = preferred_device
+                self._load_all_models()
         else:
             self._load_all_models()
 
