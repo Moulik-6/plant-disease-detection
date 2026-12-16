@@ -1,0 +1,379 @@
+{
+  "paired_ens_vs_vit": {
+    "ens": 0.7952,
+    "vit": 0.7757,
+    "delta": 0.0195,
+    "ci95": [
+      0.0135,
+      0.0264
+    ]
+  },
+  "stage1_lab_denominator_check": {
+    "source_99_80_to_99_93": "results/stage1/metrics.json",
+    "stage1_legacy_split": {
+      "num_test_samples": 8179,
+      "models": {
+        "resnet50": 99.8,
+        "efficientnet_v2": 99.88,
+        "vit": 99.87,
+        "ensemble": 99.93
+      }
+    },
+    "manifest_v2_pv_splits": {
+      "pv_train": 37898,
+      "pv_val": 8106,
+      "pv_test": 8301
+    },
+    "a_pv_only_on_pv_clean_test_1342": {
+      "resnet50": {
+        "pv_clean_test": {
+          "n": 1342,
+          "top1_pct": 100.0
+        },
+        "field_test": {
+          "n": 1574,
+          "top1_pct": 16.71
+        }
+      },
+      "efficientnet_v2_s": {
+        "pv_clean_test": {
+          "n": 1342,
+          "top1_pct": 99.55
+        },
+        "field_test": {
+          "n": 1574,
+          "top1_pct": 15.88
+        }
+      },
+      "vit_b_16": {
+        "pv_clean_test": {
+          "n": 1342,
+          "top1_pct": 99.85
+        },
+        "field_test": {
+          "n": 1574,
+          "top1_pct": 17.15
+        }
+      },
+      "ensemble": {
+        "pv_clean_test": {
+          "n": 1342,
+          "top1_pct": 100.0
+        },
+        "field_test": {
+          "n": 1574,
+          "top1_pct": 18.55
+        }
+      }
+    },
+    "baseline_stage1_on_pv_clean_test_1342": {
+      "resnet50": {
+        "pv_clean_test": {
+          "n": 1342,
+          "top1_pct": 99.85
+        },
+        "field_test": {
+          "n": 1574,
+          "top1_pct": 14.93
+        }
+      },
+      "efficientnet_v2": {
+        "pv_clean_test": {
+          "n": 1342,
+          "top1_pct": 99.85
+        },
+        "field_test": {
+          "n": 1574,
+          "top1_pct": 14.87
+        }
+      },
+      "vit": {
+        "pv_clean_test": {
+          "n": 1342,
+          "top1_pct": 99.7
+        },
+        "field_test": {
+          "n": 1574,
+          "top1_pct": 15.37
+        }
+      },
+      "ensemble": {
+        "pv_clean_test": {
+          "n": 1342,
+          "top1_pct": 99.93
+        },
+        "field_test": {
+          "n": 1574,
+          "top1_pct": 16.2
+        }
+      }
+    },
+    "conclusion": "99.80/99.88/99.87/99.93% came from results/stage1/metrics.json (num_test_samples=8179, Stage-I ungrouped test split), NOT manifest_v2 pv_test (N=8301) and NOT pv_clean_test (N=1342). On grouped pv_clean_test (N=1342), baseline Stage-I checkpoints score 99.85/99.85/99.70/99.93% and Regime-A a_pv_only checkpoints score 100.00/99.55/99.85/100.00%."
+  },
+  "stage1_hits": {
+    "C:\\Major Project\\plant-disease-detection\\results\\paper_pack\\paper_pack_summary.json": "{'stage1': {'resnet50': {'lab_top1': 0.9980437706321066, 'lab_macro_f1': 0.9969495563505838, 'field_top1': 0.16640806826997673, 'field_macro_f1': 0.17624871218957544}, 'efficientnet_v2_s': {'lab_top1': 0.9987773566450666, 'lab_macro_f1': 0.998274812413427, 'field_top1': 0.16757176105508145, 'field_m",
+    "C:\\Major Project\\plant-disease-detection\\results\\revision_r3_audit.json": "{'paired_ens_vs_vit': {'ens': 0.7952, 'vit': 0.7757, 'delta': 0.0195, 'ci95': [0.0135, 0.0264]}, 'stage1_hits': {'results\\\\paper_pack\\\\paper_pack_summary.json': \"{'stage1': {'resnet50': {'lab_top1': 0.9980437706321066, 'lab_macro_f1': 0.9969495563505838, 'field_top1': 0.16640806826997673, 'field_mac",
+    "C:\\Major Project\\plant-disease-detection\\results\\stage1\\latency.json": "{'resnet50': {'median_ms': 63.41000000247732, 'p10_ms': 59.88254999392666, 'p90_ms': 71.92747000517556, 'p90_p10_ratio': 1.2011424031286329, 'noisy_run': False, 'sample_count': 200}, 'efficientnet_v2': {'median_ms': 71.86614999227459, 'p10_ms': 68.70035999600077, 'p90_ms': 86.638410006708, 'p90_p10_",
+    "C:\\Major Project\\plant-disease-detection\\results\\stage1\\leakage_metrics.json": "{}",
+    "C:\\Major Project\\plant-disease-detection\\results\\stage1\\metrics.json": "{'resnet50': {'accuracy': 0.9980437706321066, 'macro_precision': 0.9967741569777524, 'macro_recall': 0.997151800087412, 'macro_f1': 0.9969495563505838, 'weights_size_mb': 90.27160549163818, 'median_latency_ms': None, 'device': 'cuda', 'torch_version': '2.14.1+cu130', 'torch_num_threads': 4, 'cpu_nam",
+    "C:\\Major Project\\plant-disease-detection\\results\\stage1\\plantdoc\\analysis.json": "{}",
+    "C:\\Major Project\\plant-disease-detection\\results\\stage1\\plantdoc\\metrics.json": "{'resnet50': {'top1_accuracy_all_38': 0.16640806826997673, 'top1_accuracy_restricted': 0.23467804499612102, 'top5_accuracy': 0.49495733126454616, 'macro_f1_all_38': 0.17624871218957544, 'macro_f1_restricted': 0.197783398019503, 'high_confidence_subset': {'sample_count': 2315, 'top1_accuracy_all': 0.",
+    "C:\\Major Project\\plant-disease-detection\\runs\\a_pv_only_efficientnet_v2_s\\20261121_150103\\eval\\metrics.json": "{'run_dir': '/home/ubuntu/plant-disease-detection/runs/a_pv_only_efficientnet_v2_s/20261121_150103'}",
+    "C:\\Major Project\\plant-disease-detection\\runs\\a_pv_only_resnet50\\20261121_155207\\eval\\metrics.json": "{'run_dir': '/home/ubuntu/plant-disease-detection/runs/a_pv_only_resnet50/20261121_155207'}",
+    "C:\\Major Project\\plant-disease-detection\\runs\\a_pv_only_vit_b_16\\20261121_164821\\eval\\metrics.json": "{'run_dir': '/home/ubuntu/plant-disease-detection/runs/a_pv_only_vit_b_16/20261121_164821'}",
+    "C:\\Major Project\\plant-disease-detection\\runs\\baseline_efficientnet_v2\\eval\\metrics.json": "{'label': 'efficientnet_v2'}",
+    "C:\\Major Project\\plant-disease-detection\\runs\\summary_a_pv_only\\eval\\metrics.json": "{'ensemble_targets': ['a_pv_only_resnet50/20261121_155207', 'a_pv_only_efficientnet_v2_s/20261121_150103', 'a_pv_only_vit_b_16/20261121_164821']}",
+    "C:\\Major Project\\plant-disease-detection\\runs\\summary_original\\eval\\metrics.json": "{'ensemble_targets': ['baseline_resnet50', 'baseline_efficientnet_v2', 'baseline_vit']}"
+  },
+  "r1_prime_latency": {
+    "pcore_pinned": true,
+    "affinity_masks": [
+      "0xf",
+      "0xffff"
+    ],
+    "power_scheme": "Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)",
+    "isolated_resnet50": {
+      "pt": {
+        "median": 107.87,
+        "iqr": 4.26,
+        "block_meds": [
+          108.31,
+          107.72,
+          104.5,
+          110.58,
+          107.49,
+          105.76,
+          107.93,
+          107.0
+        ]
+      },
+      "ort": {
+        "median": 70.53,
+        "iqr": 11.64,
+        "block_meds": [
+          64.68,
+          81.59,
+          75.48,
+          57.27,
+          71.16,
+          68.11,
+          67.52,
+          69.91
+        ]
+      },
+      "speedup_med": 1.54,
+      "speedup_range": [
+        1.32,
+        1.93
+      ]
+    },
+    "isolated_efficientnet_v2_s": {
+      "pt": {
+        "median": 113.66,
+        "iqr": 13.73,
+        "block_meds": [
+          108.61,
+          107.6,
+          115.14,
+          113.16,
+          133.88,
+          110.96,
+          114.16,
+          122.42
+        ]
+      },
+      "ort": {
+        "median": 69.7,
+        "iqr": 13.5,
+        "block_meds": [
+          70.9,
+          65.57,
+          80.71,
+          78.29,
+          65.04,
+          67.75,
+          83.01,
+          68.05
+        ]
+      },
+      "speedup_med": 1.58,
+      "speedup_range": [
+        1.38,
+        2.06
+      ]
+    },
+    "isolated_vit_3way": {
+      "pt": {
+        "median": 759.24,
+        "iqr": 70.02,
+        "block_meds": [
+          775.8,
+          739.87,
+          730.31,
+          708.44,
+          795.55,
+          741.89,
+          790.08,
+          753.89
+        ]
+      },
+      "ort_fp32": {
+        "median": 509.98,
+        "iqr": 74.09,
+        "block_meds": [
+          483.71,
+          521.66,
+          482.78,
+          474.72,
+          411.32,
+          539.96,
+          516.03,
+          539.07
+        ]
+      },
+      "ort_quint8": {
+        "median": 430.86,
+        "iqr": 115.79,
+        "block_meds": [
+          313.3,
+          389.38,
+          479.81,
+          455.52,
+          480.54,
+          388.23,
+          402.27,
+          431.52
+        ]
+      },
+      "fp32_vs_pt": [
+        1.5,
+        1.37,
+        1.93
+      ],
+      "quint8_vs_pt": [
+        1.82,
+        1.52,
+        2.48
+      ],
+      "quint8_vs_fp32": [
+        1.27,
+        0.86,
+        1.54
+      ]
+    },
+    "tier_2cnn": {
+      "pt": {
+        "median": 905.95,
+        "iqr": 43.54,
+        "block_meds": [
+          906.21,
+          917.52,
+          902.59,
+          925.87,
+          887.37,
+          901.64,
+          855.68,
+          963.08
+        ]
+      },
+      "ort": {
+        "median": 296.84,
+        "iqr": 41.92,
+        "block_meds": [
+          294.8,
+          255.18,
+          306.78,
+          282.6,
+          297.56,
+          306.76,
+          321.35,
+          289.25
+        ]
+      },
+      "speedup_med": 3.03,
+      "speedup_range": [
+        2.66,
+        3.6
+      ]
+    },
+    "tier_3model_3way_12blocks": {
+      "pt": {
+        "median": 853.95,
+        "iqr": 632.35,
+        "block_meds": [
+          627.02,
+          1038.56,
+          527.41,
+          528.48,
+          522.85,
+          1152.59,
+          1187.98,
+          1198.37,
+          1141.48,
+          1186.58,
+          518.72,
+          1117.1
+        ]
+      },
+      "ort_spin1": {
+        "median": 994.1,
+        "iqr": 96.26,
+        "block_meds": [
+          1438.42,
+          987.1,
+          931.17,
+          1042.78,
+          983.93,
+          1259.53,
+          995.35,
+          971.17,
+          1014.75,
+          965.63,
+          1014.76,
+          966.84
+        ]
+      },
+      "ort_spin0": {
+        "median": 386.06,
+        "iqr": 583.93,
+        "block_meds": [
+          449.25,
+          384.26,
+          1002.41,
+          967.71,
+          990.68,
+          396.5,
+          384.33,
+          382.2,
+          375.36,
+          382.43,
+          997.32,
+          378.05
+        ]
+      },
+      "spin1_vs_pt": [
+        0.98,
+        0.44,
+        1.23
+      ],
+      "spin0_vs_pt": [
+        2.8,
+        0.52,
+        3.14
+      ],
+      "within_block_spin0_over_spin1_med": 0.3923,
+      "within_block_spin0_over_spin1_range": [
+        0.3123,
+        1.0765
+      ],
+      "within_block_reduction_pct_med": 60.77,
+      "within_block_reduction_pct_range": [
+        -7.65,
+        68.77
+      ],
+      "spin0_faster_blocks": "10/12",
+      "exact_sign_p": 0.03857,
+      "exact_perm_p": 0.00342
+    }
+  }
+}

@@ -1,0 +1,215 @@
+{
+  "gates_1_2": {
+    "median": 7.23,
+    "mean": 7.75,
+    "iqr": 1.82,
+    "p95": 9.2,
+    "ci95_median": [
+      6.99,
+      8.18
+    ],
+    "first10_med": 7.02,
+    "last10_med": 9.0
+  },
+  "preprocess": {
+    "median": 3.1,
+    "mean": 3.1,
+    "iqr": 0.54,
+    "p95": 3.86,
+    "ci95_median": [
+      2.91,
+      3.35
+    ],
+    "first10_med": 2.57,
+    "last10_med": 3.3
+  },
+  "isolated_resnet50": {
+    "pytorch": {
+      "median": 226.27,
+      "mean": 215.84,
+      "iqr": 29.9,
+      "p95": 255.56,
+      "ci95_median": [
+        220.31,
+        237.79
+      ],
+      "first10_med": 207.15,
+      "last10_med": 236.02
+    },
+    "onnx": {
+      "median": 109.14,
+      "mean": 97.8,
+      "iqr": 12.53,
+      "p95": 118.43,
+      "ci95_median": [
+        103.56,
+        112.3
+      ],
+      "first10_med": 102.06,
+      "last10_med": 111.81
+    },
+    "speedup_median": 2.07
+  },
+  "isolated_efficientnet_v2_s": {
+    "pytorch": {
+      "median": 270.47,
+      "mean": 257.32,
+      "iqr": 41.14,
+      "p95": 316.44,
+      "ci95_median": [
+        262.56,
+        285.34
+      ],
+      "first10_med": 269.83,
+      "last10_med": 159.65
+    },
+    "onnx": {
+      "median": 90.53,
+      "mean": 81.23,
+      "iqr": 27.02,
+      "p95": 106.88,
+      "ci95_median": [
+        88.49,
+        96.45
+      ],
+      "first10_med": 96.68,
+      "last10_med": 35.95
+    },
+    "speedup_median": 2.99
+  },
+  "isolated_vit_b_16": {
+    "pytorch": {
+      "median": 622.82,
+      "mean": 616.71,
+      "iqr": 78.27,
+      "p95": 690.41,
+      "ci95_median": [
+        595.31,
+        656.64
+      ],
+      "first10_med": 623.95,
+      "last10_med": 617.58
+    },
+    "onnx": {
+      "median": 545.49,
+      "mean": 545.85,
+      "iqr": 9.0,
+      "p95": 556.03,
+      "ci95_median": [
+        542.12,
+        548.94
+      ],
+      "first10_med": 542.7,
+      "last10_med": 547.42
+    },
+    "speedup_median": 1.14
+  },
+  "tier_2cnn": {
+    "pytorch": {
+      "median": 561.93,
+      "mean": 631.39,
+      "iqr": 195.65,
+      "p95": 808.34,
+      "ci95_median": [
+        546.31,
+        708.21
+      ],
+      "first10_med": 558.46,
+      "last10_med": 637.56
+    },
+    "onnx": {
+      "median": 173.94,
+      "mean": 170.9,
+      "iqr": 40.1,
+      "p95": 199.69,
+      "ci95_median": [
+        151.43,
+        189.33
+      ],
+      "first10_med": 176.94,
+      "last10_med": 156.47
+    },
+    "speedup_median": 3.23
+  },
+  "tier_3model_cooled_spin1": {
+    "pytorch": {
+      "median": 1119.07,
+      "mean": 1099.2,
+      "iqr": 131.66,
+      "p95": 1313.85,
+      "ci95_median": [
+        1046.39,
+        1141.94
+      ],
+      "first10_med": 1108.5,
+      "last10_med": 1103.87
+    },
+    "onnx": {
+      "median": 982.4,
+      "mean": 875.6,
+      "iqr": 298.45,
+      "p95": 1057.26,
+      "ci95_median": [
+        739.15,
+        1019.45
+      ],
+      "first10_med": 982.25,
+      "last10_med": 964.92
+    },
+    "speedup_median": 1.14
+  },
+  "tier_3model_sustained_spin1": {
+    "pytorch": {
+      "median": 1124.32,
+      "mean": 1223.64,
+      "iqr": 326.09,
+      "p95": 1460.43,
+      "ci95_median": [
+        1086.6,
+        1330.64
+      ],
+      "first10_med": 1105.09,
+      "last10_med": 1228.21
+    },
+    "onnx": {
+      "median": 997.43,
+      "mean": 1006.98,
+      "iqr": 105.97,
+      "p95": 1074.04,
+      "ci95_median": [
+        956.21,
+        1055.34
+      ],
+      "first10_med": 996.32,
+      "last10_med": 1003.83
+    },
+    "speedup_median": 1.13
+  },
+  "tier_3model_cooled_spin0": {
+    "pytorch": {
+      "median": 853.17,
+      "mean": 834.54,
+      "iqr": 31.15,
+      "p95": 893.3,
+      "ci95_median": [
+        846.32,
+        865.35
+      ],
+      "first10_med": 846.96,
+      "last10_med": 856.17
+    },
+    "onnx": {
+      "median": 566.16,
+      "mean": 549.51,
+      "iqr": 22.61,
+      "p95": 582.25,
+      "ci95_median": [
+        557.8,
+        570.03
+      ],
+      "first10_med": 547.85,
+      "last10_med": 571.52
+    },
+    "speedup_median": 1.51
+  }
+}

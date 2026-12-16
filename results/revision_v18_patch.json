@@ -1,0 +1,58 @@
+{
+  "table4_val_msp": {
+    "cov": 87.93,
+    "acc": 82.44,
+    "unk_rej": 38.9
+  },
+  "m5_aligned": {
+    "Weighted_Raw_Logits_w": {
+      "val_auroc": 0.78,
+      "val_fpr95": 72.52,
+      "test_auroc": 0.7952,
+      "test_fpr95": 68.5,
+      "test_j": 0.461
+    },
+    "TempNorm_Weighted_Logits": {
+      "val_auroc": 0.7785,
+      "val_fpr95": 73.08,
+      "test_auroc": 0.794,
+      "test_fpr95": 68.28,
+      "test_j": 0.461
+    },
+    "Equal_Weight_Raw_Logits": {
+      "val_auroc": 0.7781,
+      "val_fpr95": 73.29,
+      "test_auroc": 0.7925,
+      "test_fpr95": 67.33,
+      "test_j": 0.455
+    },
+    "PerModel_Weighted_Energy": {
+      "val_auroc": 0.7763,
+      "val_fpr95": 72.15,
+      "test_auroc": 0.7918,
+      "test_fpr95": 65.32,
+      "test_j": 0.456
+    },
+    "ValZScore_Weighted_Logits": {
+      "val_auroc": 0.6775,
+      "val_fpr95": 78.97,
+      "test_auroc": 0.6904,
+      "test_fpr95": 75.71,
+      "test_j": 0.294
+    },
+    "2CNN_Weighted_Energy": {
+      "val_auroc": 0.7563,
+      "val_fpr95": 76.32,
+      "test_auroc": 0.769,
+      "test_fpr95": 72.22,
+      "test_j": 0.411
+    },
+    "EffNetV2S_Single_Energy": {
+      "val_auroc": 0.7066,
+      "val_fpr95": 77.25,
+      "test_auroc": 0.7175,
+      "test_fpr95": 70.95,
+      "test_j": 0.346
+    }
+  }
+}

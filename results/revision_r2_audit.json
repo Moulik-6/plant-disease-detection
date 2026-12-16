@@ -1,0 +1,137 @@
+{
+  "dual_unknown_test": {
+    "rej": 47.92,
+    "pass": 52.08,
+    "confident": 24.05,
+    "uncertain": 28.03
+  },
+  "ece": {
+    "fixed_15": [
+      0.0259,
+      [
+        0.0229,
+        0.0516
+      ],
+      [
+        0.0002,
+        0.0289
+      ]
+    ],
+    "adaptive_15": [
+      0.0286,
+      [
+        0.0245,
+        0.053
+      ],
+      [
+        0.0043,
+        0.0328
+      ]
+    ],
+    "oracle8_unrecal": [
+      0.0367,
+      [
+        0.0282,
+        0.0623
+      ],
+      [
+        0.0112,
+        0.0453
+      ]
+    ],
+    "oracle8_recal": [
+      1.2574,
+      0.0215,
+      [
+        0.02,
+        0.0479
+      ],
+      [
+        0.0,
+        0.0229
+      ]
+    ]
+  },
+  "stage1_lab": {},
+  "r1_latency": {
+    "pcore_pinned": false,
+    "isolated_resnet50": {
+      "pt_median": 198.68,
+      "pt_iqr": 12.96,
+      "ort_median": 100.97,
+      "ort_iqr": 2.35,
+      "block_speedup_median": 1.98,
+      "block_speedup_range": [
+        1.91,
+        2.03
+      ]
+    },
+    "isolated_efficientnet_v2_s": {
+      "pt_median": 246.77,
+      "pt_iqr": 22.6,
+      "ort_median": 88.11,
+      "ort_iqr": 2.03,
+      "block_speedup_median": 2.84,
+      "block_speedup_range": [
+        2.77,
+        2.96
+      ]
+    },
+    "isolated_vit_b_16": {
+      "pt_median": 570.39,
+      "pt_iqr": 66.09,
+      "ort_median": 523.16,
+      "ort_iqr": 7.72,
+      "block_speedup_median": 1.09,
+      "block_speedup_range": [
+        1.09,
+        1.23
+      ]
+    },
+    "isolated_vit_quint8": {
+      "pt_median": 575.19,
+      "pt_iqr": 12.4,
+      "ort_median": 447.74,
+      "ort_iqr": 3.16,
+      "block_speedup_median": 1.29,
+      "block_speedup_range": [
+        1.26,
+        1.3
+      ]
+    },
+    "tier_2cnn": {
+      "pt_median": 536.24,
+      "pt_iqr": 15.71,
+      "ort_median": 188.13,
+      "ort_iqr": 4.58,
+      "block_speedup_median": 2.85,
+      "block_speedup_range": [
+        2.82,
+        2.88
+      ]
+    },
+    "tier_3model_spin1": {
+      "pt_median": 1062.54,
+      "pt_iqr": 51.45,
+      "ort_median": 951.91,
+      "ort_iqr": 23.48,
+      "block_speedup_median": 1.17,
+      "block_speedup_range": [
+        1.1,
+        1.78
+      ]
+    },
+    "tier_3model_spin0": {
+      "pt_median": 1322.37,
+      "pt_iqr": 193.12,
+      "ort_median": 795.41,
+      "ort_iqr": 35.33,
+      "block_speedup_median": 1.66,
+      "block_speedup_range": [
+        1.45,
+        1.69
+      ]
+    },
+    "drift_normalized_spin0_gain_pct": 32.9
+  }
+}
