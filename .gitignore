@@ -107,3 +107,6 @@ results/stage3/**/predictions_*.csv
 frontend/node_modules/
 frontend/dist/
 frontend/.env
+
+paper_upload/
+PROJECT_HANDOFF.md
