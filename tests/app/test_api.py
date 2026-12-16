@@ -258,9 +258,9 @@ def test_app_mode_light_endpoint(synthetic_checkpoints_dir, tmp_path, monkeypatc
         assert hdata["mode"] == "light"
         assert hdata["models_loaded"] == 1
         assert hdata["model_names"] == ["efficientnet_v2_s"]
-        assert hdata["temperature"] == pytest.approx(1.06752441, rel=1e-5)
-        assert hdata["confident_threshold"] == pytest.approx(0.80423635, rel=1e-5)
-        assert hdata["uncertain_threshold"] == pytest.approx(0.50241256, rel=1e-5)
+        assert hdata["temperature"] == pytest.approx(0.9094516382000827, rel=1e-5)
+        assert hdata["confident_threshold"] == pytest.approx(0.836335301399231, rel=1e-5)
+        assert hdata["uncertain_threshold"] == pytest.approx(0.46765726804733276, rel=1e-5)
 
         pred = light_client.post("/predict", files={"image": ("leaf.jpg", sample_leaf_bytes, "image/jpeg")})
         assert pred.status_code == 200
@@ -286,8 +286,11 @@ def test_default_config_yaml_b_models_and_calibration():
     assert cfg["default_uncertain_threshold"] == pytest.approx(0.4325)
 
     assert len(cfg["light_checkpoints"]) == 1
-    assert "b_mixed_efficientnet_v2_s" in cfg["light_checkpoints"][0]
-    assert cfg["light_calibration_path"] == "results/stage2/calibration/b_effnet.json"
+    assert "b_v2_efficientnet_v2_s" in cfg["light_checkpoints"][0]
+    assert cfg["light_calibration_path"] == "results/stage3/b_v2_effnet.json"
+    assert cfg["light_default_temperature"] == pytest.approx(0.9094516382000827)
+    assert cfg["light_default_confident_threshold"] == pytest.approx(0.836335301399231)
+    assert cfg["light_default_uncertain_threshold"] == pytest.approx(0.46765726804733276)
     assert cfg["plant_gate"]["enabled"] is True
 
 

@@ -21,11 +21,11 @@ tta: false
 
 # Light-mode checkpoint (single EfficientNetV2-S, used when APP_MODE=light and APP_CHECKPOINTS is unset).
 light_checkpoints:
-  - "runs/b_mixed_efficientnet_v2_s/20261121_122244/best.pth"
+  - "runs/b_v2_efficientnet_v2_s/20261201_131239/best.pth"
 
 # Calibration JSON outputs from ml/analysis/calibrate.py. Overridden by env var APP_CALIBRATION.
 calibration_path: "results/stage3/b_v2_ensemble.json"
-light_calibration_path: "results/stage2/calibration/b_effnet.json"
+light_calibration_path: "results/stage3/b_v2_effnet.json"
 
 # SQLite database file. Overridden by env var APP_DB.
 db_path: "app.db"
@@ -56,9 +56,9 @@ default_confident_threshold: 0.7858
 default_uncertain_threshold: 0.4325
 default_threshold: 0.7858
 
-light_default_temperature: 1.0675
-light_default_confident_threshold: 0.8042
-light_default_uncertain_threshold: 0.5024
+light_default_temperature: 0.9094516382000827
+light_default_confident_threshold: 0.836335301399231
+light_default_uncertain_threshold: 0.46765726804733276
 
 # CORS Origins (empty list = disabled). Overridden by env var APP_CORS_ORIGINS.
 cors_origins: []
