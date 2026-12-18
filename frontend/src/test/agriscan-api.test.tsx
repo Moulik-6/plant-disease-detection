@@ -1,9 +1,23 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AdvisoryCard } from "@/components/agriscan/AdvisoryCard";
+import { GradCamViewer } from "@/components/agriscan/GradCamViewer";
+import { Header } from "@/components/agriscan/Header";
+import { HistoryDrawer } from "@/components/agriscan/HistoryDrawer";
+import { KvkEscalationCard } from "@/components/agriscan/KvkEscalationCard";
 import { ResultCard } from "@/components/agriscan/ResultCard";
+import { RetakeCoachingCard } from "@/components/agriscan/RetakeCoachingCard";
 import { UploadZone } from "@/components/agriscan/UploadZone";
-import { CROPS, normalizeDiagnosis } from "@/lib/agriscan-api";
+import { Index } from "@/routes/index";
+import {
+  CROPS,
+  checkHealth,
+  getClasses,
+  getHistory,
+  normalizeDiagnosis,
+  predict,
+  submitFeedback,
+} from "@/lib/agriscan-api";
 import { dictionaries } from "@/lib/i18n";
 
 describe("FastAPI /predict normalization and rendering", () => {
@@ -344,5 +358,320 @@ describe("FastAPI /predict normalization and rendering", () => {
     expect(promptBox).toHaveTextContent(dictionaries.en.confirmCropTitle);
     fireEvent.click(screen.getByRole("button", { name: /Tomato/i }));
     expect(onConfirmCrop).toHaveBeenCalledWith("Tomato");
+  });
+});
+
+describe("API parity, gate rejection UX, bento cards, diagnostics, and plot timeline", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("wires checkHealth, predict options, getHistory(plotId), getClasses, and submitFeedback", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/health")) {
+        return new Response(
+          JSON.stringify({
+            status: "ok",
+            mode: "ensemble",
+            backend: "onnx",
+            device: "cpu",
+            models_loaded: 3,
+            model_names: ["resnet50", "efficientnet_v2_s", "vit_b_16"],
+            weights: [0.231, 0.304, 0.465],
+            calibration: {
+              temperature: 0.822,
+              threshold: 0.7858,
+              confident_threshold: 0.7858,
+              uncertain_threshold: 0.4325,
+              energy_threshold: 4.0256,
+              source: "results/stage3/b_v2_ensemble.json",
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/predict")) {
+        const fd = init?.body as FormData;
+        expect(fd.get("crop")).toBe("Tomato");
+        expect(fd.get("plot_id")).toBe("plot-42");
+        expect(fd.get("lat")).toBe("17.385");
+        expect(fd.get("lon")).toBe("78.4867");
+        expect(fd.get("lang")).toBe("te");
+        expect(fd.get("gradcam")).toBe("false");
+        return new Response(
+          JSON.stringify({
+            request_id: "req-99",
+            predicted_class: "Tomato___Early_blight",
+            crop: "Tomato",
+            condition: "Early blight",
+            healthy: false,
+            confidence: 0.91,
+            status: "confident",
+            energy_score: 5.84,
+            latency_ms: 112,
+            severity: {
+              tier: "moderate",
+              affected_area_pct: 21.4,
+              method: "hsv_foliage_proxy",
+              note: "Heuristic screening proxy.",
+            },
+            weather: {
+              available: true,
+              spray_safe: false,
+              spray_advice: "Hold foliar spraying for 24h due to strong wind.",
+              fungal_risk_alert: true,
+              max_precip_prob_24h: 35,
+              max_wind_kmh_24h: 24.5,
+              max_humidity_48h: 86,
+              blight_conducive_48h: true,
+              blight_risk_hours_48h: 5,
+              min_temp_c_48h: 19,
+              max_temp_c_48h: 26,
+              source: "open-meteo",
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/history")) {
+        expect(url).toContain("plot_id=plot-42");
+        return new Response(
+          JSON.stringify([
+            {
+              id: 7,
+              created_at: "2026-12-18T10:00:00Z",
+              predicted_class: "Tomato___Early_blight",
+              crop: "Tomato",
+              condition: "Early blight",
+              healthy: false,
+              confidence: 0.91,
+              status: "confident",
+              model_name: "resnet50+efficientnet_v2_s+vit_b_16",
+              plot_id: "plot-42",
+              severity_tier: "moderate",
+              affected_area_pct: 21.4,
+            },
+          ]),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/classes")) {
+        return new Response(
+          JSON.stringify([
+            { class_name: "Tomato___Early_blight", crop: "Tomato", condition: "Early blight", healthy: false },
+          ]),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/feedback")) {
+        const body = JSON.parse(String(init?.body));
+        expect(body.request_id).toBe("req-99");
+        expect(body.is_correct).toBe(true);
+        return new Response(
+          JSON.stringify({
+            id: 1,
+            status: "recorded",
+            request_id: "req-99",
+            predicted_class: "Tomato___Early_blight",
+            corrected_label: null,
+            is_correct: true,
+            notes: null,
+            plot_id: "plot-42",
+            created_at: "2026-12-18T10:01:00Z",
+            queued_jsonl: true,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("Not found", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const h = await checkHealth();
+    expect(h?.backend).toBe("onnx");
+    expect(h?.calibration?.energyThreshold).toBe(4.0256);
+
+    const file = new File(["abc"], "leaf.jpg", { type: "image/jpeg" });
+    const d = await predict(file, {
+      crop: "Tomato",
+      plotId: "plot-42",
+      lat: 17.385,
+      lon: 78.4867,
+      lang: "te",
+      gradcam: false,
+    });
+    expect(d.requestId).toBe("req-99");
+    expect(d.energyScore).toBe(5.84);
+    expect(d.severity?.tier).toBe("moderate");
+    expect(d.weather?.blightConducive48h).toBe(true);
+
+    const hist = await getHistory("plot-42");
+    expect(hist[0]?.plotId).toBe("plot-42");
+    expect(hist[0]?.severityTier).toBe("moderate");
+    expect(hist[0]?.affectedAreaPct).toBe(21.4);
+
+    const classes = await getClasses();
+    expect(classes).toHaveLength(1);
+
+    const fb = await submitFeedback({
+      requestId: "req-99",
+      predictedClass: "Tomato___Early_blight",
+      isCorrect: true,
+      plotId: "plot-42",
+    });
+    expect(fb.queuedJsonl).toBe(true);
+  });
+
+  it("hides GradCamViewer and AdvisoryCard on poor_quality rejection and shows RetakeCoachingCard", async () => {
+    vi.stubGlobal("URL", {
+      ...URL,
+      createObjectURL: vi.fn(() => "blob:mock-leaf"),
+      revokeObjectURL: vi.fn(),
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/health")) {
+          return new Response(
+            JSON.stringify({ status: "ok", mode: "ensemble", backend: "onnx", device: "cpu", models_loaded: 3 }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith("/predict")) {
+          return new Response(
+            JSON.stringify({
+              request_id: "req-blur",
+              is_plant: null,
+              predicted_class: "Poor_quality",
+              crop: "Unknown",
+              condition: "Poor image quality",
+              healthy: false,
+              confidence: 0.0,
+              status: "poor_quality",
+              rejection_reason: "image_too_blurry",
+              message: "Uploaded photo appears out of focus or blurry, hiding fine disease spots.",
+              retake_tip:
+                "Hold the phone steady 15-30 cm from the leaf, tap the leaf on screen to focus, and wait until the veins and spots look sharp before capturing.",
+              advisory: null,
+              gradcam_image: null,
+              latency_ms: 8.5,
+              caution: "Preliminary aid.",
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response("[]", { status: 200 });
+      }),
+    );
+
+    render(<Index />);
+    const fileInput = screen.getByTestId("file-input") as HTMLInputElement;
+    fireEvent.change(fileInput, {
+      target: { files: [new File(["x"], "blur.jpg", { type: "image/jpeg" })] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: dictionaries.en.scan }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("retake-coaching")).toBeInTheDocument();
+    });
+    expect(screen.getByText("image_too_blurry")).toBeInTheDocument();
+    expect(screen.queryByTestId("gradcam-viewer")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("advisory")).not.toBeInTheDocument();
+    expect(screen.queryByText(dictionaries.en.noHeatmap)).not.toBeInTheDocument();
+  });
+
+  it("renders severity gauge, weather pill, KVK card, opacity Grad-CAM, diagnostics, and plot sparkline", () => {
+    const t = dictionaries.en;
+    const d = normalizeDiagnosis({
+      request_id: "req-unc",
+      predicted_class: "Potato___Late_blight",
+      crop: "Potato",
+      condition: "Late blight",
+      confidence: 0.61,
+      status: "uncertain",
+      energy_score: 4.5,
+      latency_ms: 120,
+      severity: { tier: "moderate", affected_area_pct: 28.0, method: "hsv_gradcam_proxy", note: "Color/Grad-CAM proxy." },
+      weather: {
+        available: true,
+        spray_safe: true,
+        spray_advice: "Favorable for spraying.",
+        fungal_risk_alert: true,
+        max_precip_prob_24h: 10,
+        max_wind_kmh_24h: 8,
+        max_humidity_48h: 85,
+        blight_conducive_48h: true,
+        blight_risk_hours_48h: 4,
+      },
+      top3: [{ class_name: "Potato___Late_blight", crop: "Potato", condition: "Late blight", confidence: 0.61 }],
+      gradcam_image: "data:image/png;base64,AAAA",
+      caution: "Consult KVK.",
+    });
+
+    const { rerender } = render(
+      <>
+        <Header
+          t={t}
+          lang="en"
+          onLang={vi.fn()}
+          status="online"
+          health={{
+            status: "ok",
+            mode: "ensemble",
+            backend: "onnx",
+            device: "cpu",
+            modelsLoaded: 3,
+            modelNames: ["resnet50", "efficientnet_v2_s", "vit_b_16"],
+            weights: [0.23, 0.3, 0.47],
+            calibration: {
+              temperature: 0.822,
+              threshold: 0.7858,
+              confidentThreshold: 0.7858,
+              uncertainThreshold: 0.4325,
+              energyThreshold: 4.0256,
+              source: "b_v2_ensemble.json",
+            },
+          }}
+          latestEnergyScore={4.5}
+          demo={false}
+          onDemo={vi.fn()}
+          onHistory={vi.fn()}
+        />
+        <ResultCard t={t} d={d} />
+        <KvkEscalationCard t={t} d={d} plotId="north-1" />
+        <GradCamViewer t={t} original="data:image/png;base64,AAAA" heatmap={d.gradcam} />
+        <RetakeCoachingCard
+          t={t}
+          d={normalizeDiagnosis({ status: "not_a_plant", rejection_reason: "insufficient_foliage", message: "Not a leaf." })}
+        />
+      </>,
+    );
+
+    expect(screen.getByTestId("severity-gauge")).toHaveTextContent("28.0%");
+    expect(screen.getByTestId("weather-pill")).toHaveTextContent(t.spraySafeBadge);
+    expect(screen.getByTestId("kvk-escalation")).toHaveTextContent("Plot ID: north-1");
+    fireEvent.click(screen.getByRole("button", { name: t.opacityMode }));
+    expect(screen.getByLabelText(t.overlayOpacity)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("diagnostics-toggle"));
+    expect(screen.getByTestId("diagnostics-panel")).toHaveTextContent("4.50");
+
+    rerender(
+      <HistoryDrawer
+        t={t}
+        open={true}
+        onOpenChange={vi.fn()}
+        items={[
+          { id: "1", timestamp: "2026-12-18T10:00:00Z", crop: "Potato", disease: "Late blight", confidence: 0.61, tier: "uncertain", plotId: "north-1", severityTier: "moderate", affectedAreaPct: 28 },
+          { id: "2", timestamp: "2026-12-17T10:00:00Z", crop: "Potato", disease: "Late blight", confidence: 0.72, tier: "uncertain", plotId: "north-1", severityTier: "mild", affectedAreaPct: 12 },
+        ]}
+        loading={false}
+        error={null}
+        onClear={vi.fn()}
+        onFilterPlot={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId("severity-sparkline")).toHaveTextContent("12% → 28%");
   });
 });

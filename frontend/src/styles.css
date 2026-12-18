@@ -191,5 +191,17 @@
   background-size: 28px 28px;
 }
 @keyframes scan { from { top: 0%; } to { top: calc(100% - 4px); } }
-@media (prefers-reduced-motion: reduce) { .scan-line { animation-duration: 4s; } }
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+@utility skeleton-shimmer {
+  background: linear-gradient(90deg, var(--muted) 25%, color-mix(in oklab, var(--card) 75%, var(--accent)) 50%, var(--muted) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .scan-line { animation-duration: 4s; }
+  .skeleton-shimmer { animation: none; }
+}
 body { font-family: var(--font-sans); }

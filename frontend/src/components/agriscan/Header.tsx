@@ -1,5 +1,7 @@
-import { History, Leaf } from "lucide-react";
+import { useState } from "react";
+import { Cpu, History, Leaf } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
+import type { HealthResponse } from "@/lib/agriscan-api";
 import type { Lang, T } from "@/lib/i18n";
 
 interface Props {
@@ -7,13 +9,28 @@ interface Props {
   lang: Lang;
   onLang: (l: Lang) => void;
   status: "checking" | "online" | "offline";
+  health?: HealthResponse | null;
+  latestEnergyScore?: number | null;
   demo: boolean;
   onDemo: (v: boolean) => void;
   onHistory: () => void;
 }
 
-export function Header({ t, lang, onLang, status, demo, onDemo, onHistory }: Props) {
+export function Header({
+  t,
+  lang,
+  onLang,
+  status,
+  health,
+  latestEnergyScore,
+  demo,
+  onDemo,
+  onHistory,
+}: Props) {
+  const [diagOpen, setDiagOpen] = useState(false);
   const dot = status === "online" ? "bg-success" : status === "offline" ? "bg-destructive" : "bg-warning";
+  const energyThreshold = health?.calibration?.energyThreshold ?? 4.0256;
+
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur-md">
       <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-4 py-3">
@@ -27,20 +44,42 @@ export function Header({ t, lang, onLang, status, demo, onDemo, onHistory }: Pro
           </div>
         </div>
         <div className="ml-auto flex items-center gap-2">
-          <span className="hidden items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-xs font-medium sm:inline-flex" data-testid="status">
+          <span
+            className="hidden items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-xs font-medium sm:inline-flex"
+            data-testid="status"
+          >
             <span className={`h-2 w-2 rounded-full ${dot} ${status === "online" ? "animate-pulse" : ""}`} />
             {t[status]}
           </span>
           <div className="flex rounded-lg border border-border bg-card p-0.5 text-xs font-semibold" role="group" aria-label="Language">
             {(["en", "te", "hi"] as const).map((l) => (
-              <button key={l} onClick={() => onLang(l)} aria-pressed={lang === l}
-                className={`rounded-md px-2 py-1 uppercase transition-colors ${lang === l ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
+              <button
+                key={l}
+                type="button"
+                onClick={() => onLang(l)}
+                aria-pressed={lang === l}
+                className={`rounded-md px-2 py-1 uppercase transition-colors ${lang === l ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+              >
                 {l}
               </button>
             ))}
           </div>
-          <button onClick={onHistory} aria-label={t.history}
-            className="grid h-9 w-9 place-items-center rounded-lg border border-border bg-card text-foreground hover:bg-accent">
+          <button
+            type="button"
+            onClick={() => setDiagOpen((o) => !o)}
+            aria-expanded={diagOpen}
+            aria-label={t.diagnosticsTitle}
+            data-testid="diagnostics-toggle"
+            className={`grid h-9 w-9 place-items-center rounded-lg border border-border transition-colors ${diagOpen ? "bg-accent text-accent-foreground" : "bg-card text-foreground hover:bg-accent"}`}
+          >
+            <Cpu className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onHistory}
+            aria-label={t.history}
+            className="grid h-9 w-9 place-items-center rounded-lg border border-border bg-card text-foreground hover:bg-accent"
+          >
             <History className="h-4 w-4" />
           </button>
         </div>
@@ -59,6 +98,42 @@ export function Header({ t, lang, onLang, status, demo, onDemo, onHistory }: Pro
           <Switch checked={demo} onCheckedChange={onDemo} aria-label={`${t.demo} toggle`} />
         </label>
       </div>
+
+      {diagOpen && (
+        <div className="border-t border-border bg-card/95 px-4 py-3" data-testid="diagnostics-panel">
+          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-display font-bold text-foreground">{t.diagnosticsTitle}</span>
+              <span className="rounded-md bg-muted px-2 py-0.5 font-medium">
+                {t.diagnosticsMode}: <strong className="text-foreground">{health?.mode ?? (demo ? "demo" : "—")}</strong>
+              </span>
+              <span className="rounded-md bg-muted px-2 py-0.5 font-medium">
+                {t.diagnosticsBackend}: <strong className="text-foreground">{health?.backend ?? "—"}</strong>
+              </span>
+              {health && health.modelNames.length > 0 && (
+                <span className="rounded-md bg-muted px-2 py-0.5 font-medium">
+                  {t.diagnosticsModels}: <strong className="text-foreground">{health.modelNames.join(" + ")}</strong>
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 tabular-nums">
+              {latestEnergyScore != null ? (
+                <span
+                  className={`rounded-md px-2 py-0.5 font-semibold ${
+                    latestEnergyScore >= energyThreshold
+                      ? "bg-success/15 text-success"
+                      : "bg-destructive/15 text-destructive"
+                  }`}
+                >
+                  {t.diagnosticsEnergy}: {latestEnergyScore.toFixed(2)} ({t.diagnosticsThreshold}: {energyThreshold.toFixed(4)})
+                </span>
+              ) : (
+                <span className="text-muted-foreground">{t.diagnosticsNoScan}</span>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </header>
   );
 }

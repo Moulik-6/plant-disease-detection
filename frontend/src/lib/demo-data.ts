@@ -16,7 +16,29 @@ export const DEMO_RESULTS: Diagnosis[] = [
     confidence: 0.93,
     tier: "confident",
     status: "confident",
+    energyScore: 6.42,
     latencyMs: 142,
+    severity: {
+      tier: "moderate",
+      affectedAreaPct: 24.5,
+      method: "hsv_gradcam_proxy",
+      note: "Heuristic color/Grad-CAM lesion proxy — verify spread on site.",
+    },
+    weather: {
+      available: true,
+      spraySafe: true,
+      sprayAdvice: "Next-24h forecast looks favorable for spraying (max rain prob 15%, max wind 9.2 km/h).",
+      fungalRiskAlert: true,
+      maxPrecipProb24h: 15,
+      maxWindKmh24h: 9.2,
+      maxHumidity48h: 84,
+      blightConducive48h: true,
+      blightRiskHours48h: 6,
+      minTempC48h: 18,
+      maxTempC48h: 27,
+      source: "open-meteo",
+      note: null,
+    },
     top3: [
       { label: "Tomato · Early Blight", confidence: 0.93, crop: "Tomato", condition: "Early Blight" },
       { label: "Tomato · Septoria Leaf Spot", confidence: 0.05, crop: "Tomato", condition: "Septoria Leaf Spot" },
@@ -145,7 +167,7 @@ export const DEMO_RESULTS: Diagnosis[] = [
 ];
 
 export const DEMO_HISTORY: HistoryItem[] = [
-  { id: "d1", timestamp: "2026-12-04T09:12:00Z", crop: "Tomato", disease: "Early Blight", confidence: 0.93, tier: "confident" },
-  { id: "d2", timestamp: "2026-12-03T16:40:00Z", crop: "Potato", disease: "Late Blight", confidence: 0.61, tier: "uncertain" },
-  { id: "d3", timestamp: "2026-12-02T11:05:00Z", crop: "Unknown", disease: "Not recognised", confidence: 0.22, tier: "not_recognised" },
+  { id: "d1", timestamp: "2026-12-04T09:12:00Z", crop: "Tomato", disease: "Early Blight", confidence: 0.93, tier: "confident", plotId: "north-plot-1", severityTier: "moderate", affectedAreaPct: 24.5 },
+  { id: "d2", timestamp: "2026-12-03T16:40:00Z", crop: "Potato", disease: "Late Blight", confidence: 0.61, tier: "uncertain", plotId: "north-plot-1", severityTier: "mild", affectedAreaPct: 11.2 },
+  { id: "d3", timestamp: "2026-12-02T11:05:00Z", crop: "Unknown", disease: "Not recognised", confidence: 0.22, tier: "not_recognised", plotId: "south-plot-2", severityTier: "unknown", affectedAreaPct: null },
 ];
