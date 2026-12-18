@@ -19,6 +19,9 @@ weights:
 # Enable 2x horizontal-flip Test-Time Augmentation in logit space (v2 default: false).
 tta: false
 
+# Disable ONNX Runtime intra-op spin-wait to avoid multi-session thread contention. Overridden by APP_ORT_ALLOW_SPINNING.
+ort_allow_spinning: false
+
 # Light-mode checkpoint (single EfficientNetV2-S, used when APP_MODE=light and APP_CHECKPOINTS is unset).
 light_checkpoints:
   - "runs/b_v2_efficientnet_v2_s/20261201_131239/best.pth"

@@ -163,3 +163,22 @@ tmux attach -t queue
   ```bash
   aws ec2 terminate-instances --instance-ids <instance-id>
   ```
+
+---
+
+## 8. Serving Weights Sync for Docker / EC2 Deployment
+
+To deploy the inference API on an EC2 host without baking model weights into the Docker image (`Dockerfile` copies `results/stage3/*.json` and defaults to `APP_CALIBRATION=/workspace/results/stage3/b_v2_ensemble.json` and `APP_ORT_ALLOW_SPINNING=0`), sync the Stage-III `b_v2` checkpoints (or exported `runs/onnx/`) from S3 (`s3://plantdoc-checkpoints-results-2026`) and mount `runs/` read-only:
+
+```bash
+mkdir -p runs data
+aws s3 sync s3://plantdoc-checkpoints-results-2026/runs/b_v2_resnet50/20261201_135846/ runs/b_v2_resnet50/20261201_135846/
+aws s3 sync s3://plantdoc-checkpoints-results-2026/runs/b_v2_efficientnet_v2_s/20261201_131239/ runs/b_v2_efficientnet_v2_s/20261201_131239/
+aws s3 sync s3://plantdoc-checkpoints-results-2026/runs/b_v2_vit_b_16/20261201_142739/ runs/b_v2_vit_b_16/20261201_142739/
+
+docker build -t agriscan-app:latest .
+docker run -d --name agriscan -p 8000:8000 \
+  -v $(pwd)/runs:/workspace/runs:ro \
+  -v $(pwd)/data:/workspace/data:rw \
+  agriscan-app:latest
+```

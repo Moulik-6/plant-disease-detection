@@ -8,8 +8,8 @@ This project utilizes three distinct agricultural image datasets for research, c
 
 | Dataset | Primary Source | Intended Domain | License / Distribution Terms |
 | :--- | :--- | :--- | :--- |
-| **PlantVillage** | Hughes & Salathé (2015), [Kaggle abdallahalidev/plantvillage-dataset](https://www.kaggle.com/datasets/abdallahalidev/plantvillage-dataset) | Controlled laboratory conditions (single leaf on uniform background) | **verify before redistribution** |
-| **PlantDoc** | Singh et al. (2019), [GitHub pratikkayal/PlantDoc-Dataset](https://github.com/pratikkayal/PlantDoc-Dataset) | In-the-wild field conditions (whole plants, complex backgrounds) | **verify before redistribution** |
+| **PlantVillage** | Hughes & Salathé (2015), [Kaggle abdallahalidev/plantvillage-dataset](https://www.kaggle.com/datasets/abdallahalidev/plantvillage-dataset) | Controlled laboratory conditions (single leaf on uniform background) | **CC0 1.0 Universal (Public Domain)** |
+| **PlantDoc** | Singh et al. (2019), [GitHub pratikkayal/PlantDoc-Dataset](https://github.com/pratikkayal/PlantDoc-Dataset) | In-the-wild field conditions (whole plants, complex backgrounds) | **CC BY 4.0** |
 | **PlantWild v1** | Agricultural wild collection, [Kaggle](https://www.kaggle.com/) | Real-world field captures, natural illumination, varied leaf stages | **CC BY-NC-ND 4.0 (non-commercial, no derivatives)** |
 
 ---
@@ -17,17 +17,20 @@ This project utilizes three distinct agricultural image datasets for research, c
 ## Redistribution & Weight Sharing Restrictions
 
 > [!CAUTION]
-> **Trained model weights and dataset binaries must NOT be redistributed publicly.**
+> **Raw imagery and trained model weights incorporating PlantWild v1 must NOT be redistributed publicly or used commercially.**
 
-1. **PlantWild v1 Restrictions (`CC BY-NC-ND 4.0`)**:
+1. **Repository Scope (Code, Configs & Manifest Only)**:
+   - This repository distributes source code, YAML configurations, evaluation summaries, and `data/manifest_v2.csv` path/split metadata only.
+   - No raw dataset imagery or trained model weight binaries (`.pth`, `.onnx`) are stored or redistributed in this repository.
+
+2. **PlantWild v1 Restrictions (`CC BY-NC-ND 4.0`)**:
    - The PlantWild v1 dataset is licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International License ([CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/)).
    - This license expressly forbids commercial use and the public distribution of derivative works.
-   - As machine learning model checkpoints fine-tuned or trained on PlantWild constitute derivative representations of the underlying data distribution, **trained weights and model artifacts incorporating PlantWild must not be made publicly accessible or commercially distributed**.
+   - Because model checkpoints trained or fine-tuned on PlantWild incorporate representations of the underlying imagery, **trained weights incorporating PlantWild must not be publicly redistributed or deployed commercially**.
 
-2. **PlantVillage & PlantDoc (`verify before redistribution`)**:
-   - Both PlantVillage and PlantDoc originate from academic repositories and web scraping efforts where redistribution rights vary by jurisdiction and downstream terms.
-   - Users must independently verify terms of service before attempting any redistribution of raw images.
+3. **PlantVillage (`CC0 1.0`) & PlantDoc (`CC BY 4.0`)**:
+   - PlantVillage is dedicated to the public domain under CC0 1.0; PlantDoc is licensed under CC BY 4.0 (attribution required). Users downloading raw images from upstream sources must comply with each dataset's respective license.
 
-3. **Code vs. Data Separation**:
-   - The software, training loops, evaluation suites, and configurations in this repository are licensed under the MIT License (see [LICENSE](file:///c:/Major%20Project/plant-disease-detection/LICENSE)).
-   - This software license does **not** grant rights to redistribute the underlying data or trained weights.
+4. **Code vs. Data Separation**:
+   - The software, training loops, evaluation suites, and configurations in this repository are licensed under the MIT License (see [LICENSE](LICENSE)).
+   - This MIT software license does **not** override upstream dataset licenses or grant rights to redistribute PlantWild imagery or derived weights.

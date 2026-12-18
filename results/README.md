@@ -18,6 +18,14 @@ results/
 │       ├── metrics.json               # Direct zero-shot evaluation on PlantDoc
 │       └── analysis.json              # PlantDoc dataset structure & category breakdown
 └── stage2/                            # Stage-II evaluation outputs & cross-run reports
+├── stage3/                            # Stage-III Regime B v2 calibrations, OOD & production audits
+│   ├── b_v2_ensemble.json             # 3-model Simplex calibration (w3, T=0.8220)
+│   ├── b_v2_effnet.json               # EfficientNetV2-S calibration (T=0.9095, light mode)
+│   ├── b_v2_light.json                # EfficientNet-B0 light calibration (T=0.8934)
+│   ├── ood_ablation_report.json       # Energy/ViM/kNN/ReAct OOD ablation metrics
+│   └── production_audit.json          # 4-layer serving parity, cross-crop & gate stress audit
+├── revision_r3_audit.json .. revision_r6_micro.json  # Canonical R3-R6 revision audits
+└── verify_paper_v27_report.json       # v27 IEEEtran verification report (10/10 PASS)
 ```
 
 ---

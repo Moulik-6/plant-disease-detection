@@ -1,6 +1,7 @@
 # Version control & caches
 .git/
 .github/
+.agents/
 .pytest_cache/
 .ruff_cache/
 __pycache__/
@@ -13,6 +14,9 @@ venv/
 env/
 ENV/
 logs/
+node_modules/
+frontend/node_modules/
+frontend/dist/
 
 # Heavy datasets, model checkpoints, and databases
 data/
@@ -22,19 +26,26 @@ ml/visualizations/
 ml/legacy/
 *.pth
 *.pt
+*.onnx
 *.npy
 *.db
-*.sqlite3
+*.sqlite*
+*.zip
 
 # Large evaluation & paper artifacts
 results/stage1/
 results/stage2/error_analysis/
 results/stage2/calibration/*.png
+results/stage3/*.png
+results/stage3/figures/
+results/stage3/error_analysis_*
 results/paper_pack/
 
 # Tests, docs, and local secrets
 tests/
 docs/
+paper_upload/
+PROJECT_HANDOFF.md
 .env
 *.pem
 kaggle.json

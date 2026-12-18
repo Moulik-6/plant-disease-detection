@@ -89,5 +89,20 @@ The central manifest records all sample metadata with the following column speci
 ### Field Partitions
 - **`field_train`**: 70% of group-clustered field images across the 33 covered classes, plus all clusters with $pv\_dup = 1$.
 - **`field_val`**: 15% of group-clustered field images.
-- **`field_test`**: 15% of group-clustered field images (~1,574 images), held out exclusively for cross-domain evaluation.
+- **`field_test`**: 15% of group-clustered field images (`1,574` images), held out exclusively for cross-domain evaluation.
 - **`other_pool`**: All images with `unified_label == "other"`, reserved exclusively for out-of-distribution rejection evaluation.
+
+---
+
+## 6. Stage-III Manifest (`data/manifest_v2.csv`) & Licensing Scope
+
+Stage-III experiments and production audits use `data/manifest_v2.csv` (`75,425` rows / `72,186` perceptual-hash `group_id` clusters after merging `3,239` near-duplicate rows; see `results/revision_v15_part1.json` and `results/stage3/plantwild_v2_ingest_summary.json`):
+
+| Partition / Source | Rows | Clusters (`group_id`) | Breakdown |
+| :--- | :---: | :---: | :--- |
+| **PlantVillage** | `54,305` | `53,318` | `pv_train` `37,898`, `pv_val` `8,106`, `pv_test` `8,301` (`pv_clean_test` `1,342`) |
+| **Mapped Field (`PlantDoc` + `PlantWild`)** | `10,150` | `9,122` | `field_train` `7,099`, `field_val` `1,477`, `field_test` `1,574` (`362` PlantDoc + `1,212` PlantWild) |
+| **`other_pool` (Open-Set Plants)** | `10,970` | `9,746` | `unknown_val` `5,469`, `unknown_test` `5,501` (`4,086` far non-target + `1,415` near same-crop) |
+| **Total (`manifest_v2.csv`)** | **`75,425`** | **`72,186`** | `3,239` merged duplicate rows |
+
+- **Licensing & Redistribution**: This repository distributes code, configs, and `data/manifest_v2.csv` metadata only (no raw imagery or trained weights). Upstream dataset terms: **PlantVillage** (`CC0 1.0`), **PlantDoc** (`CC BY 4.0`), and **PlantWild v1** (`CC BY-NC-ND 4.0`; non-commercial, no derivative weights redistributed).

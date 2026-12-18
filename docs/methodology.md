@@ -184,3 +184,12 @@ All chosen thresholds are evaluated strictly on held-out `field_test` (known tes
   - Evaluates selective risk (error rate among accepted images, $\text{Risk} = 1 - \text{Accuracy}$) from $100\%$ down to $20\%$ coverage in steps of $10\%$.
   - Equipped with two-sided 95% confidence intervals derived from 1,000 cluster bootstrap resamples by `group_id` on `field_test` (seed 42).
 - **Artifacts**: Summary metrics saved to `results/calibration/<name>.json`, alongside publication-quality Reliability Diagrams and Risk-Coverage curve plots.
+
+---
+
+## 8. Stage-III (`b_v2`) Simplex Ensembling, Dual OOD Gate & Crop Guardrail
+
+Stage-III (`b_v2`) builds on Regime B (`manifest_v2.csv`, phone-style augmentations, CutMix/EMA) with three serving and calibration extensions:
+1. **Simplex Probability Weighting (`w3`)**: Member weights `[0.2310, 0.3035, 0.4654]` (`ResNet-50`, `EfficientNetV2-S`, `ViT-B/16`) fitted on `field_val` and stored in `results/stage3/b_v2_ensemble.json` (`T = 0.8220`).
+2. **Helmholtz Energy & Dual Gate**: Ensemble energy $E(x) = T \cdot \text{logsumexp}(z / T)$ (AUROC **0.7952** mixed-ID / **0.7857** PlantWild-ID vs. `unknown_test`) paired with `MSP >= 0.4325` and `Energy >= 4.0256` (`Dual Gate`), achieving **47.92%** `unknown_test` rejection (**52.08%** pass-through) at **87.36%** ID coverage and **82.55%** accepted accuracy.
+3. **Hierarchical Crop-Sum Ambiguity Guardrail**: In `auto` crop mode, `PlantDiseasePredictor` checks crop-summed probabilities $P(\text{Crop}_k) = \sum_{c \in k} p_c$ and flags `needs_crop_confirmation` with top-2 `candidate_crops` when the top-2 crop margin is `< 0.25` or disagrees with the top-1 class crop, protecting against user-selected wrong-crop errors.

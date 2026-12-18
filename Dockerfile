@@ -6,6 +6,10 @@ FROM python:3.13-slim
 # Prevent Python from writing .pyc files and buffer stdout/stderr
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    APP_MODE=ensemble \
+    APP_BACKEND=pytorch \
+    APP_CALIBRATION=/workspace/results/stage3/b_v2_ensemble.json \
+    APP_ORT_ALLOW_SPINNING=0 \
     APP_DEVICE=cpu \
     APP_DB=/workspace/data/app.db
 
@@ -27,7 +31,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
 
 # Create non-root application user and runtime directories
 RUN useradd -u 1000 -m -s /bin/bash appuser && \
-    mkdir -p /workspace/data /workspace/app/uploads /workspace/results/stage2/calibration /workspace/results/stage3/calibration && \
+    mkdir -p /workspace/data /workspace/app/uploads /workspace/results/stage2/calibration /workspace/results/stage3 && \
     chown -R appuser:appuser /workspace
 
 # Copy application & inference modules (weights/data excluded via .dockerignore)
@@ -35,6 +39,7 @@ COPY --chown=appuser:appuser ml/src /workspace/ml/src
 COPY --chown=appuser:appuser ml/analysis /workspace/ml/analysis
 COPY --chown=appuser:appuser ml/configs /workspace/ml/configs
 COPY --chown=appuser:appuser results/stage2/calibration/*.json /workspace/results/stage2/calibration/
+COPY --chown=appuser:appuser results/stage3/*.json /workspace/results/stage3/
 COPY --chown=appuser:appuser app /workspace/app
 
 USER appuser

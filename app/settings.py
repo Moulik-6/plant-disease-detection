@@ -227,6 +227,7 @@ class AppSettings(BaseModel):
     light_checkpoints: List[str] = Field(default_factory=list)
     onnx_dir: str = "runs/onnx"
     onnx_models: List[str] = Field(default_factory=list)
+    ort_allow_spinning: bool = False
     weights: Optional[List[float]] = None
     light_weights: Optional[List[float]] = None
     tta: bool = False
@@ -328,7 +329,7 @@ class AppSettings(BaseModel):
             raise ValueError("Numeric override must be finite.")
         return v
 
-    @field_validator("tta", "store_images", "gradcam", mode="before")
+    @field_validator("tta", "store_images", "gradcam", "ort_allow_spinning", mode="before")
     @classmethod
     def _validate_flags(cls, v: Any, info) -> bool:
         return parse_bool_value(v, info.field_name)
@@ -535,6 +536,8 @@ def load_settings(
             data["onnx_dir"] = environ["APP_ONNX_DIR"].strip()
         if "APP_ONNX_MODELS" in environ and environ["APP_ONNX_MODELS"].strip() != "":
             data["onnx_models_override"] = parse_csv_items(environ["APP_ONNX_MODELS"])
+        if "APP_ORT_ALLOW_SPINNING" in environ and environ["APP_ORT_ALLOW_SPINNING"].strip() != "":
+            data["ort_allow_spinning"] = environ["APP_ORT_ALLOW_SPINNING"].strip()
         if "APP_DEVICE" in environ and environ["APP_DEVICE"].strip() != "":
             data["device"] = environ["APP_DEVICE"].strip()
         if "APP_DB" in environ and environ["APP_DB"].strip() != "":

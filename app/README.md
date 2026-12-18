@@ -7,9 +7,9 @@ Mobile-first FastAPI backend (`app/`) for 38-class plant disease screening, diff
 ## ⚠️ Important Dataset Licensing & Non-Commercial Notice
 
 > [!CAUTION]
-> **Licensing Restrictions on Model Weights**:
-> Images from the **PlantWild** dataset are distributed under the **Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)** licence.
-> Models and checkpoints trained with PlantWild data (including all mixed-training Stage-II models and ensembles) inherit these non-commercial restrictions.
+> **Licensing Restrictions on Model Weights & Imagery**:
+> This repository distributes code, configs, and `data/manifest_v2.csv` only (no raw imagery or trained weights). **PlantVillage** is **CC0 1.0**, **PlantDoc** is **CC BY 4.0**, and **PlantWild v1** is **CC BY-NC-ND 4.0**.
+> Models and checkpoints trained with PlantWild data (including Stage-II/Stage-III mixed models and ensembles) inherit non-commercial restrictions.
 > **You MUST NOT distribute, monetize, deploy commercially, or publish modified derivatives of these trained weights without explicit permission from the original dataset authors.**
 
 ---
@@ -45,12 +45,13 @@ Mobile-first FastAPI backend (`app/`) for 38-class plant disease screening, diff
 
 ## Configuration & Environment Variables
 
-All settings can be configured via environment variables or `app/config.yaml` (promoted on `dev/v2-improvements` to Stage-III `b_v2` defaults; calibration JSON `"weights"` are also auto-loaded when neither `APP_WEIGHTS` nor explicit `weights` are passed):
+All settings can be configured via environment variables (see `.env.example`) or `app/config.yaml` (Stage-III `b_v2` Simplex defaults; calibration JSON `"weights"` are also auto-loaded when neither `APP_WEIGHTS` nor explicit `weights` are passed):
 
 | Environment Variable | Default (`app/config.yaml`) | Description |
 |---|---|---|
-| `APP_MODE` | `ensemble` | `ensemble` (3-model) or `light` (single model). |
+| `APP_MODE` | `ensemble` | `ensemble` (3-model) or `light` (single `b_v2_efficientnet_v2_s`). |
 | `APP_BACKEND` | `pytorch` | Inference runtime: `pytorch` or `onnx` (`CPUExecutionProvider`). |
+| `APP_ORT_ALLOW_SPINNING` | `0` (`false`) | ORT `session.intra_op.allow_spinning` (`0` disables spin-wait contention). |
 | `APP_CHECKPOINTS` | `b_v2_*` (`resnet50`, `efficientnet_v2_s`, `vit_b_16`) | Comma-separated paths to `.pth` model checkpoints to ensemble. |
 | `APP_WEIGHTS` | `[0.231038, 0.303529, 0.465433]` | Comma-separated positive ensemble weights (auto-loaded from calibration JSON if unset). |
 | `APP_TTA` | `false` | Enable 2x horizontal-flip Test-Time Augmentation in logit space. |
@@ -105,16 +106,15 @@ docker build -t agriscan-app:latest .
 ```
 
 ### 2. Run the Container
-Mount your local checkpoints and data folder as volumes:
+The image already includes `results/stage3/*.json` (and `results/stage2/calibration/*.json`). Mount your local checkpoints and data folder as volumes:
 ```bash
 docker run -d \
   --name agriscan \
   -p 8000:8000 \
   -v $(pwd)/runs:/workspace/runs:ro \
-  -v $(pwd)/results:/workspace/results:ro \
   -v $(pwd)/data:/workspace/data:rw \
-  -e APP_CHECKPOINTS="/workspace/runs/resnet50/best.pth,/workspace/runs/vit/best.pth" \
-  -e APP_CALIBRATION="/workspace/results/calibration.json" \
+  -e APP_CALIBRATION="/workspace/results/stage3/b_v2_ensemble.json" \
+  -e APP_ORT_ALLOW_SPINNING="0" \
   -e APP_DEVICE="cpu" \
   agriscan-app:latest
 ```

@@ -535,7 +535,16 @@ class PlantDiseasePredictor:
                 logger.warning("ONNX model not found for '%s', skipping.", spec)
                 continue
             try:
-                sess = ort.InferenceSession(str(onnx_p), providers=["CPUExecutionProvider"])
+                sess_options = ort.SessionOptions()
+                sess_options.add_session_config_entry(
+                    "session.intra_op.allow_spinning",
+                    "1" if self.settings.ort_allow_spinning else "0",
+                )
+                sess = ort.InferenceSession(
+                    str(onnx_p),
+                    sess_options=sess_options,
+                    providers=["CPUExecutionProvider"],
+                )
                 meta_map = sess.get_modelmeta().custom_metadata_map or {}
                 arch = (
                     meta_map.get("architecture")

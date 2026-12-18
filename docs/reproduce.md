@@ -139,3 +139,27 @@ python ml/evaluate.py \
     --ensemble \
     --out results/mixed_ensemble_report/
 ```
+
+---
+
+## 5. Stage-III (`b_v2`), ONNX Serving & Canonical Audit Scripts
+
+Stage-III experiments use `data/manifest_v2.csv` (`75,425` rows / `72,186` clusters) and `ml/configs/experiment/b_v2_*.yaml`. Canonical post-training export, audit, and figure scripts:
+
+```powershell
+# Export FP32 ONNX models to runs/onnx/ and benchmark PyTorch vs. ONNX Runtime (allow_spinning=0)
+.\.venv\Scripts\python.exe -u scripts/export_onnx.py
+.\.venv\Scripts\python.exe -u scripts/quantize_vit_onnx.py
+.\.venv\Scripts\python.exe -u scripts/benchmark_onnx_vs_pytorch.py
+
+# 4-layer serving parity & gate stress audit -> results/stage3/production_audit.json
+.\.venv\Scripts\python.exe -u scripts/audit_production.py
+
+# OOD ablation & canonical paper audit reports -> results/stage3/ood_ablation_report.json, results/revision_*.json
+.\.venv\Scripts\python.exe -u scripts/evaluate_ood_ablation.py
+.\.venv\Scripts\python.exe -u scripts/paper_audits/run_r3_audit.py
+.\.venv\Scripts\python.exe -u scripts/paper_audits/run_r4_audit.py
+.\.venv\Scripts\python.exe -u scripts/paper_audits/run_r5_micro_audit.py
+.\.venv\Scripts\python.exe -u scripts/paper_audits/run_r6_micro_audit.py
+.\.venv\Scripts\python.exe -u scripts/paper_audits/verify_paper_v27.py
+```

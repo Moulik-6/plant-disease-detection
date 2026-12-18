@@ -29,13 +29,13 @@ Source: [results/stage3/b_v2_light.json](../results/stage3/b_v2_light.json) (`EC
 | **`uncertain`** | $0.3770 \le p_{\max} < 0.7095$ | Between `keep_90_known` (`0.376971`) and `youden_j` | **90.85%** *(cumulative $\ge 0.3770$)* / **76.29%** | **27.41%** *(at 0.3770)* | 1,430 / 1,574 |
 | **`not_recognised`** | $p_{\max} < 0.3770$ | Below `keep_90_known` threshold (`0.376971`) | — *(abstained)* | — | — |
 
-*(Note: On `dev/v2-improvements`, `app/config.yaml` defaults are promoted to Stage-III `b_v2`: `b_v2_*` checkpoints, simplex weights `[0.23103831256354718, 0.3035288108202008, 0.46543287661625204]`, [results/stage3/b_v2_ensemble.json](../results/stage3/b_v2_ensemble.json) with $T = 0.8220$, `confident >= 0.7858`, and `uncertain >= 0.4325`. `PlantDiseasePredictor` also auto-loads `"weights"` from `calibration_path` JSON whenever neither explicit `weights` nor `APP_WEIGHTS` is passed and the length matches loaded models.)*
+*(Note: `app/config.yaml` defaults to Stage-III `b_v2`: `b_v2_*` checkpoints, simplex weights `[0.23103831256354718, 0.3035288108202008, 0.46543287661625204]`, [results/stage3/b_v2_ensemble.json](../results/stage3/b_v2_ensemble.json) with $T = 0.8220$, `confident >= 0.7858`, and `uncertain >= 0.4325`, while light mode uses `b_v2_efficientnet_v2_s` + [results/stage3/b_v2_effnet.json](../results/stage3/b_v2_effnet.json) with $T = 0.9095$, `0.8363`, and `0.4677`. `PlantDiseasePredictor` also auto-loads `"weights"` from `calibration_path` JSON whenever neither explicit `weights` nor `APP_WEIGHTS` is passed and the length matches loaded models.)*
 
 - **Agricultural Decision Warning**: Never apply restricted or expensive fungicides/pesticides based solely on automated screening. Always inspect physical symptoms and consult certified agricultural extension officers before treatment.
 
-### PlantWild Non-Commercial Licensing Clause
-The **PlantWild** dataset is released under the **Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)** licence.
-- All model checkpoints fine-tuned or trained on PlantWild (including Stage-II mixed runs) inherit these non-commercial restrictions.
+### Dataset & PlantWild Non-Commercial Licensing Clause
+This repository distributes code, configurations, and `data/manifest_v2.csv` metadata only (no raw dataset imagery or trained weights): **PlantVillage** is **CC0 1.0**, **PlantDoc** is **CC BY 4.0**, and **PlantWild v1** is **Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)**.
+- All model checkpoints fine-tuned or trained on PlantWild (including Stage-II/Stage-III mixed runs) inherit non-commercial restrictions.
 - You **MUST NOT** use or deploy these model checkpoints in commercial applications or SaaS products, nor publish derived weights, without prior written permission from the original dataset copyright holders.
 
 ---
@@ -46,17 +46,18 @@ The **PlantWild** dataset is released under the **Creative Commons Attribution-N
 | :--- | :--- | :--- | :--- |
 | `APP_MODE` | `"ensemble"` | `"light"` | Selects 3-model ensemble vs. single-model light mode |
 | `APP_BACKEND` | `"pytorch"` | `"pytorch"` | Inference runtime: `"pytorch"` or `"onnx"` (`CPUExecutionProvider`) |
-| `APP_CHECKPOINTS` | `b_v2_*` in `config.yaml` | `runs/b_mixed_efficientnet_v2_s/.../best.pth` | Comma-separated `.pth` checkpoint paths |
+| `APP_ORT_ALLOW_SPINNING` | `false` (`0`) | `false` (`0`) | ORT `session.intra_op.allow_spinning` (`0` prevents multi-session contention) |
+| `APP_CHECKPOINTS` | `b_v2_*` in `config.yaml` | `runs/b_v2_efficientnet_v2_s/20261201_131239/best.pth` | Comma-separated `.pth` checkpoint paths |
 | `APP_WEIGHTS` | `[0.231038, 0.303529, 0.465433]` | `null` | Positive ensemble weights (auto-loaded from calibration JSON if unset) |
 | `APP_TTA` | `false` | `false` | Enable 2x horizontal-flip TTA in logit space |
-| `APP_CALIBRATION` | `results/stage3/b_v2_ensemble.json` | `results/stage2/calibration/b_effnet.json` | Calibration JSON loading `temperature`, `operating_points`, and optional `weights` |
+| `APP_CALIBRATION` | `results/stage3/b_v2_ensemble.json` | `results/stage3/b_v2_effnet.json` | Calibration JSON loading `temperature`, `operating_points`, and optional `weights` |
 | `APP_ONNX_DIR` | `"runs/onnx"` | `"runs/onnx"` | Directory containing exported `<arch>.onnx` models for `APP_BACKEND=onnx` |
 | `APP_ONNX_MODELS` | `[]` | `[]` | Explicit comma-separated `.onnx` paths overriding `APP_ONNX_DIR` |
 | `APP_GRADCAM` | `false` | `false` | Load primary PyTorch backbone for Grad-CAM when `APP_BACKEND=onnx` |
 | `APP_CORS_ORIGINS` | `[]` *(disabled)* | `[]` | Comma-separated CORS origins (e.g. `http://localhost:8080,http://127.0.0.1:8080`) |
-| `APP_TEMPERATURE` | `0.8220` *(from JSON)* | `1.0675` *(from JSON)* | Explicit temperature scalar override |
-| `APP_CONFIDENT_THRESHOLD` | `0.7858` *(Youden $J$)* | `0.8042` *(Youden $J$)* | Cutoff at or above which status is `"confident"` (`APP_THRESHOLD` alias) |
-| `APP_UNCERTAIN_THRESHOLD` | `0.4325` *(keep 90% known)* | `0.5024` *(keep 90% known)* | Lower cutoff for `"uncertain"`; below this yields `"not_recognised"` |
+| `APP_TEMPERATURE` | `0.8220` *(from JSON)* | `0.9095` *(from JSON)* | Explicit temperature scalar override |
+| `APP_CONFIDENT_THRESHOLD` | `0.7858` *(Youden $J$)* | `0.8363` *(Youden $J$)* | Cutoff at or above which status is `"confident"` (`APP_THRESHOLD` alias) |
+| `APP_UNCERTAIN_THRESHOLD` | `0.4325` *(keep 90% known)* | `0.4677` *(keep 90% known)* | Lower cutoff for `"uncertain"`; below this yields `"not_recognised"` |
 | `APP_DB` | `"app.db"` | `"app.db"` | SQLite diagnosis history path |
 | `APP_DEVICE` | `"auto"` | `"auto"` | `"auto"`, `"cpu"`, or `"cuda"` |
 | `APP_STORE_IMAGES` | `"0"` | `"0"` | Store uploaded images on disk (`1` = enable, `0` = disable) |
@@ -289,7 +290,7 @@ npm.cmd install   # Linux/macOS: npm install
 npm.cmd run dev   # Linux/macOS: npm run dev
 ```
 
-*(Light mode alternative for Terminal 1: set `$env:APP_MODE="light"`, `$env:APP_CHECKPOINTS="runs/b_v2_light_efficientnet_b0/20261202_161620/best.pth"`, and `$env:APP_CALIBRATION="results/stage3/b_v2_light.json"`.)*
+*(Light mode alternative for Terminal 1: set `$env:APP_MODE="light"` using `app/config.yaml`'s default `b_v2_efficientnet_v2_s` + `results/stage3/b_v2_effnet.json`, or pass `$env:APP_CHECKPOINTS="runs/b_v2_light_efficientnet_b0/20261202_161620/best.pth"` and `$env:APP_CALIBRATION="results/stage3/b_v2_light.json"` for the EfficientNet-B0 benchmark.)*
 
 ### How to Use
 1. **Upload or capture a leaf photo**: Drag and drop an image, click **Choose photo**, or tap **Use camera**, optionally choose a **Crop** (`Auto-detect` or one of 14 crops), then click **Scan Leaf** (or enable **Demo mode** in the header for sample scans).
@@ -305,21 +306,22 @@ npm.cmd run dev   # Linux/macOS: npm run dev
    - Open the **History** drawer from the header to review or clear previous scans.
 
 ### Production Audit & ONNX Tooling
-- **ONNX Export & CPU Benchmark**: Export static `(1, 3, 224, 224)` ONNX models with `.\.venv\Scripts\python.exe -u scripts/export_onnx.py` (writes `runs/onnx/*.onnx` + `runs/onnx/manifest.json`) and benchmark PyTorch vs. ONNX Runtime CPU latency via `.\.venv\Scripts\python.exe -u scripts/benchmark_onnx_vs_pytorch.py` (pending local run on `dev/v2-improvements`).
+- **ONNX Export & CPU Benchmark**: Export static `(1, 3, 224, 224)` ONNX models with `.\.venv\Scripts\python.exe -u scripts/export_onnx.py` (writes `runs/onnx/*.onnx` + `runs/onnx/manifest.json`) and benchmark PyTorch vs. ONNX Runtime CPU latency via `.\.venv\Scripts\python.exe -u scripts/benchmark_onnx_vs_pytorch.py` or `scripts/paper_audits/run_r4_audit.py`. Under P-core pinned (`0x0F`, `intra_op=4`, `allow_spinning=0`), FP32 ONNX runs in **371.38 ms** (3-model, **1.34x** over PyTorch `497.69 ms`, `6.77e-7` max logit diff / 0 flips), **108.44 ms** (2-CNN), and **318.49 ms** (`Eff+ViT`).
 - **4-Layer Production Audit**: Run `.\.venv\Scripts\python.exe -u scripts/audit_production.py` to audit training–serving parity across all 38 classes, `0..37` checkpoint/advisory index equality, `pv_clean_test` 14×14 cross-crop errors, and multi-crop perturbation/gate stress tests (saved to `results/stage3/production_audit.json`).
 
 ### Docker Deployment
 ```bash
-# Build lightweight CPU container without weights
+# Build lightweight CPU container (includes results/stage3/*.json; no weights baked in)
 docker build -t agriscan-app:latest .
 
-# Run container with mounted checkpoints and results volumes
+# Run container with mounted checkpoints and writable data volume
 docker run -d \
   --name agriscan \
   -p 8000:8000 \
   -v /path/to/runs:/workspace/runs:ro \
-  -v /path/to/results:/workspace/results:ro \
   -v /path/to/data:/workspace/data:rw \
+  -e APP_CALIBRATION="/workspace/results/stage3/b_v2_ensemble.json" \
+  -e APP_ORT_ALLOW_SPINNING="0" \
   -e APP_DEVICE="cpu" \
   agriscan-app:latest
 ```

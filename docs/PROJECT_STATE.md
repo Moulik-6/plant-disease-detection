@@ -1,33 +1,22 @@
 # Project State
 
-> Updated: 2026-12-10 | Branch: `dev/v2-improvements` (`main` stays demo-ready `v1.0-paper` baseline) | S3: `s3://plantdoc-checkpoints-results-2026`
+> Updated: 2026-12-18 | Branch: `main` (clean post-`c6717c0`) | S3: `s3://plantdoc-checkpoints-results-2026`
 
 ## Current Architecture & App Stack
-- **Backend (`app/`)**: Python 3.12 (`.venv`; CI Python 3.13), PyTorch 2.5.1, FastAPI + Pydantic v2 (`app/main.py`, `app/pipeline.py`, `app/settings.py`, `app/predictor.py`), SQLite (`app/db.py`), optional ONNX Runtime (`APP_BACKEND=pytorch|onnx`).
+- **Backend (`app/`)**: Python 3.12 (`.venv`; CI Python 3.12/3.13), PyTorch 2.5.1, FastAPI + Pydantic v2 (`app/main.py`, `app/pipeline.py`, `app/settings.py`, `app/predictor.py`), SQLite (`app/db.py`), ONNX Runtime 1.32.0 (`APP_BACKEND=pytorch|onnx`, `APP_ORT_ALLOW_SPINNING=0`).
 - **5-Stage `app/` Pipeline**: `quality_gate` -> `plant_gate` (HSV/ExG/texture + flat-foliage UI guard) -> `predictor` (auto-loaded calibration `"weights"`, optional `crop` filter, crop-sum ambiguity guardrail returning `crop_filter` / `needs_crop_confirmation` / `candidate_crops`) + Grad-CAM -> `severity` (HSV/ExG + optional Grad-CAM heuristic proxy) -> `advisory` (38-class active-ingredient IPM cards) + optional `weather` + `plot_id` history / `POST /feedback`.
-- **Frontend (`frontend/`)**: React 19 + TypeScript + TanStack Start + Vite 8 + Tailwind CSS v4 on `http://localhost:8080`, wired to FastAPI (`http://127.0.0.1:8000` / `http://localhost:8000` via `APP_CORS_ORIGINS`), with optional 14-crop selector (`Auto-detect` + 14 crops) and interactive crop-confirmation buttons (`en`/`te`/`hi`). `app/static/` remains as legacy/fallback UI.
-- **Setup & Launch Scripts**: `download_weights.ps1` (fetches Stage-III `b_v2` weights from GitHub Release `v1.0-weights` into `runs/`) and `start_agriscan.ps1` (launches FastAPI `:8000` with `APP_CHECKPOINTS`, `APP_WEIGHTS`, `APP_CALIBRATION` + Vite `:8080`).
-- **Current `app/config.yaml` Defaults**: Promoted to Stage-III `b_v2` ensemble (`b_v2_resnet50`, `b_v2_efficientnet_v2_s`, `b_v2_vit_b_16`, simplex weights `[0.2310, 0.3035, 0.4654]`, `results/stage3/b_v2_ensemble.json`, $T = 0.8220$, `confident >= 0.7858`, `uncertain >= 0.4325`); `/health` exposes `weights` and `backend`.
-- **ML, ONNX & Audit Tooling**: `ml/analysis/calibrate.py` (`torch.logsumexp` energy OOD scoring + `energy_fpr95`), `scripts/export_onnx.py` (`runs/onnx/`), `scripts/benchmark_onnx_vs_pytorch.py`, `scripts/audit_production.py` (`results/stage3/production_audit.json`).
+- **Frontend (`frontend/`)**: React 19 + TypeScript + TanStack Start + Vite 8 + Tailwind CSS v4 on `http://localhost:8080`, wired to FastAPI (`http://127.0.0.1:8000` via `VITE_API_BASE_URL` / `APP_CORS_ORIGINS`), 14-crop selector + interactive crop confirmation (`en`/`te`/`hi`). `app/static/` remains as fallback UI.
+- **Serving & Infra Configs**: `app/config.yaml` defaults to Stage-III `b_v2` ensemble (`b_v2_resnet50`, `b_v2_efficientnet_v2_s`, `b_v2_vit_b_16`, `w3 = [0.2310, 0.3035, 0.4654]`, `results/stage3/b_v2_ensemble.json`, $T = 0.8220$, `confident >= 0.7858`, `uncertain >= 0.4325`, `ort_allow_spinning: false`), with `light_checkpoints` = `b_v2_efficientnet_v2_s` / `results/stage3/b_v2_effnet.json` ($T = 0.9095$). `Dockerfile` copies `results/stage3/*.json`; `.env.example`, `.dockerignore`, and `.gitignore` (ignoring `.agents/`) are synced.
 
-## Stage-III (`b_v2`) Verified Results (`results/stage3/`)
-- **`data/manifest_v2.csv`**: `75,425` rows (`plantwild_v2_ingest_summary.json`: `11,488` scanned, `897` eval-leakage dropped, `1,650` train pHash duplicates + `1` exact duplicate dropped).
-- **Regime B v2 Backbones**:
-  - `b_v2_resnet50/20261201_135846`: `pv_clean_test` **98.73%**, `field_test` **73.63%** [71.29, 75.96] (PlantDoc **82.32%**, PlantWild **71.04%**), Macro-F1 **0.7298**, ECE **0.0424**, `other_pool >= 0.9` **6.09%**.
-  - `b_v2_efficientnet_v2_s/20261201_131239` (`b_v2_effnet.json`): `pv_clean_test` **99.03%**, `field_test` **75.54%** [73.36, 77.76] (PlantDoc **80.11%**, PlantWild **74.17%**), Macro-F1 **0.7576**, ECE **0.0565 -> 0.0443** ($T = 0.9095$), AUROC **0.6789**, `other_pool >= 0.9` **3.63%**.
-  - `b_v2_vit_b_16/20261201_142739`: `pv_clean_test` **98.81%**, `field_test` **74.52%** [72.36, 76.90] (PlantDoc **82.04%**, PlantWild **72.28%**), Macro-F1 **0.7377**, ECE **0.0371**, `other_pool >= 0.9` **6.39%**.
-- **Regime B v2 Ensemble (`b_v2_ensemble.json`)**: Simplex weights `[0.2310, 0.3035, 0.4654]`; `pv_clean_test` **99.11%**, `field_test` **77.19%** [74.95, 79.46] (PlantDoc **84.25%**, PlantWild **75.08%**), Macro-F1 **0.7690**, `other_pool >= 0.9` **2.14%** (`10,970` OOD samples). $T = 0.8220$; `field_test` ECE **0.0793 -> 0.0259** (`field_val` `0.0663 -> 0.0311`); Youden-$J$ (`0.7858`) -> **92.08%** acc (`59.34%` cov, `75.95%` unknown rej); Keep-90% (`0.4325`) -> **81.15%** acc (`90.98%` cov); MSP AUROC **0.7469** (`energy_auroc_known_vs_unknown: null`).
-- **2x-TTA Ensemble (`b_v2_ensemble_tta.json`)**: `pv_clean_test` **99.11%**, `field_test` **76.94%** [74.68, 79.36] (PlantDoc **84.25%**, PlantWild **74.75%**), Macro-F1 **0.7679**, `other_pool >= 0.9` **1.97%**; $T = 0.8201$, ECE **0.0788 -> 0.0230**; Youden-$J$ (`0.7677`) -> **91.82%** acc (`62.13%` cov, `73.57%` unknown rej); MSP AUROC **0.7465**.
-- **Light Mode (`b_v2_light.json`, `EfficientNet-B0`)**: `pv_clean_test` **98.51%**, `field_test` **72.05%** [69.76, 74.42] (PlantDoc **80.66%**, PlantWild **69.47%**), Macro-F1 **0.7145**, $T = 0.8934$, ECE **0.0435 -> 0.0305**, MSP AUROC **0.7040**.
-- **EfficientNetV2-S Ablations**:
-  - `b_v2_ablation_no_phone.json`: `pv_clean_test` **99.33%**, `field_test` **73.95%** [71.65, 76.23], Macro-F1 **0.7397**, ECE **0.0568 -> 0.0563** ($T = 0.9264$), AUROC **0.6799**.
-  - `b_v2_ablation_no_ema_cutmix.json`: `pv_clean_test` **99.33%**, `field_test` **72.17%** [69.66, 74.65], Macro-F1 **0.7209**, ECE **0.0421 -> 0.0434** ($T = 1.0140$), AUROC **0.6759**.
+## Verified Ground-Truth Metrics (`results/*.json`)
+- **Dataset (`revision_v15_part1.json`, `manifest_v2.csv`)**: `75,425` rows / `72,186` clusters (`3,239` merged) — PV `54,305` (`pv_clean_test` `1,342`, `pv_test` `8,301`), field `10,150` (`7,099/1,477/1,574`), `other_pool` `10,970` (`5,469` `unknown_val` + `5,501` `unknown_test`: `4,086` far + `1,415` near).
+- **Stage-III `b_v2` Simplex `w3` (`b_v2_ensemble.json`, `revision_r4_audit.json`, `revision_r6_micro.json`)**: `field_test` (`1,574`) Top-1 **77.19%** [74.95, 79.46] (PlantDoc **83.98%**, PlantWild **75.17%**), Macro-F1 **0.7693**, ECE **0.0793 -> 0.0259**, `pv_clean_test` **99.03%** (`1,329/1,342`, McNemar $p=0.000488$ vs Stage-I `99.93%`), full `pv_test` **99.42%**. `b_v2_light` (`EfficientNet-B0`, `b_v2_light.json`): `72.05%` `field_test`, `98.51%` `pv_clean_test`, Macro-F1 `0.7145`.
+- **Energy OOD & Dual Gate (`revision_r4_audit.json`, `revision_r5_micro.json`, `revision_r2_audit.json`)**: Energy AUROC **0.7857** (PlantWild-ID) / **0.7952** (mixed-ID, `68.50%` FPR95 vs MSP `0.7469` / `79.66%`). Dual Gate (`MSP >= 0.4325` & `Energy >= 4.0256`): **47.92%** `unknown_test` rejection (**52.08%** pass-through = `24.05%` conf + `28.03%` unc) at **87.36%** ID cov / **82.55%** ID acc.
+- **8-Crop Conditioning & Guardrail (`revision_r4_audit.json`)**: Auto **74.25%** -> Oracle **81.87%** (`97/123` recovered); guardrail achieves **81.08%** (uniform @10%) and **81.01%** (`field_val`-confusion @10%).
+- **P-Core CPU FP32 ONNX (`revision_r4_audit.json`, `revision_r6_micro.json`, `production_audit.json`)**: `spin=0` (`0x0F`, `intra_op=4`): `3-Model` **371.38 ms** (**1.34x** vs PT `497.69 ms`, `6.77e-7` parity / 0 flips), `2-CNN` **108.44 ms** (`1.92x`), `Eff+ViT` **318.49 ms** (`1.17x`), `ViT QUInt8` **207.46 ms**; `3-Model spin=1` regresses to `1,413.36 ms`.
+- **Manuscripts & Licensing**: `v27` IEEEtran (`verify_paper_v27_report.json` 10/10 PASS) backed up externally; PlantVillage (`CC0 1.0`), PlantDoc (`CC BY 4.0`), PlantWild v1 (`CC BY-NC-ND 4.0` — code, configs, and `manifest_v2.csv` only).
 
-## Completed v2 Improvements & Verification (`dev/v2-improvements`, `34dc907`..`a8bbbe1`)
-- **Production Audit (`scripts/audit_production.py` -> `results/stage3/production_audit.json`)**: Confirmed `0.0` transform tensor diff (`Resize((224,224))`), `0..37` index parity across `.pth`/`.onnx`/`unified_classes.yaml`/`ipm_cards.yaml`, `99.03%` `pv_clean_test` Top-1 (`0` confident misclassifications), `0%` perturbation flip rate across 14 crops, and `0/0` gate false rejections/passes after `plant_gate` hardening.
-- **Verification Passing**: `ruff check .`, `133` Python tests (`75` in `tests/app/`, `58` in `--ignore=tests/app`), and `frontend/` `tsc --noEmit`, Vitest (`8/8`), and `vite build`.
-
-## Remaining Pending Items (`dev/v2-improvements`)
-1. Run `scripts/benchmark_onnx_vs_pytorch.py` locally to record CPU latency speedup.
-2. Re-evaluate `logits_*.npy` on AWS EC2 to populate real `energy_auroc_known_vs_unknown` and `energy_fpr95`.
-3. Wire S3 checkpoint loading into `Dockerfile`/AWS deployment and tag `v2.0-freeze`.
+## Remaining Pending Items
+1. Overleaf `<= 8`-page compile check for externally backed-up `ieee_overleaf_project-v27.zip`.
+2. Wire S3 checkpoint sync into AWS/ECS/EC2 Docker deployment and push `main` (`git push origin main`).
+3. Prospective mobile field trial ($N \ge 300$) and `ICCNOVA 2027` decision (`2026-12-30`).

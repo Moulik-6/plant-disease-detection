@@ -9,18 +9,18 @@ from pydantic import BaseModel, Field
 
 class LoadedModelInfo(BaseModel):
     architecture: str = Field(..., examples=["resnet50"])
-    path: str = Field(..., examples=["ml/checkpoints/resnet50/best_model.pth"])
+    path: str = Field(..., examples=["runs/b_v2_resnet50/20261201_135846/best.pth"])
 
 
 class CalibrationInfo(BaseModel):
-    temperature: float = Field(0.9078, examples=[0.9078])
-    threshold: float = Field(0.6782, examples=[0.6782])
-    confident_threshold: float = Field(0.6782, examples=[0.6782])
-    uncertain_threshold: float = Field(0.4290, examples=[0.4290])
+    temperature: float = Field(0.8220, examples=[0.8220])
+    threshold: float = Field(0.7858, examples=[0.7858])
+    confident_threshold: float = Field(0.7858, examples=[0.7858])
+    uncertain_threshold: float = Field(0.4325, examples=[0.4325])
     thresholds: Dict[str, float] = Field(default_factory=dict)
     operating_points: Optional[Dict[str, Any]] = None
     energy_threshold: Optional[float] = Field(default=None, examples=[4.0256])
-    source: Optional[str] = Field(None, examples=["results/stage2/calibration/b_ensemble.json"])
+    source: Optional[str] = Field(None, examples=["results/stage3/b_v2_ensemble.json"])
 
 
 class HealthResponse(BaseModel):
@@ -33,10 +33,10 @@ class HealthResponse(BaseModel):
     weights: List[float] = Field(default_factory=list)
     loaded_models: List[LoadedModelInfo] = Field(default_factory=list)
     calibration: CalibrationInfo
-    temperature: float = Field(..., examples=[0.9078])
-    threshold: float = Field(..., examples=[0.6782])
-    confident_threshold: float = Field(..., examples=[0.6782])
-    uncertain_threshold: float = Field(..., examples=[0.4290])
+    temperature: float = Field(..., examples=[0.8220])
+    threshold: float = Field(..., examples=[0.7858])
+    confident_threshold: float = Field(..., examples=[0.7858])
+    uncertain_threshold: float = Field(..., examples=[0.4325])
     thresholds: Dict[str, float] = Field(default_factory=dict)
 
 

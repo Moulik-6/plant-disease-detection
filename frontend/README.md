@@ -23,6 +23,7 @@ $env:APP_CORS_ORIGINS="http://localhost:8080,http://127.0.0.1:8080"
 $env:APP_CHECKPOINTS="runs/b_v2_resnet50/20261201_135846/best.pth,runs/b_v2_efficientnet_v2_s/20261201_131239/best.pth,runs/b_v2_vit_b_16/20261201_142739/best.pth"
 $env:APP_WEIGHTS="0.23103831256354718,0.3035288108202008,0.46543287661625204"
 $env:APP_CALIBRATION="results/stage3/b_v2_ensemble.json"
+$env:APP_ORT_ALLOW_SPINNING="0"
 .\.venv\Scripts\python.exe -u -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
