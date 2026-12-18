@@ -20,6 +20,7 @@ import torch.nn.functional as F
 from PIL import Image, ImageOps
 
 from app.labels import parse_label
+from app.ood import load_vim_react_sidecar, score_vim_react_batch
 from app.settings import (
     DEFAULT_CAUTION_TEXT,
     DEFAULT_CONFIG_PATH,
@@ -57,6 +58,8 @@ class PlantDiseasePredictor:
         onnx_dir: Optional[Union[str, Path]] = None,
         onnx_paths: Optional[List[str]] = None,
         gradcam: Optional[bool] = None,
+        ood_use_vim_react: Optional[bool] = None,
+        vim_react_sidecar_path: Optional[Union[str, Path]] = None,
     ):
         # 1. Load & validate typed configuration (YAML + APP_* env overrides)
         self.config_path = Path(config_path) if config_path else DEFAULT_CONFIG_PATH
@@ -91,6 +94,22 @@ class PlantDiseasePredictor:
         self.gradcam_enabled: bool = bool(
             gradcam if gradcam is not None else self.settings.gradcam
         )
+        self.ood_use_vim_react: bool = bool(
+            ood_use_vim_react
+            if ood_use_vim_react is not None
+            else self.settings.ood_use_vim_react
+        )
+        raw_sidecar = (
+            vim_react_sidecar_path
+            if vim_react_sidecar_path is not None
+            else self.settings.vim_react_sidecar_path
+        )
+        sidecar_str = str(raw_sidecar or "").strip()
+        self.vim_react_sidecar_path: Optional[Path] = (
+            Path(sidecar_str) if sidecar_str and sidecar_str.lower() not in ("none", "null") else None
+        )
+        self.vim_react_sidecar: Optional[Dict[str, Any]] = None
+        self.vim_react_active: bool = False
         self.onnx_dir: Path = Path(onnx_dir) if onnx_dir is not None else Path(self.settings.onnx_dir)
         if onnx_paths is not None:
             self.explicit_onnx_paths: Optional[List[str]] = [
@@ -235,6 +254,7 @@ class PlantDiseasePredictor:
         self.onnx_sessions: List[Any] = []
         self.onnx_input_names: List[str] = []
         self.onnx_output_names: List[str] = []
+        self.onnx_output_names_all: List[List[str]] = []
         self.primary_ckpt_path: Optional[str] = None
         self.model_configs: List[Dict[str, Any]] = []
         self.architectures: List[str] = []
@@ -269,6 +289,7 @@ class PlantDiseasePredictor:
                 self.onnx_sessions.clear()
                 self.onnx_input_names.clear()
                 self.onnx_output_names.clear()
+                self.onnx_output_names_all.clear()
                 self.architectures.clear()
                 self.loaded_model_paths.clear()
                 self.class_to_idx.clear()
@@ -282,6 +303,7 @@ class PlantDiseasePredictor:
             self._load_all_models()
 
         self._apply_calibration_weights()
+        self._init_vim_react_ood()
 
         # ImageNet constants
         self.mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
@@ -566,7 +588,9 @@ class PlantDiseasePredictor:
 
                 self.onnx_sessions.append(sess)
                 self.onnx_input_names.append(sess.get_inputs()[0].name)
-                self.onnx_output_names.append(sess.get_outputs()[0].name)
+                sess_outputs = [o.name for o in sess.get_outputs()]
+                self.onnx_output_names.append(sess_outputs[0])
+                self.onnx_output_names_all.append(sess_outputs)
                 self.architectures.append(arch)
                 self.loaded_model_paths.append(str(onnx_p))
                 if configured_weights is not None and idx < len(configured_weights):
@@ -661,10 +685,81 @@ class PlantDiseasePredictor:
             logits_t = logits_t.unsqueeze(0)
         return float((t_val * torch.logsumexp(logits_t / t_val, dim=-1))[0].item())
 
-    def _compute_onnx_scaled_logits_and_energy(
+    def _init_vim_react_ood(self) -> None:
+        """Activates ViM+ReAct OOD gating only when dual-output ONNX sessions and a matching sidecar exist."""
+        self.vim_react_sidecar = None
+        self.vim_react_active = False
+        if not self.ood_use_vim_react:
+            return
+        if self.backend != "onnx" or not self.onnx_sessions:
+            logger.warning(
+                "ood_use_vim_react=True requires active ONNX sessions; falling back to Energy+MSP."
+            )
+            return
+        if not all(len(names) >= 2 for names in self.onnx_output_names_all):
+            logger.warning(
+                "ood_use_vim_react=True requires dual-output (logits, features) ONNX models; "
+                "falling back to Energy+MSP."
+            )
+            return
+        if self.vim_react_sidecar_path is None or not self.vim_react_sidecar_path.is_file():
+            logger.warning(
+                "ViM+ReAct sidecar not found at %s; falling back to Energy+MSP.",
+                self.vim_react_sidecar_path,
+            )
+            return
+        try:
+            sidecar = load_vim_react_sidecar(self.vim_react_sidecar_path)
+        except Exception as exc:
+            logger.warning(
+                "Failed to load ViM+ReAct sidecar (%s); falling back to Energy+MSP: %s",
+                self.vim_react_sidecar_path,
+                exc,
+            )
+            return
+
+        members = sidecar["members"]
+        if len(members) != len(self.onnx_sessions):
+            logger.warning(
+                "ViM+ReAct sidecar model count (%d) != loaded ONNX count (%d); "
+                "falling back to Energy+MSP.",
+                len(members),
+                len(self.onnx_sessions),
+            )
+            return
+
+        if list(sidecar["model_names"]) != list(self.architectures):
+            logger.warning(
+                "ViM+ReAct sidecar architectures %s != loaded %s; falling back to Energy+MSP.",
+                sidecar["model_names"],
+                self.architectures,
+            )
+            return
+
+        for sess, m_params in zip(self.onnx_sessions, members):
+            feat_shape = sess.get_outputs()[1].shape
+            if len(feat_shape) >= 2 and isinstance(feat_shape[-1], int):
+                if int(feat_shape[-1]) != int(m_params["u"].shape[0]):
+                    logger.warning(
+                        "ViM+ReAct sidecar feature dim (%d) != ONNX feature dim (%d); "
+                        "falling back to Energy+MSP.",
+                        int(m_params["u"].shape[0]),
+                        int(feat_shape[-1]),
+                    )
+                    return
+
+        self.vim_react_sidecar = sidecar
+        self.vim_react_active = True
+        logger.info(
+            "Activated ViM+ReAct OOD gate from %s (threshold=%.4f).",
+            self.vim_react_sidecar_path,
+            float(sidecar["fused_threshold"]),
+        )
+
+    def _compute_onnx_inference(
         self, tensor: torch.Tensor
-    ) -> Tuple[np.ndarray, float]:
-        """Runs calibrated weighted-ensemble ONNX inference and returns (scaled_logits, energy_score)."""
+    ) -> Tuple[np.ndarray, float, Optional[float]]:
+        """Runs ONNX inference and returns (scaled_logits, energy_score, optional_vim_react_score)."""
         if not self.onnx_sessions:
             raise RuntimeError("No ONNX sessions loaded in PlantDiseasePredictor.")
 
@@ -674,25 +769,58 @@ class PlantDiseasePredictor:
             np.ascontiguousarray(input_np[..., ::-1], dtype=np.float32) if self.tta else None
         )
 
+        use_features = self.vim_react_active and self.vim_react_sidecar is not None
         weighted_probs: Optional[np.ndarray] = None
         weighted_logits: Optional[np.ndarray] = None
-        for sess, in_name, out_name, weight in zip(
-            self.onnx_sessions, self.onnx_input_names, self.onnx_output_names, norm_weights
+        member_logits_list: List[np.ndarray] = []
+        member_features_list: List[np.ndarray] = []
+
+        for sess, in_name, out_names, weight in zip(
+            self.onnx_sessions, self.onnx_input_names, self.onnx_output_names_all, norm_weights
         ):
-            logits = sess.run([out_name], {in_name: input_np})[0].astype(np.float64)
+            req_outputs = out_names[:2] if use_features else [out_names[0]]
+            outs = sess.run(req_outputs, {in_name: input_np})
+            logits = outs[0].astype(np.float64)
+            feats = outs[1].astype(np.float64) if use_features else None
             if flipped_np is not None:
-                logits_flip = sess.run([out_name], {in_name: flipped_np})[0].astype(np.float64)
-                logits = 0.5 * (logits + logits_flip)
+                outs_flip = sess.run(req_outputs, {in_name: flipped_np})
+                logits = 0.5 * (logits + outs_flip[0].astype(np.float64))
+                if use_features and feats is not None:
+                    feats = 0.5 * (feats + outs_flip[1].astype(np.float64))
+
             member_probs = self._numpy_softmax(logits)
             prob_term = weight * member_probs
             logit_term = weight * logits
             weighted_probs = prob_term if weighted_probs is None else weighted_probs + prob_term
             weighted_logits = logit_term if weighted_logits is None else weighted_logits + logit_term
+            if use_features and feats is not None:
+                member_logits_list.append(logits)
+                member_features_list.append(feats)
 
         assert weighted_probs is not None and weighted_logits is not None
         energy_score = self._compute_energy_score_from_logits(weighted_logits)
         ens_logits = np.log(np.clip(weighted_probs, 1e-12, None))
-        return (ens_logits / max(1e-5, self.temperature))[0], energy_score
+        scaled_logits = (ens_logits / max(1e-5, self.temperature))[0]
+
+        vim_react_score: Optional[float] = None
+        if use_features and self.vim_react_sidecar is not None:
+            ood_res = score_vim_react_batch(
+                member_features_list,
+                member_logits_list,
+                self.vim_react_sidecar,
+                weights=norm_weights,
+                temperature=self.temperature,
+            )
+            vim_react_score = float(ood_res["fused_score"][0])
+
+        return scaled_logits, energy_score, vim_react_score
+
+    def _compute_onnx_scaled_logits_and_energy(
+        self, tensor: torch.Tensor
+    ) -> Tuple[np.ndarray, float]:
+        """Runs calibrated weighted-ensemble ONNX inference and returns (scaled_logits, energy_score)."""
+        scaled_logits, energy_score, _ = self._compute_onnx_inference(tensor)
+        return scaled_logits, energy_score
 
     def _compute_onnx_scaled_logits(self, tensor: torch.Tensor) -> np.ndarray:
         """Runs calibrated weighted-ensemble inference via ONNX Runtime and returns temperature-scaled logits."""
@@ -768,8 +896,9 @@ class PlantDiseasePredictor:
         crop_filter = self._resolve_crop_filter(crop)
         tensor, _ = self.preprocess_image(pil_image)
 
+        vim_react_score: Optional[float] = None
         if self.backend == "onnx":
-            scaled_logits, energy_score = self._compute_onnx_scaled_logits_and_energy(tensor)
+            scaled_logits, energy_score, vim_react_score = self._compute_onnx_inference(tensor)
         else:
             scaled_logits, energy_score = self._compute_pytorch_scaled_logits_and_energy(tensor)
 
@@ -798,7 +927,10 @@ class PlantDiseasePredictor:
         pred_crop, condition, healthy = parse_label(pred_class)
 
         status = self.classify_confidence(confidence)
-        if self.energy_threshold is not None and energy_score < self.energy_threshold:
+        if self.vim_react_active and self.vim_react_sidecar is not None and vim_react_score is not None:
+            if vim_react_score < float(self.vim_react_sidecar["fused_threshold"]):
+                status = "not_recognised"
+        elif self.energy_threshold is not None and energy_score < self.energy_threshold:
             status = "not_recognised"
         needs_crop_confirmation = False
         candidate_crops: List[Dict[str, Any]] = []

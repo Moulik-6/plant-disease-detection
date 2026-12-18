@@ -228,6 +228,8 @@ class AppSettings(BaseModel):
     onnx_dir: str = "runs/onnx"
     onnx_models: List[str] = Field(default_factory=list)
     ort_allow_spinning: bool = False
+    ood_use_vim_react: bool = False
+    vim_react_sidecar_path: Optional[str] = None
     weights: Optional[List[float]] = None
     light_weights: Optional[List[float]] = None
     tta: bool = False
@@ -329,7 +331,14 @@ class AppSettings(BaseModel):
             raise ValueError("Numeric override must be finite.")
         return v
 
-    @field_validator("tta", "store_images", "gradcam", "ort_allow_spinning", mode="before")
+    @field_validator(
+        "tta",
+        "store_images",
+        "gradcam",
+        "ort_allow_spinning",
+        "ood_use_vim_react",
+        mode="before",
+    )
     @classmethod
     def _validate_flags(cls, v: Any, info) -> bool:
         return parse_bool_value(v, info.field_name)
@@ -538,6 +547,10 @@ def load_settings(
             data["onnx_models_override"] = parse_csv_items(environ["APP_ONNX_MODELS"])
         if "APP_ORT_ALLOW_SPINNING" in environ and environ["APP_ORT_ALLOW_SPINNING"].strip() != "":
             data["ort_allow_spinning"] = environ["APP_ORT_ALLOW_SPINNING"].strip()
+        if "APP_OOD_USE_VIM_REACT" in environ and environ["APP_OOD_USE_VIM_REACT"].strip() != "":
+            data["ood_use_vim_react"] = environ["APP_OOD_USE_VIM_REACT"].strip()
+        if "APP_VIM_REACT_SIDECAR" in environ and environ["APP_VIM_REACT_SIDECAR"].strip() != "":
+            data["vim_react_sidecar_path"] = environ["APP_VIM_REACT_SIDECAR"].strip()
         if "APP_DEVICE" in environ and environ["APP_DEVICE"].strip() != "":
             data["device"] = environ["APP_DEVICE"].strip()
         if "APP_DB" in environ and environ["APP_DB"].strip() != "":

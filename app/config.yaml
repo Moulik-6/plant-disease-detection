@@ -22,6 +22,10 @@ tta: false
 # Disable ONNX Runtime intra-op spin-wait to avoid multi-session thread contention. Overridden by APP_ORT_ALLOW_SPINNING.
 ort_allow_spinning: false
 
+# Opt-in feature-space OOD gate (ViM + ReAct-Energy). Overridden by APP_OOD_USE_VIM_REACT and APP_VIM_REACT_SIDECAR.
+ood_use_vim_react: false
+vim_react_sidecar_path: "results/stage3/vim_react_sidecar.npz"
+
 # Light-mode checkpoint (single EfficientNetV2-S, used when APP_MODE=light and APP_CHECKPOINTS is unset).
 light_checkpoints:
   - "runs/b_v2_efficientnet_v2_s/20261201_131239/best.pth"
