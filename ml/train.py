@@ -71,6 +71,7 @@ from ml.src.datasets import (  # noqa: E402
     load_unified_class_to_idx,
 )
 from ml.src.model_zoo import build_any_model, load_checkpoint_model  # noqa: E402
+from ml.src.models import CLIP_MEAN, CLIP_STD, get_normalization_stats  # noqa: E402
 from ml.src.sampling import build_weighted_sampler  # noqa: E402
 from ml.src.utils import deep_update, set_seed  # noqa: E402
 
@@ -284,17 +285,23 @@ def build_transforms(config: Dict[str, Any]) -> Tuple[transforms.Compose, transf
     aug_preset = str(config.get("augmentation", "baseline")).lower().strip()
     phone_aug_tf = build_phone_aug_transform(config.get("phone_aug"))
 
-    mean = [0.485, 0.456, 0.406]
-    std = [0.229, 0.224, 0.225]
+    architecture = str(config.get("model", {}).get("architecture", "")).lower().strip()
+    norm_mode = str(config.get("dataset", {}).get("normalization", "")).lower().strip()
+    if norm_mode == "clip":
+        mean, std = list(CLIP_MEAN), list(CLIP_STD)
+    else:
+        norm_mean, norm_std = get_normalization_stats(architecture)
+        mean, std = list(norm_mean), list(norm_std)
 
     # Preprocessing resize / crop operation
     if preprocess == "crop":
+        resize_size = int(img_size * 256 / 224)
         base_resize = transforms.Compose([
-            transforms.Resize(256),
+            transforms.Resize(resize_size),
             transforms.CenterCrop(img_size)
         ])
         eval_transform = transforms.Compose([
-            transforms.Resize(256),
+            transforms.Resize(resize_size),
             transforms.CenterCrop(img_size),
             transforms.ToTensor(),
             transforms.Normalize(mean=mean, std=std)
@@ -1235,15 +1242,26 @@ def main():
     scaler = torch.amp.GradScaler("cuda") if (precision == "fp16" and use_cuda) else None
 
     # Optional EMA & CutMix configuration (default disabled for v1 compatibility)
-    ema_cfg = config.get("ema", {}) or {}
-    ema_enabled = bool(ema_cfg.get("enabled", False))
-    ema_decay = float(ema_cfg.get("decay", 0.999))
+    raw_ema_cfg = config.get("ema", {})
+    if isinstance(raw_ema_cfg, bool):
+        ema_enabled = raw_ema_cfg
+        ema_decay = 0.999
+    else:
+        ema_cfg = raw_ema_cfg or {}
+        ema_enabled = bool(ema_cfg.get("enabled", False))
+        ema_decay = float(ema_cfg.get("decay", 0.999))
     model_ema: Optional[ModelEMA] = ModelEMA(model, decay=ema_decay) if ema_enabled else None
 
-    cutmix_cfg = config.get("cutmix", {}) or {}
-    cutmix_enabled = bool(cutmix_cfg.get("enabled", False))
-    cutmix_alpha = float(cutmix_cfg.get("alpha", 0.4))
-    cutmix_prob = float(cutmix_cfg.get("prob", 0.3))
+    raw_cutmix_cfg = config.get("cutmix", {})
+    if isinstance(raw_cutmix_cfg, bool):
+        cutmix_enabled = raw_cutmix_cfg
+        cutmix_alpha = 0.4
+        cutmix_prob = 0.3
+    else:
+        cutmix_cfg = raw_cutmix_cfg or {}
+        cutmix_enabled = bool(cutmix_cfg.get("enabled", False))
+        cutmix_alpha = float(cutmix_cfg.get("alpha", 0.4))
+        cutmix_prob = float(cutmix_cfg.get("prob", 0.3))
 
     logger.info(
         "Training enhancements: EMA=%s (decay=%.4f), CutMix=%s (alpha=%.2f, prob=%.2f)",
@@ -1589,6 +1607,11 @@ def main():
                 "img_size": img_size_val,
             },
         }
+        for opt_key in ("head_type", "head_hidden_dim", "clip_model_name"):
+            if opt_key in model_cfg and model_cfg[opt_key] is not None:
+                ckpt_config["model"][opt_key] = model_cfg[opt_key]
+        if dataset_cfg.get("normalization"):
+            ckpt_config["dataset"]["normalization"] = dataset_cfg["normalization"]
         if is_fusion:
             ckpt_config["model"]["mode"] = getattr(model, "mode", "concat")
             if "fusion" in config:

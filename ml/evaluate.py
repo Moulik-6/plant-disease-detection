@@ -75,6 +75,7 @@ from ml.src.datasets import (  # noqa: E402
     ManifestDataset,
 )
 from ml.src.model_zoo import load_checkpoint_model  # noqa: E402
+from ml.src.models import CLIP_MEAN, CLIP_STD, get_normalization_stats  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("evaluate")
@@ -375,12 +376,18 @@ def build_eval_transform(run_config: Dict[str, Any]) -> transforms.Compose:
         preprocess = run_config.get("dataset", {}).get("preprocess", "squash")
     preprocess = str(preprocess).lower().strip()
 
-    mean = [0.485, 0.456, 0.406]
-    std = [0.229, 0.224, 0.225]
+    architecture = str(run_config.get("model", {}).get("architecture", "")).lower().strip()
+    norm_mode = str(run_config.get("dataset", {}).get("normalization", "")).lower().strip()
+    if norm_mode == "clip":
+        mean, std = list(CLIP_MEAN), list(CLIP_STD)
+    else:
+        norm_mean, norm_std = get_normalization_stats(architecture)
+        mean, std = list(norm_mean), list(norm_std)
 
     if preprocess == "crop":
+        resize_size = int(img_size * 256 / 224)
         return transforms.Compose([
-            transforms.Resize(256),
+            transforms.Resize(resize_size),
             transforms.CenterCrop(img_size),
             transforms.ToTensor(),
             transforms.Normalize(mean=mean, std=std),
@@ -569,15 +576,20 @@ def stratified_subsample_dataset(
 
 
 def _extract_last_linear(module: nn.Module) -> Optional[nn.Linear]:
-    """Returns the final nn.Linear layer from a classifier module or Sequential block."""
+    """Returns the final nn.Linear layer from a classifier module, wrapper, or Sequential block."""
     if isinstance(module, nn.Linear):
         return module
-    if isinstance(module, nn.Sequential) and len(module) > 0:
-        for sub in reversed(list(module.children())):
-            if isinstance(sub, nn.Linear):
-                return sub
-    if hasattr(module, "head") and isinstance(module.head, nn.Linear):
-        return module.head
+    for sub_attr in ("fc", "head", "linear"):
+        if hasattr(module, sub_attr):
+            sub_mod = getattr(module, sub_attr)
+            if isinstance(sub_mod, nn.Module):
+                found = _extract_last_linear(sub_mod)
+                if found is not None:
+                    return found
+    for sub in reversed(list(module.children())):
+        found = _extract_last_linear(sub)
+        if found is not None:
+            return found
     return None
 
 
@@ -585,18 +597,23 @@ def _resolve_classifier_linear_layer(model: nn.Module) -> nn.Linear:
     """
     Resolves the final classification nn.Linear layer across supported architectures
     (resnet50 -> fc, efficientnet_v2_s -> classifier, vit_b_16 -> heads/heads.head,
-    FusionModel -> head/classifier, or timm fallback).
+    FusionModel -> head/classifier, timm ViT -> head, timm ConvNeXt -> head.fc,
+    or get_classifier() fallback).
     """
-    for attr in ("fc", "classifier", "heads", "head"):
-        if hasattr(model, attr):
-            linear = _extract_last_linear(getattr(model, attr))
+    if hasattr(model, "get_classifier") and callable(model.get_classifier):
+        clf = model.get_classifier()
+        if isinstance(clf, nn.Module):
+            linear = _extract_last_linear(clf)
             if linear is not None:
                 return linear
 
-    if hasattr(model, "get_classifier") and callable(model.get_classifier):
-        linear = _extract_last_linear(model.get_classifier())
-        if linear is not None:
-            return linear
+    for attr in ("fc", "classifier", "heads", "head"):
+        if hasattr(model, attr):
+            attr_val = getattr(model, attr)
+            if isinstance(attr_val, nn.Module):
+                linear = _extract_last_linear(attr_val)
+                if linear is not None:
+                    return linear
 
     last_linear: Optional[nn.Linear] = None
     for mod in model.modules():

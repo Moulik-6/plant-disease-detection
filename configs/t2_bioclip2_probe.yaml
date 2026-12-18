@@ -1,0 +1,53 @@
+# Track 2: BioCLIP 2 Frozen Visual Encoder Linear/MLP Probe (224px, bf16)
+base: "base.yaml"
+exp_name: "t2_bioclip2_probe"
+
+manifest_path: "data/manifest_v2.csv"
+sources:
+  plantvillage: "data/plantvillage_dataset/color"
+  plantdoc: "data/plantdoc/PlantDoc-Dataset"
+  plantwild: "data/plantwild/plantwild"
+  plantwild_v2: "data/plantwild_v2"
+
+dataset:
+  train_splits:
+    - "pv_train"
+    - "field_train"
+  val_splits:
+    - "field_val"
+    - "pv_val"
+  normalization: "clip"
+
+img_size: 224
+preprocess: "crop"
+augmentation: "field"
+phone_aug:
+  enabled: true
+
+model:
+  architecture: "bioclip2_vit_l14"
+  clip_model_name: "hf-hub:imageomics/bioclip-2"
+  pretrained: true
+  dropout: 0.2
+  freeze_backbone: true
+  head_type: "mlp"
+  head_hidden_dim: 512
+
+training:
+  epochs: 15
+  batch_size: 64
+  learning_rate: 0.001
+  weight_decay: 0.0001
+  label_smoothing: 0.1
+  warmup_epochs: 1
+  precision: "bf16"
+
+sampling:
+  field_fraction: 0.5
+  class_balanced: true
+
+cutmix:
+  enabled: false
+
+selection:
+  metric: "field_val_macro_f1"
