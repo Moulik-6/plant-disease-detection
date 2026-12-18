@@ -1615,7 +1615,9 @@ def main():
             "numpy_rng": np.random.get_state(),
             "python_rng": random.getstate(),
         }
-        torch.save(last_ckpt, run_dir / "last.pth")
+        last_tmp = run_dir / "last.pth.tmp"
+        torch.save(last_ckpt, last_tmp)
+        os.replace(last_tmp, run_dir / "last.pth")
 
         # Metric Selection & Best Model Checkpoint
         current_selection_metric = epoch_metrics.get(selection_metric)
@@ -1647,7 +1649,9 @@ def main():
                 "class_to_idx": class_to_idx,
                 "config": ckpt_config,
             }
-            torch.save(best_payload, run_dir / "best.pth")
+            best_tmp = run_dir / "best.pth.tmp"
+            torch.save(best_payload, best_tmp)
+            os.replace(best_tmp, run_dir / "best.pth")
             logger.info(">>> Best model saved at epoch %d with %s = %.4f",
                         best_epoch, selection_metric, best_metric)
         else:
