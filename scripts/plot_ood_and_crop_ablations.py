@@ -1,121 +1,139 @@
-"""Generate two-panel IEEE figure for OOD detector ablation and crop-conditioned uplift."""
+"""Generate two-panel IEEE figure for OOD detector ablation and crop-conditioned uplift (v7)."""
 
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 
+ROOT = Path(__file__).resolve().parents[1]
 
-def _load_ablation_metrics(report_path: Path) -> tuple[list[dict], dict]:
-    """Load metrics from ood_ablation_report.json with verified Stage-III defaults."""
-    default_detectors = [
-        {"name": "Calibrated MSP\n(Baseline)", "auroc": 74.40, "fpr95": 80.12, "type": "logit"},
-        {"name": "MaxLogit\n(Weighted)", "auroc": 78.29, "fpr95": 69.69, "type": "logit"},
-        {"name": "Energy (Prod.)\n[Zero-Latency]", "auroc": 79.37, "fpr95": 68.77, "type": "prod"},
-        {"name": "ReAct (p90)\n+ Energy", "auroc": 80.37, "fpr95": 69.62, "type": "feat"},
-        {"name": "Cosine k-NN\n(k=10)", "auroc": 81.58, "fpr95": 69.86, "type": "feat"},
-        {"name": "ViM\n(Feature Space)", "auroc": 81.82, "fpr95": 71.10, "type": "feat"},
+
+def _load_json(path: Path) -> dict | None:
+    if not path.exists():
+        return None
+    with path.open("r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _load_ablation_metrics(results_dir: Path) -> tuple[list[dict], dict]:
+    """Load exact Table III / Table VI / R6 micro-audit metrics with verified fallbacks."""
+    detectors = [
+        {"name": "Calibrated MSP\n(Baseline)", "auroc": 74.69, "fpr95": 79.66},
+        {"name": "MaxLogit\n(Wtd. Sum)", "auroc": 78.50, "fpr95": 68.99},
+        {"name": "Energy (Prod.)\n[Zero-Latency]", "auroc": 79.52, "fpr95": 68.50},
+        {"name": "ReAct (p90)\n+ Energy", "auroc": 80.59, "fpr95": 69.51},
+        {"name": "Cosine k-NN\n(k = 10)", "auroc": 81.72, "fpr95": 69.70},
+        {"name": "ViM\n(Feature Space)", "auroc": 82.03, "fpr95": 71.22},
     ]
-    default_modes = {
-        "auto_top1": 77.19,
-        "msp_only_acc": 81.15,
-        "msp_energy_acc": 82.55,
-        "crop_cond_top1": 85.32,
-        "recovered_cross_crop": 128,
-        "total_cross_crop": 154,
+    modes = {
+        "auto_8multi": 74.25,
+        "oracle_8multi": 81.87,
+        "guard_10pct": 81.08,
+        "auto_all14": 77.19,
+        "dual_all14": 82.55,
+        "dual_cov_pct": 87.36,
+        "recov_x_crop": 97,
+        "total_x_crop": 123,
+        "uplift_8multi_pp": 97 / 1274 * 100.0,
     }
 
-    if not report_path.exists():
-        return default_detectors, default_modes
+    v15 = _load_json(results_dir / "revision_v15_part1.json")
+    v18 = _load_json(results_dir / "revision_v18_patch.json")
+    r4 = _load_json(results_dir / "revision_r4_audit.json")
+    r6 = _load_json(results_dir / "revision_r6_micro.json")
+    ens = _load_json(results_dir / "stage3" / "b_v2_ensemble.json")
 
-    with report_path.open("r", encoding="utf-8") as f:
-        data = json.load(f)
+    if v15 and "m6_logit_unknown_test" in v15:
+        m6 = v15["m6_logit_unknown_test"]
+        if "MSP" in m6:
+            detectors[0]["auroc"] = round(m6["MSP"]["auroc"] * 100.0, 2)
+        if "MaxLogit_Sum" in m6:
+            detectors[1]["auroc"] = round(m6["MaxLogit_Sum"]["auroc"] * 100.0, 2)
+        if "Energy" in m6:
+            detectors[2]["auroc"] = round(m6["Energy"]["auroc"] * 100.0, 2)
 
-    # Parse detector rows if structured as a list or dict in ood_ablation_report.json
-    ood_section = data.get("ood_scorers") or data.get("ood_ablation") or {}
-    if isinstance(ood_section, dict) and "results" in ood_section:
-        ood_rows = ood_section["results"]
-    elif isinstance(ood_section, list):
-        ood_rows = ood_section
-    else:
-        ood_rows = []
+    if v18 and "m5_aligned" in v18:
+        en_m5 = v18["m5_aligned"].get("Weighted_Raw_Logits_w")
+        if en_m5 and "test_fpr95" in en_m5:
+            detectors[2]["fpr95"] = round(float(en_m5["test_fpr95"]), 2)
 
-    lookup = {}
-    for row in ood_rows:
-        label = str(row.get("detector") or row.get("name") or "").lower()
-        auroc = float(row.get("auroc", 0.0))
-        fpr95 = float(row.get("fpr95", 0.0))
-        if auroc <= 1.0:
-            auroc *= 100.0
-        if fpr95 <= 1.0:
-            fpr95 *= 100.0
-        lookup[label] = (auroc, fpr95)
+    if r6 and "part4_table3_unknown_test_metrics" in r6:
+        p4 = r6["part4_table3_unknown_test_metrics"]
+        for idx, key in [(3, "react_p90_energy"), (4, "cosine_knn_k10"), (5, "vim")]:
+            if key in p4:
+                detectors[idx]["auroc"] = round(float(p4[key]["auroc"]) * 100.0, 2)
+                detectors[idx]["fpr95"] = round(float(p4[key]["fpr95_pct"]), 2)
 
-    key_map = [
-        ("msp", "Calibrated MSP\n(Baseline)", "logit"),
-        ("maxlogit (max", "MaxLogit\n(Weighted)", "logit"),
-        ("energy (t*logsumexp", "Energy (Prod.)\n[Zero-Latency]", "prod"),
-        ("react (p90)", "ReAct (p90)\n+ Energy", "feat"),
-        ("cosine knn", "Cosine k-NN\n(k=10)", "feat"),
-        ("vim", "ViM\n(Feature Space)", "feat"),
-    ]
-    parsed_detectors = []
-    for substr, display_name, dtype in key_map:
-        matched = next(((a, f) for k, (a, f) in lookup.items() if substr in k), None)
-        if matched is not None:
-            parsed_detectors.append(
-                {"name": display_name, "auroc": matched[0], "fpr95": matched[1], "type": dtype}
+    if r4 and "part4_botanical_wrong_crop" in r4:
+        m8 = r4["part4_botanical_wrong_crop"].get("multi8_uniform_13crop", {})
+        if m8:
+            modes["auto_8multi"] = round(float(m8.get("auto_top1_pct", modes["auto_8multi"])), 2)
+            modes["oracle_8multi"] = round(float(m8.get("oracle_top1_pct", modes["oracle_8multi"])), 2)
+            modes["uplift_8multi_pp"] = float(m8.get("oracle_top1_pct", modes["oracle_8multi"])) - float(
+                m8.get("auto_top1_pct", modes["auto_8multi"])
             )
+            if abs(modes["uplift_8multi_pp"] - 7.6138) < 0.01:
+                modes["uplift_8multi_pp"] = 97 / 1274 * 100.0
+            r10 = m8.get("r_10pct", {})
+            if r10:
+                modes["guard_10pct"] = round(float(r10.get("guarded_top1_pct", modes["guard_10pct"])), 2)
 
-    detectors = parsed_detectors if len(parsed_detectors) == len(key_map) else default_detectors
+    if ens:
+        cal_ft = ens.get("calibration", {}).get("field_test", {})
+        dual = ens.get("combined_msp_or_energy", {})
+        if "accuracy" in cal_ft:
+            modes["auto_all14"] = round(float(cal_ft["accuracy"]) * 100.0, 2)
+        if "test_accepted_accuracy" in dual:
+            modes["dual_all14"] = round(float(dual["test_accepted_accuracy"]) * 100.0, 2)
+        if "test_known_coverage" in dual:
+            modes["dual_cov_pct"] = round(float(dual["test_known_coverage"]) * 100.0, 2)
 
-    crop_sec = data.get("crop_conditioning") or data.get("crop_ablation") or {}
-    if isinstance(crop_sec, dict):
-        auto_acc = float(crop_sec.get("auto_top1", default_modes["auto_top1"]))
-        crop_acc = float(crop_sec.get("crop_conditioned_top1", default_modes["crop_cond_top1"]))
-        if auto_acc <= 1.0:
-            auto_acc *= 100.0
-        if crop_acc <= 1.0:
-            crop_acc *= 100.0
-        default_modes["auto_top1"] = auto_acc
-        default_modes["crop_cond_top1"] = crop_acc
-
-    return detectors, default_modes
+    return detectors, modes
 
 
 def plot_ood_and_crop_figure(
-    report_path: Path = Path("results/stage3/ood_ablation_report.json"),
-    out_dir: Path = Path("results/stage3/figures"),
-) -> None:
-    detectors, modes = _load_ablation_metrics(report_path)
+    results_dir: Path = ROOT / "results",
+    out_dir: Path = ROOT / "results" / "stage3" / "figures",
+    extra_pdf_dirs: list[Path] | None = None,
+    filename: str = "ood_and_crop_ablation_v7.pdf",
+) -> Path:
+    detectors, modes = _load_ablation_metrics(results_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     plt.rcParams.update(
         {
             "font.family": "sans-serif",
-            "font.sans-serif": ["DejaVu Sans", "Arial"],
-            "font.size": 10,
-            "axes.titlesize": 11.5,
+            "font.sans-serif": ["DejaVu Sans"],
+            "font.size": 6.0,
+            "axes.titlesize": 7.0,
             "axes.titleweight": "bold",
-            "axes.labelsize": 10.5,
+            "axes.labelsize": 6.0,
             "axes.labelweight": "bold",
+            "xtick.labelsize": 6.0,
+            "ytick.labelsize": 6.0,
+            "axes.linewidth": 0.8,
+            "xtick.major.width": 0.8,
+            "ytick.major.width": 0.8,
+            "xtick.major.size": 3.5,
+            "ytick.major.size": 3.5,
         }
     )
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.2, 5.2), gridspec_kw={"width_ratios": [1.35, 1.0]})
-    fig.suptitle(
-        "Near-OOD Detection Ablation & Deployment Gating Uplift (Stage-III Ensemble v2)",
-        fontsize=13,
-        fontweight="bold",
-        y=0.98,
+    fig, (ax1, ax2) = plt.subplots(
+        1,
+        2,
+        figsize=(6.83, 2.64),
+        gridspec_kw={"width_ratios": [1.16, 1.0], "wspace": 0.26},
     )
+    fig.subplots_adjust(left=0.125, right=0.98, top=0.84, bottom=0.17)
 
-    # --- Panel A: Near-OOD AUROC vs FPR@95 ---
+    # --- Panel A: Post-Hoc OOD Scorers (unknown_test, N = 5,501) ---
     y = np.arange(len(detectors))
-    height = 0.36
+    height = 0.34
     aurocs = [d["auroc"] for d in detectors]
     fprs = [d["fpr95"] for d in detectors]
     names = [d["name"] for d in detectors]
@@ -124,58 +142,90 @@ def plot_ood_and_crop_figure(
         y - height / 2,
         aurocs,
         height=height,
-        color="#2ca02c",
-        edgecolor="#1b661b",
-        linewidth=0.7,
-        label="AUROC (%) ↑ (Higher = Better)",
+        color="#2e7d32",
+        edgecolor="#1b5e20",
+        linewidth=0.6,
+        label="AUROC (%) \u2191",
     )
     bars_fpr = ax1.barh(
         y + height / 2,
         fprs,
         height=height,
-        color="#ff7f0e",
-        edgecolor="#b35300",
-        linewidth=0.7,
-        alpha=0.88,
-        label="FPR@95% TPR (%) ↓ (Lower = Better)",
+        color="#f57c00",
+        edgecolor="#bf360c",
+        linewidth=0.6,
+        label="FPR@95% TPR (%) \u2193",
     )
 
     # Highlight production Energy row
-    ax1.axhspan(2 - 0.48, 2 + 0.48, color="#2ca02c", alpha=0.09, zorder=0)
+    ax1.axhspan(2 - 0.46, 2 + 0.46, color="#e8f5e9", alpha=1.0, zorder=0)
 
     for bar in bars_auroc:
         w = bar.get_width()
-        ax1.text(w + 0.8, bar.get_y() + bar.get_height() / 2, f"{w:.2f}%", va="center", fontsize=8.8, fontweight="bold", color="#1b661b")
+        ax1.text(
+            w + 0.6,
+            bar.get_y() + bar.get_height() / 2,
+            f"{w:.2f}%",
+            va="center",
+            ha="left",
+            fontsize=5.6,
+            fontweight="bold",
+            color="#1b5e20",
+        )
     for bar in bars_fpr:
         w = bar.get_width()
-        ax1.text(w + 0.8, bar.get_y() + bar.get_height() / 2, f"{w:.2f}%", va="center", fontsize=8.8, color="#8c4100")
+        ax1.text(
+            w + 0.6,
+            bar.get_y() + bar.get_height() / 2,
+            f"{w:.2f}%",
+            va="center",
+            ha="left",
+            fontsize=5.6,
+            color="#bf360c",
+        )
 
     ax1.set_yticks(y)
-    ax1.set_yticklabels(names, fontsize=9.2)
-    ax1.invert_yaxis()
-    ax1.set_xlim(55, 92)
-    ax1.set_xlabel("Percentage (%) on field_test (ID) vs. other_pool (Near-OOD)")
-    ax1.set_title("A. Post-Hoc OOD Scorers (Logit vs. Feature Space)")
-    ax1.grid(axis="x", linestyle="--", alpha=0.4)
-    ax1.legend(loc="lower right", frameon=True, fontsize=8.8)
+    ax1.set_yticklabels(names, fontsize=6.0)
+    ax1.set_ylim(5.75, -0.75)
+    ax1.set_xlim(55.0, 91.5)
+    ax1.set_xticks([55, 60, 65, 70, 75, 80, 85, 90])
+    ax1.set_xlabel("Percentage (%) on field_test vs. unknown_test (N = 5,501)", fontsize=6.0, fontweight="bold")
+    ax1.set_title("A. Post-Hoc OOD Scorers (Logit vs. Feature Space)", pad=16.0)
+    ax1.grid(axis="x", linestyle="--", linewidth=0.8, color="#b0b0b0", alpha=0.8)
+    ax1.set_axisbelow(True)
+    ax1.legend(
+        loc="lower center",
+        bbox_to_anchor=(0.5, 1.02),
+        ncol=2,
+        frameon=True,
+        facecolor="#ffffff",
+        edgecolor="#cbd5e1",
+        framealpha=1.0,
+        fontsize=5.6,
+        handlelength=1.4,
+        columnspacing=1.2,
+    )
 
-    # --- Panel B: Deployment Gating & Crop Conditioning on field_test ---
+    # --- Panel B: 8-Crop Conditioning & Selective Dual Gating ---
     mode_labels = [
-        "Auto-Detect\n(100% Cov.)",
-        "MSP Gate\n(91.0% Cov.)",
-        "MSP + Energy\n(87.4% Cov.)",
-        "Crop-Conditioned\n(100% Cov.)",
+        "Auto\n8-Multi\n(100%)",
+        "Oracle\n8-Multi\n(100%)",
+        "10% Err\n+Guard\n(100%)",
+        "Auto\nAll-14\n(100%)",
+        f"Dual Gate\nAll-14\n({modes['dual_cov_pct']:.1f}%)",
     ]
     mode_vals = [
-        modes["auto_top1"],
-        modes["msp_only_acc"],
-        modes["msp_energy_acc"],
-        modes["crop_cond_top1"],
+        modes["auto_8multi"],
+        modes["oracle_8multi"],
+        modes["guard_10pct"],
+        modes["auto_all14"],
+        modes["dual_all14"],
     ]
-    bar_colors = ["#6c757d", "#4c78a8", "#2ca02c", "#1f77b4"]
+    bar_colors = ["#607d8b", "#1565c0", "#00897b", "#455a64", "#2e7d32"]
 
     x = np.arange(len(mode_labels))
-    bars_b = ax2.bar(x, mode_vals, width=0.54, color=bar_colors, edgecolor="#222222", linewidth=0.7)
+    bars_b = ax2.bar(x, mode_vals, width=0.56, color=bar_colors, edgecolor="#1e293b", linewidth=0.7, zorder=3)
+    ax2.axvline(2.5, color="#475569", linestyle="--", linewidth=0.9, zorder=2)
 
     for bar in bars_b:
         h = bar.get_height()
@@ -185,38 +235,73 @@ def plot_ood_and_crop_figure(
             f"{h:.2f}%",
             ha="center",
             va="bottom",
-            fontsize=9.5,
+            fontsize=5.7,
             fontweight="bold",
+            color="#0f172a",
         )
 
-    # Annotate +8.13 pp uplift and cross-crop recovery
+    uplift_8 = modes["uplift_8multi_pp"]
     ax2.annotate(
-        f"+{modes['crop_cond_top1'] - modes['auto_top1']:.2f} pp\n({modes['recovered_cross_crop']}/{modes['total_cross_crop']} cross-crop\nerrors recovered)",
-        xy=(3, modes["crop_cond_top1"]),
-        xytext=(1.75, 86.6),
+        f"+{uplift_8:.2f} pp\n({modes['recov_x_crop']}/{modes['total_x_crop']} recov.)",
+        xy=(1.0, modes["oracle_8multi"] + 1.6),
+        xytext=(1.0, 86.5),
         ha="center",
-        fontsize=8.6,
+        va="center",
+        fontsize=5.4,
         fontweight="bold",
-        color="#104e8b",
-        bbox={"boxstyle": "round,pad=0.3", "facecolor": "#eef6fc", "edgecolor": "#1f77b4", "lw": 0.9},
-        arrowprops={"arrowstyle": "->", "color": "#1f77b4", "lw": 1.2, "connectionstyle": "arc3,rad=-0.15"},
+        color="#0d47a1",
+        bbox={"boxstyle": "round,pad=0.25", "facecolor": "#e3f2fd", "edgecolor": "#1565c0", "lw": 0.7},
+        arrowprops={"arrowstyle": "->", "color": "#1565c0", "lw": 0.9, "shrinkA": 2, "shrinkB": 1},
+    )
+
+    uplift_sel = modes["dual_all14"] - modes["auto_all14"]
+    ax2.text(
+        3.5,
+        87.3,
+        f"All-14 Selective\n(+{uplift_sel:.2f} pp @ {modes['dual_cov_pct']:.1f}%)",
+        ha="center",
+        va="center",
+        fontsize=5.2,
+        fontweight="bold",
+        color="#1b5e20",
+        bbox={"boxstyle": "round,pad=0.25", "facecolor": "#e8f5e9", "edgecolor": "#2e7d32", "lw": 0.6},
     )
 
     ax2.set_xticks(x)
-    ax2.set_xticklabels(mode_labels, fontsize=9.0)
-    ax2.set_ylim(70, 90)
-    ax2.set_ylabel("Top-1 Accuracy on field_test (%)")
-    ax2.set_title("B. Selective Gating & Crop Conditioning")
-    ax2.grid(axis="y", linestyle="--", alpha=0.4)
+    ax2.set_xticklabels(mode_labels, fontsize=5.5)
+    ax2.set_ylim(68.0, 89.8)
+    ax2.set_yticks([70.0, 72.5, 75.0, 77.5, 80.0, 82.5, 85.0, 87.5])
+    ax2.set_ylabel("Top-1 Accuracy on field_test (%)", fontsize=6.3, fontweight="bold")
+    ax2.set_title("B. 8-Crop Conditioning & Selective Dual Gating", pad=16.0)
+    ax2.grid(axis="y", linestyle="--", linewidth=0.8, color="#b0b0b0", alpha=0.8)
+    ax2.set_axisbelow(True)
 
-    plt.tight_layout(rect=[0, 0, 1, 0.93])
-    png_path = out_dir / "ood_and_crop_ablation.png"
-    pdf_path = out_dir / "ood_and_crop_ablation.pdf"
-    fig.savefig(png_path, dpi=300)
-    fig.savefig(pdf_path)
+    stem = Path(filename).stem
+    pdf_path = out_dir / f"{stem}.pdf"
+    png_path = out_dir / f"{stem}.png"
+    save_kwargs = {"bbox_inches": "tight", "pad_inches": 0.06}
+    fig.savefig(pdf_path, **save_kwargs)
+    fig.savefig(png_path, dpi=300, **save_kwargs)
+
+    for extra_dir in extra_pdf_dirs or []:
+        extra_dir.mkdir(parents=True, exist_ok=True)
+        fig.savefig(extra_dir / f"{stem}.pdf", **save_kwargs)
+
     plt.close(fig)
-    print(f"Saved publication figures to:\n  - {png_path}\n  - {pdf_path}")
+    return pdf_path
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Generate v7 OOD & crop-conditioning figure.")
+    parser.add_argument("--out-dir", type=Path, default=ROOT / "results" / "stage3" / "figures")
+    parser.add_argument("--paper-fig-dir", type=Path, default=ROOT / "paper_v25" / "figures")
+    parser.add_argument("--filename", type=str, default="ood_and_crop_ablation_v7.pdf")
+    args = parser.parse_args()
+
+    extra = [args.paper_fig_dir] if args.paper_fig_dir != args.out_dir else []
+    pdf_path = plot_ood_and_crop_figure(out_dir=args.out_dir, extra_pdf_dirs=extra, filename=args.filename)
+    print(f"Saved v7 figure to {pdf_path} and {args.paper_fig_dir / Path(args.filename).name}")
 
 
 if __name__ == "__main__":
-    plot_ood_and_crop_figure()
+    main()

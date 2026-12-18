@@ -1,23 +1,31 @@
-import ctypes, gc, json, os, subprocess, sys, time
+# ruff: noqa: E402
+import ctypes
+import gc
+import json
+import os
+import subprocess
+import sys
+import time
 from ctypes import wintypes
+from pathlib import Path
+
 os.environ["OMP_NUM_THREADS"] = "4"
 os.environ["MKL_NUM_THREADS"] = "4"
 os.environ["OPENBLAS_NUM_THREADS"] = "4"
-from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
 import numpy as np
+import onnxruntime as ort
 import pandas as pd
 import torch
-import onnxruntime as ort
 from PIL import Image
 from scipy.special import logsumexp
 from sklearn.metrics import roc_auc_score
 
 from ml.src.models import build_model
 
-ROOT = Path(__file__).resolve().parents[2]
 torch.set_num_threads(4)
 
 # 1. Properly pin 64-bit Windows process affinity to P-cores (CPUs 0-3, mask 0x0F)
@@ -62,7 +70,8 @@ ug = np.array(sorted(set(g_op)))
 perm = np.random.default_rng(42).permutation(len(ug))
 mask_utest = ~np.isin(g_op, list(set(ug[perm[:len(ug) // 2]])))
 
-w = np.array([0.23103831256354718, 0.3035288108202008, 0.46543287661625204]); w = w / w.sum()
+w = np.array([0.23103831256354718, 0.3035288108202008, 0.46543287661625204])
+w = w / w.sum()
 T, T_vit = 0.8220114681818518, 0.891
 
 z_ens_ft = w[0]*logits["res"]["field_test"] + w[1]*logits["eff"]["field_test"] + w[2]*logits["vit"]["field_test"]
@@ -81,7 +90,8 @@ g2i = {g: np.where(g_t == g)[0] for g in uniq_g}
 deltas = []
 for _ in range(1000):
     idx = np.concatenate([g2i[g] for g in rng.choice(uniq_g, len(uniq_g), replace=True)])
-    if len(np.unique(y_t[idx])) < 2: continue
+    if len(np.unique(y_t[idx])) < 2:
+        continue
     deltas.append(roc_auc_score(y_t[idx], sc_ens[idx]) - roc_auc_score(y_t[idx], sc_vit[idx]))
 d_lo, d_hi = float(np.percentile(deltas, 2.5)), float(np.percentile(deltas, 97.5))
 print(f"  3-Model ({au_ens:.4f}) - ViT-B/16 ({au_vit:.4f}) = +{delta_pt:.4f} | Paired 95% cluster CI: [+{d_lo:.4f}, +{d_hi:.4f}]")
@@ -196,7 +206,8 @@ def load_pt(arch, ckpt_path):
     if isinstance(raw, dict):
         for k in ("ema_state_dict", "model_state_dict", "state_dict", "model"):
             if k in raw and isinstance(raw[k], dict):
-                sd = raw[k]; break
+                sd = raw[k]
+                break
     m.load_state_dict({k.replace("module.", ""): v for k, v in sd.items()}, strict=False)
     m.eval()
     return m
@@ -204,7 +215,8 @@ def load_pt(arch, ckpt_path):
 def bench_kway_blocks(fn_dict, n_blocks=12, reps_per_block=3, seed=42):
     names = list(fn_dict.keys())
     for nm in names:
-        for _ in range(3): fn_dict[nm]()
+        for _ in range(3):
+            fn_dict[nm]()
     rng_b = np.random.default_rng(seed)
     blk_meds = {nm: [] for nm in names}
     all_t = {nm: [] for nm in names}
@@ -213,7 +225,9 @@ def bench_kway_blocks(fn_dict, n_blocks=12, reps_per_block=3, seed=42):
         b_res = {nm: [] for nm in names}
         for _ in range(reps_per_block):
             for nm in order:
-                t0 = time.perf_counter(); fn_dict[nm](); b_res[nm].append((time.perf_counter() - t0) * 1000)
+                t0 = time.perf_counter()
+                fn_dict[nm]()
+                b_res[nm].append((time.perf_counter() - t0) * 1000)
         for nm in names:
             blk_meds[nm].append(float(np.median(b_res[nm])))
             all_t[nm].extend(b_res[nm])
@@ -258,11 +272,19 @@ for arch, onnx_p, pth_p in models_spec[:2]:
     ort_s = make_ort(onnx_p, intra=4, allow_spinning=True)
     in_n = ort_s.get_inputs()[0].name
     with torch.no_grad():
-        summ, bm = bench_kway_blocks({"pt": lambda: pt_m(dummy_pt), "ort": lambda: ort_s.run(None, {in_n: dummy_np})}, n_blocks=8, reps_per_block=3)
+        summ, bm = bench_kway_blocks(
+            {
+                "pt": lambda m=pt_m: m(dummy_pt),
+                "ort": lambda s=ort_s, k=in_n: s.run(None, {k: dummy_np}),
+            },
+            n_blocks=8,
+            reps_per_block=3,
+        )
     rats = np.array(bm["pt"]) / np.array(bm["ort"])
     r3_lat[f"isolated_{arch}"] = {**summ, "speedup_med": round(float(np.median(rats)), 2), "speedup_range": [round(float(rats.min()), 2), round(float(rats.max()), 2)]}
     print(f"  Isolated {arch:18s}: PT={summ['pt']['median']:6.2f} (IQR {summ['pt']['iqr']:5.2f}) | ONNX={summ['ort']['median']:6.2f} (IQR {summ['ort']['iqr']:5.2f}) | {np.median(rats):.2f}x [{rats.min():.2f}, {rats.max():.2f}]")
-    del pt_m, ort_s; gc.collect()
+    del pt_m, ort_s
+    gc.collect()
 
 # B. Isolated ViT-B/16 3-way: PyTorch vs ONNX FP32 vs ONNX QUInt8 (8 blocks x 3 reps)
 pt_v = load_pt("vit_b_16", models_spec[2][2])
@@ -271,9 +293,9 @@ ort_vq = make_ort(ROOT / "runs/onnx/vit_b_16_int8.onnx", intra=4, allow_spinning
 in_vf, in_vq = ort_vf.get_inputs()[0].name, ort_vq.get_inputs()[0].name
 with torch.no_grad():
     summ_v, bm_v = bench_kway_blocks({
-        "pt": lambda: pt_v(dummy_pt),
-        "ort_fp32": lambda: ort_vf.run(None, {in_vf: dummy_np}),
-        "ort_quint8": lambda: ort_vq.run(None, {in_vq: dummy_np}),
+        "pt": lambda m=pt_v: m(dummy_pt),
+        "ort_fp32": lambda s=ort_vf, k=in_vf: s.run(None, {k: dummy_np}),
+        "ort_quint8": lambda s=ort_vq, k=in_vq: s.run(None, {k: dummy_np}),
     }, n_blocks=8, reps_per_block=3)
 rat_fp_pt = np.array(bm_v["pt"]) / np.array(bm_v["ort_fp32"])
 rat_q_pt  = np.array(bm_v["pt"]) / np.array(bm_v["ort_quint8"])
@@ -286,20 +308,22 @@ r3_lat["isolated_vit_3way"] = {
 }
 print(f"  Isolated ViT 3-way        : PT={summ_v['pt']['median']:6.2f} | FP32={summ_v['ort_fp32']['median']:6.2f} ({np.median(rat_fp_pt):.2f}x vs PT) | "
       f"QUInt8={summ_v['ort_quint8']['median']:6.2f} ({np.median(rat_q_fp):.2f}x vs FP32, {np.median(rat_q_pt):.2f}x vs PT)")
-del pt_v, ort_vf, ort_vq; gc.collect()
+del pt_v, ort_vf, ort_vq
+gc.collect()
 
 # C. 2-CNN Tier (8 blocks x 3 reps)
 pt_2 = [load_pt(a, p) for a, _, p in models_spec[:2]]
 ort_2 = [(s, s.get_inputs()[0].name) for s in [make_ort(o, intra=4, allow_spinning=True) for _, o, _ in models_spec[:2]]]
 with torch.no_grad():
     summ_2, bm_2 = bench_kway_blocks({
-        "pt": lambda: [m(dummy_pt) for m in pt_2],
-        "ort": lambda: [s.run(None, {n: dummy_np}) for s, n in ort_2],
+        "pt": lambda ms=pt_2: [m(dummy_pt) for m in ms],
+        "ort": lambda sess=ort_2: [s.run(None, {n: dummy_np}) for s, n in sess],
     }, n_blocks=8, reps_per_block=3)
 rat_2 = np.array(bm_2["pt"]) / np.array(bm_2["ort"])
 r3_lat["tier_2cnn"] = {**summ_2, "speedup_med": round(float(np.median(rat_2)), 2), "speedup_range": [round(float(rat_2.min()), 2), round(float(rat_2.max()), 2)]}
 print(f"  2-CNN Tier (Res+Eff)      : PT={summ_2['pt']['median']:6.2f} | ONNX={summ_2['ort']['median']:6.2f} (IQR {summ_2['ort']['iqr']:5.2f}) | {np.median(rat_2):.2f}x [{rat_2.min():.2f}, {rat_2.max():.2f}]")
-del pt_2, ort_2; gc.collect()
+del pt_2, ort_2
+gc.collect()
 
 # D. 3-Model Ensemble: 3-WAY RANDOMIZED WITHIN EVERY BLOCK (PyTorch, ONNX spin=1, ONNX spin=0), 12 BLOCKS!
 pt_3 = [load_pt(a, p) for a, _, p in models_spec]

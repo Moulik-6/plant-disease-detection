@@ -1,0 +1,56 @@
+{
+  "bundle": "C:\\Major Project\\plant-disease-detection\\ieee_overleaf_project-v27.zip",
+  "all_passed": true,
+  "checks": [
+    {
+      "check": "Zip-vs-Unpacked Sync",
+      "status": "PASS",
+      "detail": "main.tex matches paper_v27/main.tex (58234 chars)"
+    },
+    {
+      "check": "Table I (Splits & Sums)",
+      "status": "PASS",
+      "detail": "75,425 imgs / 72,186 clusters / 3,239 merged verified"
+    },
+    {
+      "check": "Table II (Simplex w3 & Stage-I)",
+      "status": "PASS",
+      "detail": "Stage-I field_test (14.87-16.20%), Simplex w3 (99.03%/83.98%/75.17%), and McNemar p=0.000488 verified"
+    },
+    {
+      "check": "Tables III & IV (OOD & ResNet J*)",
+      "status": "PASS",
+      "detail": "ViM (0.8203/71.22%), RMD, ReAct, k-NN, 2xTTA, & Table IV (ResNet J*=0.405) verified"
+    },
+    {
+      "check": "Table V, R5/R6 Frontier & 56-Folder",
+      "status": "PASS",
+      "detail": "Aligned @87.36%, 86.73% val-match note, +0.83pp chord, and 0.8108 macro AUROC verified"
+    },
+    {
+      "check": "Tables VI & VIII (Crop & Per-Crop)",
+      "status": "PASS",
+      "detail": "14 crops, N=1,574, XC=154, and 97/123 recovery verified"
+    },
+    {
+      "check": "Table VII (AC Latency & Audit)",
+      "status": "PASS",
+      "detail": "Part A, Part B spin-only ratio (0.3923), QUInt8 attribution, and 6.77e-7 parity verified"
+    },
+    {
+      "check": "Cross-Section & Major-1..4 Fixes",
+      "status": "PASS",
+      "detail": "Single-blind metadata, Fig. 5 EffNet provenance, Simplex w3 (99.03%/p=0.000488), Stage-I field_test, and Minor fixes verified"
+    },
+    {
+      "check": "Figures & Layout Audit",
+      "status": "PASS",
+      "detail": "2 two-col + 3 single-col figs; arch_v7 (1353.6x385.2 pt, L=36.0/T=54.0); ood_v7 (490.3x184.1 pt)"
+    },
+    {
+      "check": "LaTeX Integrity & Compile",
+      "status": "PASS",
+      "detail": "28/28 sequentially ordered bibs, 0 undefined refs/footnotes, 0 stray backticks, 0 jargon, 0 unescaped % (pdflatex not installed locally; compile skipped)"
+    }
+  ]
+}

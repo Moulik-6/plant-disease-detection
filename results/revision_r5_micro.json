@@ -1,0 +1,1087 @@
+{
+  "protocol": "Stage-III Regime B v2 3-model calibrated ensemble (w=[0.2310, 0.3035, 0.4654], T=0.8220) on field_val (1,477), field_test (1,574), and held-out unknown_test (5,501)",
+  "part1a_coverage_frontier": {
+    "locked_dual_point": {
+      "n_accepted": 1375,
+      "id_cov_pct": 87.36,
+      "id_acc_pct": 82.55,
+      "unk_rej_pct": 47.92
+    },
+    "test_matched_coverage_frontier": [
+      {
+        "target_cov_pct": 70.0,
+        "msp": {
+          "tau_msp": 0.6906,
+          "n_accepted": 1102,
+          "id_cov_pct": 70.01,
+          "id_acc_pct": 88.93,
+          "unk_rej_pct": 66.75
+        },
+        "energy_only": {
+          "tau_energy": 4.756,
+          "n_accepted": 1102,
+          "id_cov_pct": 70.01,
+          "id_acc_pct": 86.3,
+          "unk_rej_pct": 75.31
+        },
+        "dual_val_quantile_curve": {
+          "val_q_keep": 0.7334,
+          "tau_msp": 0.6241,
+          "tau_energy": 4.6133,
+          "n_accepted": 1102,
+          "id_cov_pct": 70.01,
+          "id_acc_pct": 87.93,
+          "unk_rej_pct": 73.77
+        }
+      },
+      {
+        "target_cov_pct": 80.0,
+        "msp": {
+          "tau_msp": 0.5793,
+          "n_accepted": 1259,
+          "id_cov_pct": 79.99,
+          "id_acc_pct": 86.1,
+          "unk_rej_pct": 54.19
+        },
+        "energy_only": {
+          "tau_energy": 4.49,
+          "n_accepted": 1259,
+          "id_cov_pct": 79.99,
+          "id_acc_pct": 83.56,
+          "unk_rej_pct": 65.73
+        },
+        "dual_val_quantile_curve": {
+          "val_q_keep": 0.8384,
+          "tau_msp": 0.5059,
+          "tau_energy": 4.3123,
+          "n_accepted": 1259,
+          "id_cov_pct": 79.99,
+          "id_acc_pct": 84.67,
+          "unk_rej_pct": 61.52
+        }
+      },
+      {
+        "target_cov_pct": 87.36,
+        "msp": {
+          "tau_msp": 0.4835,
+          "n_accepted": 1375,
+          "id_cov_pct": 87.36,
+          "id_acc_pct": 82.62,
+          "unk_rej_pct": 40.54
+        },
+        "energy_only": {
+          "tau_energy": 4.2002,
+          "n_accepted": 1375,
+          "id_cov_pct": 87.36,
+          "id_acc_pct": 81.75,
+          "unk_rej_pct": 53.26
+        },
+        "dual_val_quantile_curve": {
+          "val_q_keep": 0.9005,
+          "tau_msp": 0.4325,
+          "tau_energy": 4.0256,
+          "n_accepted": 1375,
+          "id_cov_pct": 87.36,
+          "id_acc_pct": 82.55,
+          "unk_rej_pct": 47.92
+        }
+      },
+      {
+        "target_cov_pct": 90.0,
+        "msp": {
+          "tau_msp": 0.4478,
+          "n_accepted": 1417,
+          "id_cov_pct": 90.03,
+          "id_acc_pct": 81.58,
+          "unk_rej_pct": 34.48
+        },
+        "energy_only": {
+          "tau_energy": 4.0761,
+          "n_accepted": 1417,
+          "id_cov_pct": 90.03,
+          "id_acc_pct": 81.16,
+          "unk_rej_pct": 47.06
+        },
+        "dual_val_quantile_curve": {
+          "val_q_keep": 0.9181,
+          "tau_msp": 0.413,
+          "tau_energy": 3.915,
+          "n_accepted": 1417,
+          "id_cov_pct": 90.03,
+          "id_acc_pct": 81.3,
+          "unk_rej_pct": 42.48
+        }
+      },
+      {
+        "target_cov_pct": 95.0,
+        "msp": {
+          "tau_msp": 0.3665,
+          "n_accepted": 1495,
+          "id_cov_pct": 94.98,
+          "id_acc_pct": 79.53,
+          "unk_rej_pct": 20.47
+        },
+        "energy_only": {
+          "tau_energy": 3.7832,
+          "n_accepted": 1495,
+          "id_cov_pct": 94.98,
+          "id_acc_pct": 79.33,
+          "unk_rej_pct": 31.72
+        },
+        "dual_val_quantile_curve": {
+          "val_q_keep": 0.9647,
+          "tau_msp": 0.3347,
+          "tau_energy": 3.622,
+          "n_accepted": 1495,
+          "id_cov_pct": 94.98,
+          "id_acc_pct": 79.53,
+          "unk_rej_pct": 27.54
+        }
+      }
+    ],
+    "val_locked_quantile_frontier": [
+      {
+        "target_val_cov_pct": 70.0,
+        "msp": {
+          "tau_msp": 0.6615,
+          "n_accepted": 1152,
+          "id_cov_pct": 73.19,
+          "id_acc_pct": 88.54,
+          "unk_rej_pct": 63.97
+        },
+        "energy_only": {
+          "tau_energy": 4.7285,
+          "n_accepted": 1125,
+          "id_cov_pct": 71.47,
+          "id_acc_pct": 86.31,
+          "unk_rej_pct": 74.68
+        },
+        "dual": {
+          "val_q_keep": 0.7595,
+          "val_cov_pct": 70.01,
+          "tau_msp": 0.5926,
+          "tau_energy": 4.5516,
+          "n_accepted": 1141,
+          "id_cov_pct": 72.49,
+          "id_acc_pct": 87.47,
+          "unk_rej_pct": 71.5
+        }
+      },
+      {
+        "target_val_cov_pct": 80.0,
+        "msp": {
+          "tau_msp": 0.5525,
+          "n_accepted": 1286,
+          "id_cov_pct": 81.7,
+          "id_acc_pct": 85.3,
+          "unk_rej_pct": 50.83
+        },
+        "energy_only": {
+          "tau_energy": 4.4462,
+          "n_accepted": 1282,
+          "id_cov_pct": 81.45,
+          "id_acc_pct": 83.31,
+          "unk_rej_pct": 64.06
+        },
+        "dual": {
+          "val_q_keep": 0.8516,
+          "val_cov_pct": 80.03,
+          "tau_msp": 0.4888,
+          "tau_energy": 4.2704,
+          "n_accepted": 1281,
+          "id_cov_pct": 81.39,
+          "id_acc_pct": 84.15,
+          "unk_rej_pct": 59.57
+        }
+      },
+      {
+        "target_val_cov_pct": 87.36,
+        "msp": {
+          "tau_msp": 0.4672,
+          "n_accepted": 1390,
+          "id_cov_pct": 88.31,
+          "id_acc_pct": 82.3,
+          "unk_rej_pct": 37.65
+        },
+        "energy_only": {
+          "tau_energy": 4.1691,
+          "n_accepted": 1382,
+          "id_cov_pct": 87.8,
+          "id_acc_pct": 81.62,
+          "unk_rej_pct": 51.39
+        },
+        "dual": {
+          "val_q_keep": 0.9059,
+          "val_cov_pct": 87.34,
+          "tau_msp": 0.4257,
+          "tau_energy": 3.9905,
+          "n_accepted": 1387,
+          "id_cov_pct": 88.12,
+          "id_acc_pct": 82.34,
+          "unk_rej_pct": 46.1
+        }
+      },
+      {
+        "target_val_cov_pct": 90.0,
+        "msp": {
+          "tau_msp": 0.4345,
+          "n_accepted": 1432,
+          "id_cov_pct": 90.98,
+          "id_acc_pct": 81.15,
+          "unk_rej_pct": 32.1
+        },
+        "energy_only": {
+          "tau_energy": 4.0257,
+          "n_accepted": 1436,
+          "id_cov_pct": 91.23,
+          "id_acc_pct": 80.57,
+          "unk_rej_pct": 44.23
+        },
+        "dual": {
+          "val_q_keep": 0.9282,
+          "val_cov_pct": 89.98,
+          "tau_msp": 0.3952,
+          "tau_energy": 3.8361,
+          "n_accepted": 1439,
+          "id_cov_pct": 91.42,
+          "id_acc_pct": 81.03,
+          "unk_rej_pct": 38.68
+        }
+      },
+      {
+        "target_val_cov_pct": 95.0,
+        "msp": {
+          "tau_msp": 0.369,
+          "n_accepted": 1493,
+          "id_cov_pct": 94.85,
+          "id_acc_pct": 79.57,
+          "unk_rej_pct": 20.78
+        },
+        "energy_only": {
+          "tau_energy": 3.7131,
+          "n_accepted": 1505,
+          "id_cov_pct": 95.62,
+          "id_acc_pct": 79.07,
+          "unk_rej_pct": 28.45
+        },
+        "dual": {
+          "val_q_keep": 0.9662,
+          "val_cov_pct": 94.99,
+          "tau_msp": 0.3316,
+          "tau_energy": 3.6068,
+          "n_accepted": 1502,
+          "id_cov_pct": 95.43,
+          "id_acc_pct": 79.23,
+          "unk_rej_pct": 26.9
+        }
+      }
+    ]
+  },
+  "part1b_per_folder_unknown_test": {
+    "n_folders_total": 56,
+    "n_unseen_same_crop_folders": 11,
+    "n_unseen_same_crop_images": 1415,
+    "hardest_3_by_energy_auroc": [
+      {
+        "folder": "cucumber powdery mildew",
+        "n": 96,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.3882,
+        "energy_auroc_vs_pw_id": 0.3828,
+        "dual_rej_pct": 9.38,
+        "msp_val_rej_pct": 4.17,
+        "dual_confident_pass_pct": 83.33
+      },
+      {
+        "folder": "garlic rust",
+        "n": 96,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.5143,
+        "energy_auroc_vs_pw_id": 0.5057,
+        "dual_rej_pct": 16.67,
+        "msp_val_rej_pct": 15.62,
+        "dual_confident_pass_pct": 59.38
+      },
+      {
+        "folder": "basil leaf",
+        "n": 294,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.6464,
+        "energy_auroc_vs_pw_id": 0.635,
+        "dual_rej_pct": 20.41,
+        "msp_val_rej_pct": 21.77,
+        "dual_confident_pass_pct": 40.48
+      }
+    ],
+    "easiest_3_by_energy_auroc": [
+      {
+        "folder": "carrot cavity spot",
+        "n": 45,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.9758,
+        "energy_auroc_vs_pw_id": 0.9727,
+        "dual_rej_pct": 93.33,
+        "msp_val_rej_pct": 62.22,
+        "dual_confident_pass_pct": 6.67
+      },
+      {
+        "folder": "cauliflower leaf",
+        "n": 90,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.9576,
+        "energy_auroc_vs_pw_id": 0.9534,
+        "dual_rej_pct": 88.89,
+        "msp_val_rej_pct": 75.56,
+        "dual_confident_pass_pct": 4.44
+      },
+      {
+        "folder": "celery anthracnose",
+        "n": 23,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.9401,
+        "energy_auroc_vs_pw_id": 0.934,
+        "dual_rej_pct": 78.26,
+        "msp_val_rej_pct": 69.57,
+        "dual_confident_pass_pct": 4.35
+      }
+    ],
+    "hardest_3_by_dual_rej": [
+      {
+        "folder": "cucumber powdery mildew",
+        "n": 96,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.3882,
+        "energy_auroc_vs_pw_id": 0.3828,
+        "dual_rej_pct": 9.38,
+        "msp_val_rej_pct": 4.17,
+        "dual_confident_pass_pct": 83.33
+      },
+      {
+        "folder": "zucchini yellow mosaic virus",
+        "n": 90,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.674,
+        "energy_auroc_vs_pw_id": 0.6618,
+        "dual_rej_pct": 14.44,
+        "msp_val_rej_pct": 14.44,
+        "dual_confident_pass_pct": 33.33
+      },
+      {
+        "folder": "garlic rust",
+        "n": 96,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.5143,
+        "energy_auroc_vs_pw_id": 0.5057,
+        "dual_rej_pct": 16.67,
+        "msp_val_rej_pct": 15.62,
+        "dual_confident_pass_pct": 59.38
+      }
+    ],
+    "easiest_3_by_dual_rej": [
+      {
+        "folder": "carrot cavity spot",
+        "n": 45,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.9758,
+        "energy_auroc_vs_pw_id": 0.9727,
+        "dual_rej_pct": 93.33,
+        "msp_val_rej_pct": 62.22,
+        "dual_confident_pass_pct": 6.67
+      },
+      {
+        "folder": "cauliflower leaf",
+        "n": 90,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.9576,
+        "energy_auroc_vs_pw_id": 0.9534,
+        "dual_rej_pct": 88.89,
+        "msp_val_rej_pct": 75.56,
+        "dual_confident_pass_pct": 4.44
+      },
+      {
+        "folder": "cucumber bacterial wilt",
+        "n": 72,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.9221,
+        "energy_auroc_vs_pw_id": 0.9162,
+        "dual_rej_pct": 84.72,
+        "msp_val_rej_pct": 75.0,
+        "dual_confident_pass_pct": 6.94
+      }
+    ],
+    "unseen_same_crop_11_folders": [
+      {
+        "folder": "squash leaf",
+        "n": 211,
+        "same_crop_host": true,
+        "energy_auroc_vs_all_id": 0.6685,
+        "energy_auroc_vs_pw_id": 0.6586,
+        "dual_rej_pct": 26.07,
+        "msp_val_rej_pct": 17.54,
+        "dual_confident_pass_pct": 44.55
+      },
+      {
+        "folder": "grape downy mildew",
+        "n": 198,
+        "same_crop_host": true,
+        "energy_auroc_vs_all_id": 0.7049,
+        "energy_auroc_vs_pw_id": 0.6946,
+        "dual_rej_pct": 33.33,
+        "msp_val_rej_pct": 28.28,
+        "dual_confident_pass_pct": 37.88
+      },
+      {
+        "folder": "grape leaf spot",
+        "n": 56,
+        "same_crop_host": true,
+        "energy_auroc_vs_all_id": 0.7107,
+        "energy_auroc_vs_pw_id": 0.7012,
+        "dual_rej_pct": 33.93,
+        "msp_val_rej_pct": 26.79,
+        "dual_confident_pass_pct": 30.36
+      },
+      {
+        "folder": "blueberry rust",
+        "n": 57,
+        "same_crop_host": true,
+        "energy_auroc_vs_all_id": 0.7588,
+        "energy_auroc_vs_pw_id": 0.7507,
+        "dual_rej_pct": 52.63,
+        "msp_val_rej_pct": 45.61,
+        "dual_confident_pass_pct": 29.82
+      },
+      {
+        "folder": "citrus canker",
+        "n": 262,
+        "same_crop_host": true,
+        "energy_auroc_vs_all_id": 0.8014,
+        "energy_auroc_vs_pw_id": 0.7902,
+        "dual_rej_pct": 41.6,
+        "msp_val_rej_pct": 32.44,
+        "dual_confident_pass_pct": 24.43
+      },
+      {
+        "folder": "apple mosaic virus",
+        "n": 89,
+        "same_crop_host": true,
+        "energy_auroc_vs_all_id": 0.8261,
+        "energy_auroc_vs_pw_id": 0.8156,
+        "dual_rej_pct": 44.94,
+        "msp_val_rej_pct": 39.33,
+        "dual_confident_pass_pct": 21.35
+      },
+      {
+        "folder": "cherry leaf spot",
+        "n": 120,
+        "same_crop_host": true,
+        "energy_auroc_vs_all_id": 0.8494,
+        "energy_auroc_vs_pw_id": 0.8397,
+        "dual_rej_pct": 59.17,
+        "msp_val_rej_pct": 50.0,
+        "dual_confident_pass_pct": 17.5
+      },
+      {
+        "folder": "peach leaf curl",
+        "n": 138,
+        "same_crop_host": true,
+        "energy_auroc_vs_all_id": 0.8731,
+        "energy_auroc_vs_pw_id": 0.8659,
+        "dual_rej_pct": 67.39,
+        "msp_val_rej_pct": 55.8,
+        "dual_confident_pass_pct": 13.77
+      },
+      {
+        "folder": "grapevine leafroll disease",
+        "n": 79,
+        "same_crop_host": true,
+        "energy_auroc_vs_all_id": 0.8909,
+        "energy_auroc_vs_pw_id": 0.8832,
+        "dual_rej_pct": 65.82,
+        "msp_val_rej_pct": 48.1,
+        "dual_confident_pass_pct": 16.46
+      },
+      {
+        "folder": "strawberry anthracnose",
+        "n": 44,
+        "same_crop_host": true,
+        "energy_auroc_vs_all_id": 0.8951,
+        "energy_auroc_vs_pw_id": 0.8866,
+        "dual_rej_pct": 59.09,
+        "msp_val_rej_pct": 36.36,
+        "dual_confident_pass_pct": 15.91
+      },
+      {
+        "folder": "corn smut",
+        "n": 161,
+        "same_crop_host": true,
+        "energy_auroc_vs_all_id": 0.9324,
+        "energy_auroc_vs_pw_id": 0.9266,
+        "dual_rej_pct": 80.75,
+        "msp_val_rej_pct": 57.76,
+        "dual_confident_pass_pct": 6.21
+      }
+    ],
+    "all_56_folders_sorted_auroc": [
+      {
+        "folder": "cucumber powdery mildew",
+        "n": 96,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.3882,
+        "energy_auroc_vs_pw_id": 0.3828,
+        "dual_rej_pct": 9.38,
+        "msp_val_rej_pct": 4.17,
+        "dual_confident_pass_pct": 83.33
+      },
+      {
+        "folder": "garlic rust",
+        "n": 96,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.5143,
+        "energy_auroc_vs_pw_id": 0.5057,
+        "dual_rej_pct": 16.67,
+        "msp_val_rej_pct": 15.62,
+        "dual_confident_pass_pct": 59.38
+      },
+      {
+        "folder": "basil leaf",
+        "n": 294,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.6464,
+        "energy_auroc_vs_pw_id": 0.635,
+        "dual_rej_pct": 20.41,
+        "msp_val_rej_pct": 21.77,
+        "dual_confident_pass_pct": 40.48
+      },
+      {
+        "folder": "rice leaf",
+        "n": 125,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.6623,
+        "energy_auroc_vs_pw_id": 0.6514,
+        "dual_rej_pct": 23.2,
+        "msp_val_rej_pct": 20.8,
+        "dual_confident_pass_pct": 50.4
+      },
+      {
+        "folder": "squash leaf",
+        "n": 211,
+        "same_crop_host": true,
+        "energy_auroc_vs_all_id": 0.6685,
+        "energy_auroc_vs_pw_id": 0.6586,
+        "dual_rej_pct": 26.07,
+        "msp_val_rej_pct": 17.54,
+        "dual_confident_pass_pct": 44.55
+      },
+      {
+        "folder": "zucchini yellow mosaic virus",
+        "n": 90,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.674,
+        "energy_auroc_vs_pw_id": 0.6618,
+        "dual_rej_pct": 14.44,
+        "msp_val_rej_pct": 14.44,
+        "dual_confident_pass_pct": 33.33
+      },
+      {
+        "folder": "grape downy mildew",
+        "n": 198,
+        "same_crop_host": true,
+        "energy_auroc_vs_all_id": 0.7049,
+        "energy_auroc_vs_pw_id": 0.6946,
+        "dual_rej_pct": 33.33,
+        "msp_val_rej_pct": 28.28,
+        "dual_confident_pass_pct": 37.88
+      },
+      {
+        "folder": "grape leaf spot",
+        "n": 56,
+        "same_crop_host": true,
+        "energy_auroc_vs_all_id": 0.7107,
+        "energy_auroc_vs_pw_id": 0.7012,
+        "dual_rej_pct": 33.93,
+        "msp_val_rej_pct": 26.79,
+        "dual_confident_pass_pct": 30.36
+      },
+      {
+        "folder": "banana leaf",
+        "n": 119,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.7169,
+        "energy_auroc_vs_pw_id": 0.7071,
+        "dual_rej_pct": 36.97,
+        "msp_val_rej_pct": 33.61,
+        "dual_confident_pass_pct": 36.13
+      },
+      {
+        "folder": "rice blast",
+        "n": 69,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.734,
+        "energy_auroc_vs_pw_id": 0.7228,
+        "dual_rej_pct": 42.03,
+        "msp_val_rej_pct": 44.93,
+        "dual_confident_pass_pct": 26.09
+      },
+      {
+        "folder": "ginger leaf spot",
+        "n": 38,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.743,
+        "energy_auroc_vs_pw_id": 0.73,
+        "dual_rej_pct": 34.21,
+        "msp_val_rej_pct": 34.21,
+        "dual_confident_pass_pct": 28.95
+      },
+      {
+        "folder": "eggplant cercospora leaf spot",
+        "n": 39,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.7439,
+        "energy_auroc_vs_pw_id": 0.7311,
+        "dual_rej_pct": 28.21,
+        "msp_val_rej_pct": 25.64,
+        "dual_confident_pass_pct": 30.77
+      },
+      {
+        "folder": "garlic leaf",
+        "n": 117,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.7454,
+        "energy_auroc_vs_pw_id": 0.7347,
+        "dual_rej_pct": 34.19,
+        "msp_val_rej_pct": 25.64,
+        "dual_confident_pass_pct": 31.62
+      },
+      {
+        "folder": "plum leaf",
+        "n": 159,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.7488,
+        "energy_auroc_vs_pw_id": 0.7375,
+        "dual_rej_pct": 35.85,
+        "msp_val_rej_pct": 28.3,
+        "dual_confident_pass_pct": 24.53
+      },
+      {
+        "folder": "maple leaf",
+        "n": 153,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.754,
+        "energy_auroc_vs_pw_id": 0.744,
+        "dual_rej_pct": 40.52,
+        "msp_val_rej_pct": 32.68,
+        "dual_confident_pass_pct": 30.72
+      },
+      {
+        "folder": "blueberry rust",
+        "n": 57,
+        "same_crop_host": true,
+        "energy_auroc_vs_all_id": 0.7588,
+        "energy_auroc_vs_pw_id": 0.7507,
+        "dual_rej_pct": 52.63,
+        "msp_val_rej_pct": 45.61,
+        "dual_confident_pass_pct": 29.82
+      },
+      {
+        "folder": "bean mosaic virus",
+        "n": 59,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.7807,
+        "energy_auroc_vs_pw_id": 0.7698,
+        "dual_rej_pct": 42.37,
+        "msp_val_rej_pct": 28.81,
+        "dual_confident_pass_pct": 27.12
+      },
+      {
+        "folder": "cabbage alternaria leaf spot",
+        "n": 74,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.7861,
+        "energy_auroc_vs_pw_id": 0.7731,
+        "dual_rej_pct": 35.14,
+        "msp_val_rej_pct": 33.78,
+        "dual_confident_pass_pct": 21.62
+      },
+      {
+        "folder": "celery leaf",
+        "n": 109,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.7942,
+        "energy_auroc_vs_pw_id": 0.7825,
+        "dual_rej_pct": 41.28,
+        "msp_val_rej_pct": 33.94,
+        "dual_confident_pass_pct": 22.94
+      },
+      {
+        "folder": "garlic leaf blight",
+        "n": 80,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.7979,
+        "energy_auroc_vs_pw_id": 0.7858,
+        "dual_rej_pct": 37.5,
+        "msp_val_rej_pct": 32.5,
+        "dual_confident_pass_pct": 11.25
+      },
+      {
+        "folder": "rice sheath blight",
+        "n": 122,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.7981,
+        "energy_auroc_vs_pw_id": 0.7857,
+        "dual_rej_pct": 35.25,
+        "msp_val_rej_pct": 35.25,
+        "dual_confident_pass_pct": 12.3
+      },
+      {
+        "folder": "bean leaf",
+        "n": 144,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.799,
+        "energy_auroc_vs_pw_id": 0.7894,
+        "dual_rej_pct": 43.75,
+        "msp_val_rej_pct": 39.58,
+        "dual_confident_pass_pct": 20.14
+      },
+      {
+        "folder": "citrus canker",
+        "n": 262,
+        "same_crop_host": true,
+        "energy_auroc_vs_all_id": 0.8014,
+        "energy_auroc_vs_pw_id": 0.7902,
+        "dual_rej_pct": 41.6,
+        "msp_val_rej_pct": 32.44,
+        "dual_confident_pass_pct": 24.43
+      },
+      {
+        "folder": "cucumber leaf",
+        "n": 171,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.8231,
+        "energy_auroc_vs_pw_id": 0.8135,
+        "dual_rej_pct": 49.12,
+        "msp_val_rej_pct": 37.43,
+        "dual_confident_pass_pct": 21.64
+      },
+      {
+        "folder": "ginger leaf",
+        "n": 85,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.8237,
+        "energy_auroc_vs_pw_id": 0.8132,
+        "dual_rej_pct": 52.94,
+        "msp_val_rej_pct": 41.18,
+        "dual_confident_pass_pct": 20.0
+      },
+      {
+        "folder": "coffee leaf",
+        "n": 79,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.8244,
+        "energy_auroc_vs_pw_id": 0.8135,
+        "dual_rej_pct": 46.84,
+        "msp_val_rej_pct": 35.44,
+        "dual_confident_pass_pct": 22.78
+      },
+      {
+        "folder": "apple mosaic virus",
+        "n": 89,
+        "same_crop_host": true,
+        "energy_auroc_vs_all_id": 0.8261,
+        "energy_auroc_vs_pw_id": 0.8156,
+        "dual_rej_pct": 44.94,
+        "msp_val_rej_pct": 39.33,
+        "dual_confident_pass_pct": 21.35
+      },
+      {
+        "folder": "bean halo blight",
+        "n": 55,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.8332,
+        "energy_auroc_vs_pw_id": 0.8247,
+        "dual_rej_pct": 54.55,
+        "msp_val_rej_pct": 47.27,
+        "dual_confident_pass_pct": 21.82
+      },
+      {
+        "folder": "broccoli downy mildew",
+        "n": 30,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.8346,
+        "energy_auroc_vs_pw_id": 0.8262,
+        "dual_rej_pct": 66.67,
+        "msp_val_rej_pct": 63.33,
+        "dual_confident_pass_pct": 13.33
+      },
+      {
+        "folder": "tobacco mosaic virus",
+        "n": 43,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.8405,
+        "energy_auroc_vs_pw_id": 0.8289,
+        "dual_rej_pct": 48.84,
+        "msp_val_rej_pct": 46.51,
+        "dual_confident_pass_pct": 9.3
+      },
+      {
+        "folder": "cauliflower alternaria leaf spot",
+        "n": 53,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.8417,
+        "energy_auroc_vs_pw_id": 0.8314,
+        "dual_rej_pct": 54.72,
+        "msp_val_rej_pct": 49.06,
+        "dual_confident_pass_pct": 9.43
+      },
+      {
+        "folder": "lettuce mosaic virus",
+        "n": 47,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.8469,
+        "energy_auroc_vs_pw_id": 0.8381,
+        "dual_rej_pct": 55.32,
+        "msp_val_rej_pct": 55.32,
+        "dual_confident_pass_pct": 12.77
+      },
+      {
+        "folder": "cherry leaf spot",
+        "n": 120,
+        "same_crop_host": true,
+        "energy_auroc_vs_all_id": 0.8494,
+        "energy_auroc_vs_pw_id": 0.8397,
+        "dual_rej_pct": 59.17,
+        "msp_val_rej_pct": 50.0,
+        "dual_confident_pass_pct": 17.5
+      },
+      {
+        "folder": "lettuce leaf",
+        "n": 132,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.8522,
+        "energy_auroc_vs_pw_id": 0.8418,
+        "dual_rej_pct": 55.3,
+        "msp_val_rej_pct": 53.03,
+        "dual_confident_pass_pct": 14.39
+      },
+      {
+        "folder": "cucumber angular leaf spot",
+        "n": 120,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.8528,
+        "energy_auroc_vs_pw_id": 0.8425,
+        "dual_rej_pct": 48.33,
+        "msp_val_rej_pct": 37.5,
+        "dual_confident_pass_pct": 23.33
+      },
+      {
+        "folder": "plum pocket disease",
+        "n": 34,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.8559,
+        "energy_auroc_vs_pw_id": 0.8482,
+        "dual_rej_pct": 64.71,
+        "msp_val_rej_pct": 55.88,
+        "dual_confident_pass_pct": 11.76
+      },
+      {
+        "folder": "coffee leaf rust",
+        "n": 75,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.856,
+        "energy_auroc_vs_pw_id": 0.846,
+        "dual_rej_pct": 54.67,
+        "msp_val_rej_pct": 37.33,
+        "dual_confident_pass_pct": 21.33
+      },
+      {
+        "folder": "lettuce downy mildew",
+        "n": 58,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.8585,
+        "energy_auroc_vs_pw_id": 0.8494,
+        "dual_rej_pct": 65.52,
+        "msp_val_rej_pct": 53.45,
+        "dual_confident_pass_pct": 17.24
+      },
+      {
+        "folder": "maple tar spot",
+        "n": 78,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.8672,
+        "energy_auroc_vs_pw_id": 0.8584,
+        "dual_rej_pct": 57.69,
+        "msp_val_rej_pct": 39.74,
+        "dual_confident_pass_pct": 19.23
+      },
+      {
+        "folder": "bean rust",
+        "n": 87,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.8678,
+        "energy_auroc_vs_pw_id": 0.86,
+        "dual_rej_pct": 68.97,
+        "msp_val_rej_pct": 50.57,
+        "dual_confident_pass_pct": 12.64
+      },
+      {
+        "folder": "ginger sheath blight",
+        "n": 39,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.8713,
+        "energy_auroc_vs_pw_id": 0.862,
+        "dual_rej_pct": 58.97,
+        "msp_val_rej_pct": 43.59,
+        "dual_confident_pass_pct": 7.69
+      },
+      {
+        "folder": "peach leaf curl",
+        "n": 138,
+        "same_crop_host": true,
+        "energy_auroc_vs_all_id": 0.8731,
+        "energy_auroc_vs_pw_id": 0.8659,
+        "dual_rej_pct": 67.39,
+        "msp_val_rej_pct": 55.8,
+        "dual_confident_pass_pct": 13.77
+      },
+      {
+        "folder": "broccoli leaf",
+        "n": 118,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.8785,
+        "energy_auroc_vs_pw_id": 0.8693,
+        "dual_rej_pct": 59.32,
+        "msp_val_rej_pct": 40.68,
+        "dual_confident_pass_pct": 20.34
+      },
+      {
+        "folder": "grapevine leafroll disease",
+        "n": 79,
+        "same_crop_host": true,
+        "energy_auroc_vs_all_id": 0.8909,
+        "energy_auroc_vs_pw_id": 0.8832,
+        "dual_rej_pct": 65.82,
+        "msp_val_rej_pct": 48.1,
+        "dual_confident_pass_pct": 16.46
+      },
+      {
+        "folder": "strawberry anthracnose",
+        "n": 44,
+        "same_crop_host": true,
+        "energy_auroc_vs_all_id": 0.8951,
+        "energy_auroc_vs_pw_id": 0.8866,
+        "dual_rej_pct": 59.09,
+        "msp_val_rej_pct": 36.36,
+        "dual_confident_pass_pct": 15.91
+      },
+      {
+        "folder": "basil downy mildew",
+        "n": 37,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.8971,
+        "energy_auroc_vs_pw_id": 0.8877,
+        "dual_rej_pct": 64.86,
+        "msp_val_rej_pct": 48.65,
+        "dual_confident_pass_pct": 10.81
+      },
+      {
+        "folder": "tobacco leaf",
+        "n": 38,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.898,
+        "energy_auroc_vs_pw_id": 0.8896,
+        "dual_rej_pct": 65.79,
+        "msp_val_rej_pct": 47.37,
+        "dual_confident_pass_pct": 10.53
+      },
+      {
+        "folder": "eggplant leaf",
+        "n": 126,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.8986,
+        "energy_auroc_vs_pw_id": 0.8913,
+        "dual_rej_pct": 71.43,
+        "msp_val_rej_pct": 51.59,
+        "dual_confident_pass_pct": 14.29
+      },
+      {
+        "folder": "celery early blight",
+        "n": 28,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.9043,
+        "energy_auroc_vs_pw_id": 0.8954,
+        "dual_rej_pct": 67.86,
+        "msp_val_rej_pct": 60.71,
+        "dual_confident_pass_pct": 3.57
+      },
+      {
+        "folder": "cabbage leaf",
+        "n": 226,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.9134,
+        "energy_auroc_vs_pw_id": 0.9057,
+        "dual_rej_pct": 71.24,
+        "msp_val_rej_pct": 55.31,
+        "dual_confident_pass_pct": 9.73
+      },
+      {
+        "folder": "cucumber bacterial wilt",
+        "n": 72,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.9221,
+        "energy_auroc_vs_pw_id": 0.9162,
+        "dual_rej_pct": 84.72,
+        "msp_val_rej_pct": 75.0,
+        "dual_confident_pass_pct": 6.94
+      },
+      {
+        "folder": "corn smut",
+        "n": 161,
+        "same_crop_host": true,
+        "energy_auroc_vs_all_id": 0.9324,
+        "energy_auroc_vs_pw_id": 0.9266,
+        "dual_rej_pct": 80.75,
+        "msp_val_rej_pct": 57.76,
+        "dual_confident_pass_pct": 6.21
+      },
+      {
+        "folder": "banana panama disease",
+        "n": 114,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.9341,
+        "energy_auroc_vs_pw_id": 0.9283,
+        "dual_rej_pct": 77.19,
+        "msp_val_rej_pct": 61.4,
+        "dual_confident_pass_pct": 5.26
+      },
+      {
+        "folder": "celery anthracnose",
+        "n": 23,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.9401,
+        "energy_auroc_vs_pw_id": 0.934,
+        "dual_rej_pct": 78.26,
+        "msp_val_rej_pct": 69.57,
+        "dual_confident_pass_pct": 4.35
+      },
+      {
+        "folder": "cauliflower leaf",
+        "n": 90,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.9576,
+        "energy_auroc_vs_pw_id": 0.9534,
+        "dual_rej_pct": 88.89,
+        "msp_val_rej_pct": 75.56,
+        "dual_confident_pass_pct": 4.44
+      },
+      {
+        "folder": "carrot cavity spot",
+        "n": 45,
+        "same_crop_host": false,
+        "energy_auroc_vs_all_id": 0.9758,
+        "energy_auroc_vs_pw_id": 0.9727,
+        "dual_rej_pct": 93.33,
+        "msp_val_rej_pct": 62.22,
+        "dual_confident_pass_pct": 6.67
+      }
+    ]
+  }
+}
