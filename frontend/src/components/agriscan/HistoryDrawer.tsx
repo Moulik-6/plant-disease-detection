@@ -2,7 +2,7 @@ import { useState } from "react";
 import { MapPin, Search, Trash2, TrendingUp } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { HistoryItem } from "@/lib/agriscan-api";
-import type { T } from "@/lib/i18n";
+import { localizeConditionName, localizeCropName, type T } from "@/lib/i18n";
 import { tierStyles } from "./ResultCard";
 
 interface Props {
@@ -122,7 +122,7 @@ export function HistoryDrawer({
                   <span className={`h-2.5 w-2.5 rounded-full ${tierStyles[h.tier].bar}`} />
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold">
-                      {h.crop} · {h.disease}
+                      {localizeCropName(h.crop, t.lang)} · {localizeConditionName(h.disease, t.lang)}
                     </p>
                     <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                       {h.timestamp && <span>{new Date(h.timestamp).toLocaleString()}</span>}

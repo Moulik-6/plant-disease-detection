@@ -10,6 +10,7 @@ import { AdvisoryCard } from "@/components/agriscan/AdvisoryCard";
 import { HistoryDrawer } from "@/components/agriscan/HistoryDrawer";
 import { RetakeCoachingCard } from "@/components/agriscan/RetakeCoachingCard";
 import { KvkEscalationCard } from "@/components/agriscan/KvkEscalationCard";
+import { FeedbackCard } from "@/components/FeedbackCard";
 import {
   checkHealth,
   clearHistory,
@@ -253,6 +254,7 @@ export function Index() {
                 {showKvkEscalation && <KvkEscalationCard t={t} d={result} plotId={plotId} />}
                 <GradCamViewer t={t} original={preview ?? DEMO_ORIGINAL} heatmap={result.gradcam} />
                 <AdvisoryCard t={t} d={result} />
+                <FeedbackCard t={t} d={result} plotId={plotId} demo={demo} />
               </>
             )
           ) : (

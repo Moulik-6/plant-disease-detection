@@ -97,6 +97,23 @@ const en = {
   kvkCopied: "Copied!",
   kvkShare: "Share",
   kvkPrint: "Print",
+  tabAll: "All",
+  tabVerify: "Verify",
+  tabOrganic: "Organic",
+  tabChemical: "Chemical",
+  tabPrevention: "Prevention",
+  ttsListen: "Listen",
+  ttsStop: "Stop",
+  ttsNoVoiceNotice: "No local voice pack detected for this language on your device.",
+  feedbackTitle: "Verify / Correct Diagnosis",
+  feedbackSubtitle: "Your field feedback improves future smartphone screening accuracy.",
+  feedbackCorrectBtn: "Looks right",
+  feedbackWrongBtn: "Correct label",
+  feedbackSelectLabel: "Select true crop & condition",
+  feedbackNotesPlaceholder: "Optional field notes (e.g., leaf underside, lighting, crop stage)…",
+  feedbackSubmit: "Submit feedback",
+  feedbackSubmitted: "Thank you — feedback recorded for active learning.",
+  feedbackError: "Could not submit feedback right now.",
 };
 
 type Dict = typeof en;
@@ -196,6 +213,23 @@ const te: Dict = {
   kvkCopied: "కాపీ అయింది!",
   kvkShare: "పంచుకోండి",
   kvkPrint: "ప్రింట్",
+  tabAll: "అన్నీ",
+  tabVerify: "తనిఖీ",
+  tabOrganic: "సేంద్రీయ",
+  tabChemical: "రసాయన",
+  tabPrevention: "నివారణ",
+  ttsListen: "వినండి",
+  ttsStop: "ఆపు",
+  ttsNoVoiceNotice: "ఈ పరికరంలో తెలుగు వాయిస్ ప్యాక్ అందుబాటులో లేదు; ఆడియో పనిచేయకపోవచ్చు.",
+  feedbackTitle: "నిర్ధారణను ధృవీకరించండి / సవరించండి",
+  feedbackSubtitle: "మీ క్షేత్ర ఫీడ్‌బ్యాక్ భవిష్యత్తు స్మార్ట్‌ఫోన్ పరీక్ష ఖచ్చితత్వాన్ని మెరుగుపరుస్తుంది.",
+  feedbackCorrectBtn: "సరిగ్గా ఉంది",
+  feedbackWrongBtn: "సరైన లేబుల్ ఎంచుకోండి",
+  feedbackSelectLabel: "సరైన పంట & వ్యాధిని ఎంచుకోండి",
+  feedbackNotesPlaceholder: "పొలం గమనికలు (ఐచ్ఛికం: ఆకు అడుగు భాగం, వెలుతురు, పంట దశ)…",
+  feedbackSubmit: "ఫీడ్‌బ్యాక్ పంపండి",
+  feedbackSubmitted: "ధన్యవాదాలు — ఫీడ్‌బ్యాక్ నమోదైంది.",
+  feedbackError: "ప్రస్తుతం ఫీడ్‌బ్యాక్ పంపడం సాధ్యం కాలేదు.",
 };
 
 const hi: Dict = {
@@ -293,6 +327,23 @@ const hi: Dict = {
   kvkCopied: "कॉपी हो गया!",
   kvkShare: "साझा करें",
   kvkPrint: "प्रिंट",
+  tabAll: "सभी",
+  tabVerify: "जाँचें",
+  tabOrganic: "जैविक",
+  tabChemical: "रासायनिक",
+  tabPrevention: "रोकथाम",
+  ttsListen: "सुनें",
+  ttsStop: "रोकें",
+  ttsNoVoiceNotice: "इस डिवाइस पर इस भाषा का वॉइस पैक उपलब्ध नहीं है; ऑडियो काम न कर सकता है।",
+  feedbackTitle: "निदान की पुष्टि / सुधार करें",
+  feedbackSubtitle: "आपका खेत फ़ीडबैक भविष्य में स्मार्टफोन जांच की सटीकता बढ़ाता है।",
+  feedbackCorrectBtn: "सही है",
+  feedbackWrongBtn: "सही लेबल चुनें",
+  feedbackSelectLabel: "सही फसल व रोग चुनें",
+  feedbackNotesPlaceholder: "वैकल्पिक टिप्पणी (जैसे पत्ती की निचली सतह, रोशनी, फसल अवस्था)…",
+  feedbackSubmit: "फ़ीडबैक भेजें",
+  feedbackSubmitted: "धन्यवाद — फ़ीडबैक सक्रिय शिक्षण के लिए दर्ज हो गया।",
+  feedbackError: "अभी फ़ीडबैक भेजा नहीं जा सका।",
 };
 
 export const dictionaries: Record<Lang, Dict> = { en, te, hi };
@@ -427,6 +478,66 @@ export function translateStandardText(
   return { text, translated: false };
 }
 
+const CROP_LABELS: Record<string, LocalizedPair> = {
+  Apple: { te: "యాపిల్", hi: "सेब" },
+  Blueberry: { te: "బ్లూబెర్రీ", hi: "ब्लूबेरी" },
+  "Cherry (including sour)": { te: "చెర్రీ", hi: "चेरी" },
+  "Corn (maize)": { te: "మొక్కజొన్న", hi: "मक्का" },
+  Grape: { te: "ద్రాక్ష", hi: "अंगूर" },
+  Orange: { te: "నారింజ / బత్తాయి", hi: "संतरा" },
+  Peach: { te: "పీచ్", hi: "आड़ू" },
+  "Pepper, bell": { te: "బెల్ పెప్పర్ (క్యాప్సికం)", hi: "शिमला मिर्च" },
+  Potato: { te: "బంగాళాదుంప", hi: "आलू" },
+  Raspberry: { te: "రాస్ప్‌బెర్రీ", hi: "रास्पबेरी" },
+  Soybean: { te: "సోయాబీన్", hi: "सोयाबीन" },
+  Squash: { te: "సొర / గుమ్మడి", hi: "कद्दू / लौकी" },
+  Strawberry: { te: "స్ట్రాబెర్రీ", hi: "स्ट्रॉबेरी" },
+  Tomato: { te: "టమాటా", hi: "टमाटर" },
+};
+
+const CONDITION_LABELS: Record<string, LocalizedPair> = {
+  "apple scab": { te: "యాపిల్ స్కాబ్", hi: "सेब का स्कैब" },
+  "black rot": { te: "బ్లాక్ రాట్ (నల్ల కుళ్ళు)", hi: "ब्लैक रॉट (काला सड़न)" },
+  "cedar apple rust": { te: "సిడార్ యాపిల్ తుప్పు వ్యాధి", hi: "सीडर एप्पल रस्ट" },
+  "powdery mildew": { te: "బూజు తెగులు", hi: "चूर्णिल आसिता" },
+  "cercospora leaf spot gray leaf spot": { te: "గ్రే లీఫ్ స్పాట్ (బూడిద మచ్చ)", hi: "ग्रे लीफ स्पॉट" },
+  "common rust": { te: "సాధారణ తుప్పు వ్యాధి", hi: "सामान्य रस्ट" },
+  "northern leaf blight": { te: "నార్దర్న్ లీఫ్ బ్లైట్", hi: "उत्तरी पत्ती झुलसा" },
+  "esca (black measles)": { te: "ఎస్కా (బ్లాక్ మీజిల్స్)", hi: "एस्का (ब्लैक मीज़ल्स)" },
+  "leaf blight (isariopsis leaf spot)": { te: "ఇసారియోప్సిస్ ఆకు మాడు", hi: "इसारियोप्सिस पत्ती झुलसा" },
+  "haunglongbing (citrus greening)": { te: "సిట్రస్ గ్రీనింగ్ (HLB)", hi: "सिट्रस ग्रीनिंग (HLB)" },
+  "bacterial spot": { te: "బాక్టీరియల్ మచ్చ తెగులు", hi: "जीवाणु धब्बा रोग" },
+  "early blight": { te: "ప్రారంభ ఆకు మాడు (ఎర్లీ బ్లైట్)", hi: "अगेती झुलसा" },
+  "late blight": { te: "ఆలస్య ఆకు మాడు (లేట్ బ్లైట్)", hi: "पछेती झुलसा" },
+  "leaf scorch": { te: "లీఫ్ స్కార్చ్ (ఆకు మాడు)", hi: "पत्ती झुलसन" },
+  "leaf mold": { te: "ఆకు బూజు (లీఫ్ మోల్డ్)", hi: "पत्ती फफूंद (लीफ मोल्ड)" },
+  "septoria leaf spot": { te: "సెప్టోరియా ఆకు మచ్చ", hi: "सेप्टोरिया पत्ती धब्बा" },
+  "spider mites two-spotted spider mite": { te: "రెండు-చుక్కల ఎర్ర నల్లి", hi: "दो-धब्बेदार मकड़ी माइट" },
+  "target spot": { te: "టార్గెట్ స్పాట్", hi: "टारगेट स्पॉट" },
+  "tomato yellow leaf curl virus": { te: "టమాటా పసుపు ఆకు ముడుత వైరస్ (TYLCV)", hi: "टमाटर पीली पत्ती मोड़ वायरस (TYLCV)" },
+  "tomato mosaic virus": { te: "టమాటా మొజాయిక్ వైరస్ (ToMV)", hi: "टमाटर मोज़ेक वायरस (ToMV)" },
+  healthy: { te: "ఆరోగ్యకరం", hi: "स्वस्थ" },
+};
+
+export function localizeCropName(crop: string, lang: Lang): string {
+  if (!crop || lang === "en") return crop;
+  if (crop === "Unknown" || crop === "Unknown crop") return dictionaries[lang].unknownCrop;
+  const hit = CROP_LABELS[crop];
+  return hit ? hit[lang] : crop;
+}
+
+export function localizeConditionName(condition: string, lang: Lang): string {
+  if (!condition || lang === "en") return condition;
+  const norm = condition.trim().toLowerCase().replace(/_/g, " ").replace(/\s+/g, " ");
+  const hit = CONDITION_LABELS[norm];
+  return hit ? hit[lang] : condition;
+}
+
+const SCRIPT_RE: Record<Exclude<Lang, "en">, RegExp> = {
+  te: /[\u0C00-\u0C7F]/,
+  hi: /[\u0900-\u097F]/,
+};
+
 export function localizeResultText(d: Diagnosis, t: Dict): { banner: string; crop: string; disease: string } {
   const banner = d.status === "poor_quality" ? t.poorQuality : d.status === "not_a_plant" ? t.notAPlant : t[d.tier];
 
@@ -434,7 +545,7 @@ export function localizeResultText(d: Diagnosis, t: Dict): { banner: string; cro
     return { banner, crop: d.crop, disease: d.disease };
   }
 
-  const crop = d.crop === "Unknown" || d.crop === "Unknown crop" ? t.unknownCrop : d.crop;
+  const crop = localizeCropName(d.crop, t.lang);
   const disease =
     d.disease === "Poor image quality"
       ? t.poorQuality
@@ -442,7 +553,7 @@ export function localizeResultText(d: Diagnosis, t: Dict): { banner: string; cro
         ? t.notAPlant
         : d.disease === "Not recognised"
           ? t.not_recognised
-          : d.disease;
+          : localizeConditionName(d.disease, t.lang);
 
   return { banner, crop, disease };
 }
@@ -459,30 +570,42 @@ export function localizeAdvisoryText(
   hasUntranslatedText: boolean;
 } {
   const adv = d.advisory;
-  const summaryRes = translateStandardText(adv.summary, lang, REJECTION_REASON_MESSAGES, d.rejectionReason);
+  const targetRe = lang === "en" ? null : SCRIPT_RE[lang];
+  const hasNativeSummary = Boolean(targetRe && targetRe.test(adv.summary));
+  const summaryRes = hasNativeSummary
+    ? { text: adv.summary, translated: true }
+    : translateStandardText(adv.summary, lang, REJECTION_REASON_MESSAGES, d.rejectionReason);
 
   const localizedTriage = triageItems.map((step) => {
+    if (targetRe && targetRe.test(step)) return { text: step, translated: true };
     const tipMap = d.status === "poor_quality" ? REJECTION_REASON_RETAKE_TIPS : undefined;
     return translateStandardText(step, lang, tipMap, d.rejectionReason);
   });
 
   const rawSafetyText = adv.safetyNote || d.caution;
-  const safetyRes = translateStandardText(rawSafetyText, lang);
+  const safetyRes =
+    targetRe && targetRe.test(rawSafetyText)
+      ? { text: rawSafetyText, translated: true }
+      : translateStandardText(rawSafetyText, lang);
 
-  const hasDynamicDiseaseItems =
-    adv.symptomsToVerify.length > 0 ||
-    adv.culturalControls.length > 0 ||
-    adv.organicBiological.length > 0 ||
-    adv.chemicalActiveIngredients.length > 0 ||
-    adv.prevention.length > 0 ||
-    treatmentItems.length > 0;
+  const dynamicLists = [
+    ...adv.symptomsToVerify,
+    ...adv.culturalControls,
+    ...adv.organicBiological,
+    ...adv.prevention,
+  ];
+  const hasLocalizedCardContent =
+    Boolean(targetRe) && dynamicLists.some((line) => targetRe!.test(line));
+  const hasUntranslatedDynamicItems =
+    (dynamicLists.length > 0 || adv.chemicalActiveIngredients.length > 0 || treatmentItems.length > 0) &&
+    !hasLocalizedCardContent;
 
   const hasUntranslatedText =
     lang !== "en" &&
     (!summaryRes.translated ||
       localizedTriage.some((item) => !item.translated) ||
       !safetyRes.translated ||
-      hasDynamicDiseaseItems);
+      hasUntranslatedDynamicItems);
 
   return {
     summary: summaryRes.text,

@@ -10,7 +10,7 @@ import {
   XCircle,
 } from "lucide-react";
 import type { Diagnosis, Tier } from "@/lib/agriscan-api";
-import { localizeResultText, type T } from "@/lib/i18n";
+import { localizeConditionName, localizeCropName, localizeResultText, type T } from "@/lib/i18n";
 
 export const tierStyles: Record<Tier, { banner: string; bar: string; text: string; stroke: string }> = {
   confident: { banner: "bg-success text-success-foreground", bar: "bg-success", text: "text-success", stroke: "stroke-success" },
@@ -211,7 +211,7 @@ export function ResultCard({
                 onClick={() => onConfirmCrop?.(cand.crop)}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-semibold hover:bg-accent disabled:opacity-50"
               >
-                <span>{cand.crop}</span>
+                <span>{localizeCropName(cand.crop, t.lang)}</span>
                 <span className="tabular-nums text-muted-foreground">({Math.round(cand.probability * 100)}%)</span>
               </button>
             ))}
@@ -233,22 +233,28 @@ export function ResultCard({
         <div className="border-t border-border p-5">
           <p className="mb-3 font-display text-sm font-semibold">{t.differentials}</p>
           <ul className="space-y-3">
-            {d.top3.map((x, i) => (
-              <li key={`${x.className ?? x.label}-${i}`}>
-                <div className="mb-1 flex justify-between gap-2 text-sm">
-                  <span className="min-w-0 truncate font-medium" title={x.label}>
-                    {x.label}
-                  </span>
-                  <span className="shrink-0 font-semibold tabular-nums">{(x.confidence * 100).toFixed(1)}%</span>
-                </div>
-                <div className="h-2.5 overflow-hidden rounded-full bg-muted">
-                  <div
-                    className={`h-full rounded-full transition-all duration-700 ${i === 0 ? s.bar : "bg-slate"}`}
-                    style={{ width: `${Math.max(2, x.confidence * 100)}%` }}
-                  />
-                </div>
-              </li>
-            ))}
+            {d.top3.map((x, i) => {
+              const displayLabel =
+                t.lang !== "en" && x.crop && x.condition
+                  ? `${localizeCropName(x.crop, t.lang)} · ${localizeConditionName(x.condition, t.lang)}`
+                  : x.label;
+              return (
+                <li key={`${x.className ?? x.label}-${i}`}>
+                  <div className="mb-1 flex justify-between gap-2 text-sm">
+                    <span className="min-w-0 truncate font-medium" title={displayLabel}>
+                      {displayLabel}
+                    </span>
+                    <span className="shrink-0 font-semibold tabular-nums">{(x.confidence * 100).toFixed(1)}%</span>
+                  </div>
+                  <div className="h-2.5 overflow-hidden rounded-full bg-muted">
+                    <div
+                      className={`h-full rounded-full transition-all duration-700 ${i === 0 ? s.bar : "bg-slate"}`}
+                      style={{ width: `${Math.max(2, x.confidence * 100)}%` }}
+                    />
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}

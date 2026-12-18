@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, Camera, CloudSun, ImageUp, MapPin, ScanLine, Sparkles } from "lucide-react";
 import { CROPS } from "@/lib/agriscan-api";
-import type { T } from "@/lib/i18n";
+import { localizeCropName, type T } from "@/lib/i18n";
 
 export type PrecheckWarningKey = "precheckDark" | "precheckBright" | "precheckBlurry" | "precheckLowGreen";
 
@@ -195,7 +195,7 @@ export function UploadZone({
             <option value="">{t.cropAuto}</option>
             {CROPS.map((c) => (
               <option key={c} value={c}>
-                {c}
+                {localizeCropName(c, t.lang)}
               </option>
             ))}
           </select>

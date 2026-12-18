@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -7,19 +8,34 @@ import {
   Leaf,
   ShieldCheck,
   Sprout,
+  Square,
+  Volume2,
   type LucideIcon,
 } from "lucide-react";
 import { sanitizeSteps, type Diagnosis } from "@/lib/agriscan-api";
-import { localizeAdvisoryText, type T } from "@/lib/i18n";
+import { localizeAdvisoryText, type Lang, type T } from "@/lib/i18n";
+
+type TabId = "all" | "verify" | "organic" | "chemical" | "prevention";
 
 interface AdvisorySection {
+  id: Exclude<TabId, "all">;
   title: string;
   items: string[];
   Icon: LucideIcon;
   variant?: "default" | "chemical";
 }
 
+const SPEECH_LOCALE: Record<Lang, string> = {
+  en: "en-IN",
+  te: "te-IN",
+  hi: "hi-IN",
+};
+
 export function AdvisoryCard({ t, d }: { t: T; d: Diagnosis }) {
+  const [activeTab, setActiveTab] = useState<TabId>("all");
+  const [speaking, setSpeaking] = useState(false);
+  const [voiceMissing, setVoiceMissing] = useState(false);
+
   const adv = d.advisory;
   const low = d.tier !== "confident" || adv.mode === "uncertain_triage";
   const advTriage = sanitizeSteps(adv.triageSteps);
@@ -47,32 +63,158 @@ export function AdvisoryCard({ t, d }: { t: T; d: Diagnosis }) {
     fallbackTreatment,
   );
 
-  const sections: AdvisorySection[] = [
-    { title: t.triage, items: triageItems, Icon: ShieldCheck },
-    { title: t.symptomsToVerify, items: symptomsToVerify, Icon: Eye },
-    { title: t.culturalControls, items: culturalControls, Icon: Sprout },
-    { title: t.organicBiological, items: organicBiological, Icon: Leaf },
+  const allSections: AdvisorySection[] = [
+    { id: "verify", title: t.triage, items: triageItems, Icon: ShieldCheck },
+    { id: "verify", title: t.symptomsToVerify, items: symptomsToVerify, Icon: Eye },
+    { id: "organic", title: t.culturalControls, items: culturalControls, Icon: Sprout },
+    { id: "organic", title: t.organicBiological, items: organicBiological, Icon: Leaf },
     {
+      id: "chemical",
       title: t.chemicalActiveIngredients,
       items: chemicalActiveIngredients,
       Icon: FlaskConical,
       variant: "chemical",
     },
-    { title: t.prevention, items: prevention, Icon: CheckCircle2 },
+    { id: "prevention", title: t.prevention, items: prevention, Icon: CheckCircle2 },
   ];
 
   if (fallbackTreatment.length > 0) {
-    sections.push({ title: t.treatment, items: fallbackTreatment, Icon: Sprout });
+    allSections.push({ id: "organic", title: t.treatment, items: fallbackTreatment, Icon: Sprout });
   }
+
+  const visibleSections =
+    activeTab === "all" ? allSections : allSections.filter((sec) => sec.id === activeTab);
 
   const hasAnyContent =
     low || Boolean(summary) || hasStructuredSections || fallbackTreatment.length > 0 || Boolean(safetyText);
 
+  const hasSpeechApi =
+    typeof window !== "undefined" &&
+    "speechSynthesis" in window &&
+    typeof window.SpeechSynthesisUtterance !== "undefined";
+
+  useEffect(() => {
+    if (!hasSpeechApi) {
+      setVoiceMissing(false);
+      return;
+    }
+    const synth = window.speechSynthesis;
+    const checkVoices = () => {
+      const voices = synth.getVoices?.() ?? [];
+      if (voices.length === 0) {
+        setVoiceMissing(false);
+        return;
+      }
+      const prefix = t.lang.toLowerCase();
+      setVoiceMissing(!voices.some((v) => v.lang.toLowerCase().startsWith(prefix)));
+    };
+    checkVoices();
+    if (typeof synth.addEventListener === "function") {
+      synth.addEventListener("voiceschanged", checkVoices);
+      return () => {
+        synth.removeEventListener("voiceschanged", checkVoices);
+        synth.cancel?.();
+      };
+    }
+    synth.onvoiceschanged = checkVoices;
+    return () => {
+      synth.onvoiceschanged = null;
+      synth.cancel?.();
+    };
+  }, [hasSpeechApi, t.lang]);
+
+  useEffect(() => {
+    setActiveTab("all");
+    setSpeaking(false);
+    if (hasSpeechApi) {
+      window.speechSynthesis.cancel?.();
+    }
+  }, [d, hasSpeechApi]);
+
+  const toggleSpeech = () => {
+    if (!hasSpeechApi) return;
+    const synth = window.speechSynthesis;
+    if (speaking) {
+      synth.cancel();
+      setSpeaking(false);
+      return;
+    }
+    const chunks = [
+      summary,
+      ...triageItems,
+      ...symptomsToVerify,
+      ...culturalControls,
+      ...organicBiological,
+      ...prevention,
+    ].filter(Boolean);
+    if (chunks.length === 0) return;
+
+    synth.cancel();
+    const utterance = new window.SpeechSynthesisUtterance(chunks.join(". "));
+    utterance.lang = SPEECH_LOCALE[t.lang];
+    const voices = synth.getVoices?.() ?? [];
+    const matchedVoice = voices.find((v) => v.lang.toLowerCase().startsWith(t.lang));
+    if (matchedVoice) utterance.voice = matchedVoice;
+    utterance.onend = () => setSpeaking(false);
+    utterance.onerror = () => setSpeaking(false);
+    setSpeaking(true);
+    synth.speak(utterance);
+  };
+
+  const tabOptions: { id: TabId; label: string; count: number }[] = [
+    {
+      id: "all",
+      label: t.tabAll,
+      count: allSections.reduce((acc, s) => acc + s.items.length, 0),
+    },
+    {
+      id: "verify",
+      label: t.tabVerify,
+      count: triageItems.length + symptomsToVerify.length,
+    },
+    {
+      id: "organic",
+      label: t.tabOrganic,
+      count: culturalControls.length + organicBiological.length + fallbackTreatment.length,
+    },
+    {
+      id: "chemical",
+      label: t.tabChemical,
+      count: chemicalActiveIngredients.length,
+    },
+    {
+      id: "prevention",
+      label: t.tabPrevention,
+      count: prevention.length,
+    },
+  ];
+
   return (
     <section className="rounded-2xl border border-border bg-card p-5 shadow-card" data-testid="advisory">
-      <p className="mb-4 flex items-center gap-2 font-display text-sm font-semibold">
-        <Sprout className="h-4 w-4 text-primary" /> {t.advisory}
-      </p>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <p className="flex items-center gap-2 font-display text-sm font-semibold">
+          <Sprout className="h-4 w-4 text-primary" /> {t.advisory}
+        </p>
+        {hasSpeechApi && (summary || hasStructuredSections) && (
+          <button
+            type="button"
+            onClick={toggleSpeech}
+            data-testid="tts-button"
+            className={`inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 text-xs font-semibold transition-colors ${
+              speaking ? "bg-primary text-primary-foreground" : "bg-background text-foreground hover:bg-accent"
+            }`}
+          >
+            {speaking ? <Square className="h-3 w-3" /> : <Volume2 className="h-3.5 w-3.5" />}
+            {speaking ? t.ttsStop : t.ttsListen}
+          </button>
+        )}
+      </div>
+
+      {voiceMissing && t.lang !== "en" && (
+        <p className="mb-3 rounded-lg border border-border/70 bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground" data-testid="tts-no-voice">
+          {t.ttsNoVoiceNotice}
+        </p>
+      )}
 
       {hasUntranslatedText && t.untranslatedAdvisoryNote && (
         <p
@@ -104,7 +246,30 @@ export function AdvisoryCard({ t, d }: { t: T; d: Diagnosis }) {
         </p>
       )}
 
-      {sections.map(({ title, items, Icon, variant }) =>
+      {hasStructuredSections && (
+        <div className="mb-4 flex flex-wrap gap-1.5 rounded-xl bg-muted/60 p-1" role="tablist" aria-label={t.advisory}>
+          {tabOptions
+            .filter((tab) => tab.id === "all" || tab.count > 0)
+            .map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  activeTab === tab.id
+                    ? "bg-card text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {tab.label} ({tab.count})
+              </button>
+            ))}
+        </div>
+      )}
+
+      {visibleSections.map(({ title, items, Icon, variant }) =>
         items.length > 0 ? (
           <div key={title} className="mb-4 last:mb-0">
             <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">

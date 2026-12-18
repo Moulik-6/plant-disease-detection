@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AdvisoryCard } from "@/components/agriscan/AdvisoryCard";
+import { FeedbackCard } from "@/components/FeedbackCard";
 import { GradCamViewer } from "@/components/agriscan/GradCamViewer";
 import { Header } from "@/components/agriscan/Header";
 import { HistoryDrawer } from "@/components/agriscan/HistoryDrawer";
@@ -673,5 +674,121 @@ describe("API parity, gate rejection UX, bento cards, diagnostics, and plot time
       />,
     );
     expect(screen.getByTestId("severity-sparkline")).toHaveTextContent("12% → 28%");
+  });
+
+  it("hides untranslated note for native te/hi cards, supports tabs + speechSynthesis, and submits FeedbackCard", async () => {
+    const speakMock = vi.fn();
+    const cancelMock = vi.fn();
+    class FakeUtterance {
+      text: string;
+      lang = "";
+      voice: SpeechSynthesisVoice | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(text: string) {
+        this.text = text;
+      }
+    }
+    vi.stubGlobal("SpeechSynthesisUtterance", FakeUtterance);
+    Object.defineProperty(window, "speechSynthesis", {
+      configurable: true,
+      value: {
+        speak: speakMock,
+        cancel: cancelMock,
+        getVoices: () => [{ lang: "en-IN", name: "English India" } as SpeechSynthesisVoice],
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      },
+    });
+
+    const teDiagnosis = normalizeDiagnosis({
+      request_id: "req-te-1",
+      predicted_class: "Tomato___Early_blight",
+      crop: "Tomato",
+      condition: "Early blight",
+      confidence: 0.94,
+      status: "confident",
+      advisory: {
+        advisory_mode: "ipm_full",
+        summary: "టమాటా ప్రారంభ ఆకు మాడు (మధ్యస్థ అంచనా తీవ్రత): పొలం పరిశుభ్రత పాటించండి.",
+        symptoms_to_verify: ["పాత కింది ఆకులపై వలయపు గోధుమ మచ్చలు."],
+        cultural_controls: ["కింది ఆకులను కత్తిరించి తొలగించండి."],
+        organic_biological: ["Bacillus subtilis పిచికారీ చేయండి."],
+        chemical_active_ingredients: ["mancozeb"],
+        prevention: ["3 సంవత్సరాల పంట మార్పిడి పాటించండి."],
+        safety_note: "క్రియాశీల రసాయన పదార్థాలు ప్రాథమిక IPM మార్గదర్శకత్వం కోసం మాత్రమే.",
+      },
+    });
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/classes")) {
+        return new Response(
+          JSON.stringify([
+            { class_name: "Tomato___Early_blight", crop: "Tomato", condition: "Early blight", healthy: false },
+            { class_name: "Tomato___Septoria_leaf_spot", crop: "Tomato", condition: "Septoria leaf spot", healthy: false },
+          ]),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/feedback")) {
+        return new Response(
+          JSON.stringify({
+            id: 2,
+            status: "recorded",
+            request_id: "req-te-1",
+            predicted_class: "Tomato___Early_blight",
+            corrected_label: "Tomato___Septoria_leaf_spot",
+            is_correct: false,
+            notes: "Pycnidia dots visible",
+            plot_id: "plot-te",
+            created_at: "2026-12-18T12:00:00Z",
+            queued_jsonl: true,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("{}", { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <>
+        <ResultCard t={dictionaries.te} d={teDiagnosis} />
+        <AdvisoryCard t={dictionaries.te} d={teDiagnosis} />
+        <FeedbackCard t={dictionaries.te} d={teDiagnosis} plotId="plot-te" />
+      </>,
+    );
+
+    // Localized crop & disease name + zero English-fallback note + missing Telugu voice warning
+    expect(screen.getByText("టమాటా")).toBeInTheDocument();
+    expect(screen.getByText("ప్రారంభ ఆకు మాడు (ఎర్లీ బ్లైట్)")).toBeInTheDocument();
+    expect(screen.queryByTestId("untranslated-note")).not.toBeInTheDocument();
+    expect(screen.getByTestId("tts-no-voice")).toHaveTextContent(dictionaries.te.ttsNoVoiceNotice);
+
+    // Tabs filter sections cleanly
+    fireEvent.click(screen.getByRole("tab", { name: new RegExp(dictionaries.te.tabChemical) }));
+    expect(screen.getByText("mancozeb")).toBeInTheDocument();
+    expect(screen.queryByText("పాత కింది ఆకులపై వలయపు గోధుమ మచ్చలు.")).not.toBeInTheDocument();
+
+    // Listen / Stop speechSynthesis toggle
+    fireEvent.click(screen.getByTestId("tts-button"));
+    expect(speakMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("tts-button")).toHaveTextContent(dictionaries.te.ttsStop);
+    fireEvent.click(screen.getByTestId("tts-button"));
+    expect(cancelMock).toHaveBeenCalled();
+
+    // Feedback card: open correction form and submit
+    fireEvent.click(screen.getByRole("button", { name: dictionaries.te.feedbackWrongBtn }));
+    await waitFor(() => {
+      expect(screen.getByLabelText(dictionaries.te.feedbackSelectLabel)).toBeInTheDocument();
+    });
+    fireEvent.change(screen.getByLabelText(dictionaries.te.feedbackSelectLabel), {
+      target: { value: "Tomato___Septoria_leaf_spot" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: dictionaries.te.feedbackSubmit }));
+    await waitFor(() => {
+      expect(screen.getByTestId("feedback-recorded")).toBeInTheDocument();
+    });
   });
 });
