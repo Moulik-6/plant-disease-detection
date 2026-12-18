@@ -133,3 +133,110 @@ def test_advisory_healthy_and_rejected_statuses():
 
     assert get_advisory("Not_a_plant", False, "not_a_plant", "unknown") is None
     assert get_advisory("Poor_quality", False, "poor_quality", "unknown") is None
+
+
+def test_localized_te_and_hi_ipm_sidecars_cover_all_38_classes_and_safety_rules():
+    """Telugu and Hindi IPM sidecars cover all 38 classes with active-ingredient-only rules."""
+    unified = yaml.safe_load(UNIFIED_YAML.read_text(encoding="utf-8"))
+    canonical_classes = unified["classes"]
+
+    for code in ("te", "hi"):
+        sidecar = DEFAULT_IPM_CARDS_PATH.with_name(f"ipm_cards.{code}.yaml")
+        assert sidecar.is_file(), f"Missing localized IPM sidecar: {sidecar}"
+        kb = yaml.safe_load(sidecar.read_text(encoding="utf-8"))
+        assert isinstance(kb.get("safety_note"), str) and kb["safety_note"].strip()
+        assert isinstance(kb.get("uncertain_triage"), dict)
+        assert len(kb["uncertain_triage"]["triage_steps"]) >= 3
+
+        cards = kb["cards"]
+        assert set(canonical_classes).issubset(cards.keys())
+        assert len(cards) == 38
+        for cls_name in canonical_classes:
+            card = cards[cls_name]
+            assert isinstance(card["symptoms_to_verify"], list) and len(card["symptoms_to_verify"]) >= 2
+            assert isinstance(card["cultural_controls"], list) and len(card["cultural_controls"]) >= 1
+            assert isinstance(card["organic_biological"], list) and len(card["organic_biological"]) >= 1
+            assert isinstance(card["prevention"], list) and len(card["prevention"]) >= 1
+            if cls_name.endswith("___healthy"):
+                assert card["healthy"] is True
+                assert card["chemical_active_ingredients"] == []
+            else:
+                assert card["healthy"] is False
+                for ai in card["chemical_active_ingredients"]:
+                    assert "/l" not in ai.lower()
+                    assert "ml" not in ai.lower()
+                    assert "gram" not in ai.lower()
+
+
+def test_advisory_lang_te_hi_gating_and_english_fallback(tmp_path):
+    """get_advisory returns localized te/hi guidance, preserves gating, and falls back to English."""
+    te_full = get_advisory(
+        predicted_class="Tomato___Early_blight",
+        healthy=False,
+        status="confident",
+        severity_tier="moderate",
+        lang="te",
+    )
+    assert te_full is not None
+    assert te_full.advisory_mode == "ipm_full"
+    assert "mancozeb" in te_full.chemical_active_ingredients
+    assert any("\u0c00" <= ch <= "\u0c7f" for ch in te_full.summary)
+    assert any("\u0c00" <= ch <= "\u0c7f" for ch in te_full.cultural_controls[0])
+
+    hi_mild = get_advisory(
+        predicted_class="Tomato___Early_blight",
+        healthy=False,
+        status="confident",
+        severity_tier="mild",
+        lang="hi-IN",
+    )
+    assert hi_mild is not None
+    assert hi_mild.advisory_mode == "cultural_first"
+    assert hi_mild.chemical_active_ingredients == []
+    assert any("\u0900" <= ch <= "\u097f" for ch in hi_mild.summary)
+    assert any("\u0900" <= ch <= "\u097f" for ch in hi_mild.prevention[0])
+
+    # Unknown language cleanly falls back to English
+    fr_fallback = get_advisory(
+        predicted_class="Tomato___Early_blight",
+        healthy=False,
+        status="confident",
+        severity_tier="moderate",
+        lang="fr",
+    )
+    en_ref = get_advisory(
+        predicted_class="Tomato___Early_blight",
+        healthy=False,
+        status="confident",
+        severity_tier="moderate",
+        lang="en",
+    )
+    assert fr_fallback == en_ref
+
+    # Partial localized sidecar falls back per missing key/card to base English KB
+    base_yaml = tmp_path / "ipm_cards.yaml"
+    base_yaml.write_text(DEFAULT_IPM_CARDS_PATH.read_text(encoding="utf-8"), encoding="utf-8")
+    partial_te = tmp_path / "ipm_cards.te.yaml"
+    partial_te.write_text(
+        yaml.safe_dump({
+            "cards": {
+                "Tomato___Early_blight": {
+                    "healthy": False,
+                    "symptoms_to_verify": ["తెలుగు లక్షణం మాత్రమే"],
+                }
+            }
+        }, allow_unicode=True),
+        encoding="utf-8",
+    )
+    partial_res = get_advisory(
+        predicted_class="Tomato___Early_blight",
+        healthy=False,
+        status="confident",
+        severity_tier="moderate",
+        cards_path=base_yaml,
+        lang="te",
+    )
+    assert partial_res is not None
+    assert partial_res.symptoms_to_verify == ["తెలుగు లక్షణం మాత్రమే"]
+    assert partial_res.cultural_controls == en_ref.cultural_controls
+    assert partial_res.chemical_active_ingredients == en_ref.chemical_active_ingredients

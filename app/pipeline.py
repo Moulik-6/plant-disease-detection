@@ -98,6 +98,7 @@ class DiagnosisPipeline:
         include_gradcam: bool = False,
         request_id: Optional[str] = None,
         crop: Optional[str] = None,
+        lang: str = "en",
     ) -> PipelineResult:
         """Executes configured stages and returns response payload, timings, and DB flag."""
         req_id = request_id or str(uuid.uuid4())
@@ -249,6 +250,7 @@ class DiagnosisPipeline:
             healthy=bool(pred.get("healthy", False)),
             status=str(pred.get("status", "")),
             severity_tier=severity_result.tier,
+            lang=lang,
         )
         advisory_ms = round((time.perf_counter() - t_adv_0) * 1000.0, 2)
 

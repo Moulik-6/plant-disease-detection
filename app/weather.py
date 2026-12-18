@@ -27,6 +27,10 @@ class WeatherAdvisoryResult:
     max_precip_prob_24h: Optional[float] = None
     max_wind_kmh_24h: Optional[float] = None
     max_humidity_48h: Optional[float] = None
+    blight_conducive_48h: bool = False
+    blight_risk_hours_48h: int = 0
+    min_temp_c_48h: Optional[float] = None
+    max_temp_c_48h: Optional[float] = None
     source: str = "open-meteo"
     note: Optional[str] = None
 
@@ -83,7 +87,7 @@ def check_spray_weather(
     params = urllib.parse.urlencode({
         "latitude": f"{lat_f:.6f}",
         "longitude": f"{lon_f:.6f}",
-        "hourly": "precipitation_probability,wind_speed_10m,relative_humidity_2m",
+        "hourly": "precipitation_probability,wind_speed_10m,relative_humidity_2m,temperature_2m",
         "forecast_days": 2,
         "timezone": "auto",
     })
@@ -125,8 +129,9 @@ def check_spray_weather(
     precip_24h = _numeric_window(hourly.get("precipitation_probability"), 24)
     wind_24h = _numeric_window(hourly.get("wind_speed_10m"), 24)
     humidity_48h = _numeric_window(hourly.get("relative_humidity_2m"), 48)
+    temp_48h = _numeric_window(hourly.get("temperature_2m"), 48)
 
-    if not precip_24h and not wind_24h and not humidity_48h:
+    if not precip_24h and not wind_24h and not humidity_48h and not temp_48h:
         return WeatherAdvisoryResult(
             available=False,
             spray_safe=None,
@@ -139,11 +144,20 @@ def check_spray_weather(
     max_precip = round(max(precip_24h), 1) if precip_24h else None
     max_wind = round(max(wind_24h), 1) if wind_24h else None
     max_humidity = round(max(humidity_48h), 1) if humidity_48h else None
+    min_temp_48h = round(min(temp_48h), 1) if temp_48h else None
+    max_temp_48h = round(max(temp_48h), 1) if temp_48h else None
+
+    blight_risk_hours_48h = sum(
+        1
+        for rh, temp_c in zip(humidity_48h, temp_48h)
+        if rh >= 80.0 and 10.0 <= temp_c <= 28.0
+    )
+    blight_conducive_48h = blight_risk_hours_48h >= 3
 
     rain_block = max_precip is not None and max_precip >= 50.0
     wind_block = max_wind is not None and max_wind >= 20.0
     spray_safe = not (rain_block or wind_block)
-    fungal_risk_alert = bool(max_humidity is not None and max_humidity >= 80.0)
+    fungal_risk_alert = bool((max_humidity is not None and max_humidity >= 80.0) or blight_conducive_48h)
 
     reasons: List[str] = []
     if rain_block:
@@ -167,10 +181,17 @@ def check_spray_weather(
 
     if fungal_risk_alert:
         cond_prefix = f"for {condition} " if condition and condition.lower() != "healthy" else ""
-        advice += (
-            f" High 48h humidity alert ({max_humidity:.0f}% >= 80%) elevates fungal/oomycete "
-            f"spread risk {cond_prefix}—prioritize canopy airflow and scouting."
-        )
+        if blight_conducive_48h:
+            advice += (
+                f" 48h blight-conducive temp+humidity window ({blight_risk_hours_48h}h at "
+                f"10-28 C & >=80% RH, peak {max_humidity:.0f}%) elevates fungal/oomycete "
+                f"spread risk {cond_prefix}—prioritize canopy airflow and scouting."
+            )
+        else:
+            advice += (
+                f" High 48h humidity alert ({max_humidity:.0f}% >= 80%) elevates fungal/oomycete "
+                f"spread risk {cond_prefix}—prioritize canopy airflow and scouting."
+            )
 
     return WeatherAdvisoryResult(
         available=True,
@@ -180,6 +201,10 @@ def check_spray_weather(
         max_precip_prob_24h=max_precip,
         max_wind_kmh_24h=max_wind,
         max_humidity_48h=max_humidity,
+        blight_conducive_48h=blight_conducive_48h,
+        blight_risk_hours_48h=blight_risk_hours_48h,
+        min_temp_c_48h=min_temp_48h,
+        max_temp_c_48h=max_temp_48h,
         source="open-meteo",
         note=None,
     )

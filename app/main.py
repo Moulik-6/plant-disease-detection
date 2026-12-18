@@ -355,6 +355,7 @@ def _persist_prediction(
             logger.warning("Failed to store image to %s: %s", target_path, e)
 
     model_repr = "+".join(active_predictor.architectures) if active_predictor.architectures else "unknown"
+    sev = payload.get("severity") if isinstance(payload.get("severity"), dict) else {}
     save_prediction(
         db_path=db_path,
         predicted_class=payload["predicted_class"],
@@ -363,6 +364,8 @@ def _persist_prediction(
         model_name=model_repr,
         image_path=saved_img_path,
         plot_id=plot_id,
+        severity_tier=sev.get("tier"),
+        affected_area_pct=sev.get("affected_area_pct"),
     )
 
 
@@ -375,9 +378,13 @@ def _emit_predict_log(
         "event": "predict",
         "request_id": pipeline_res.request_id,
         "mode": active_predictor.mode,
+        "backend": getattr(active_predictor, "backend", "pytorch"),
         "status": pipeline_res.payload["status"],
         "confidence": pipeline_res.payload["confidence"],
         "tta": bool(getattr(active_predictor, "tta", False)),
+        "crop_filter": pipeline_res.payload.get("crop_filter"),
+        "needs_crop_confirmation": bool(pipeline_res.payload.get("needs_crop_confirmation", False)),
+        "energy_score": pipeline_res.payload.get("energy_score"),
         "quality_ms": pipeline_res.timings.quality_ms,
         "gate_ms": pipeline_res.timings.gate_ms,
         "inference_ms": pipeline_res.timings.inference_ms,
@@ -399,6 +406,7 @@ async def predict_disease(
     lat: Optional[float] = Form(None),
     lon: Optional[float] = Form(None),
     crop: Optional[str] = Form(None),
+    lang: Optional[str] = Form("en"),
 ):
     """
     Classifies a crop leaf image, returning predicted disease, confidence,
@@ -408,10 +416,11 @@ async def predict_disease(
     active_predictor = _require_loaded_predictor()
     pil_img = await validate_and_load_image(image)
     active_pipeline = _get_active_pipeline(active_predictor)
+    resolved_lang = lang.strip() if isinstance(lang, str) and lang.strip() else "en"
 
     try:
         pipeline_res = await anyio.to_thread.run_sync(
-            active_pipeline.run, pil_img, gradcam, None, crop
+            active_pipeline.run, pil_img, gradcam, None, crop, resolved_lang
         )
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -483,6 +492,8 @@ async def list_history(
                 model_name=item["model_name"],
                 image_path=item.get("image_path"),
                 plot_id=item.get("plot_id"),
+                severity_tier=item.get("severity_tier"),
+                affected_area_pct=item.get("affected_area_pct"),
             )
         )
     return history_items

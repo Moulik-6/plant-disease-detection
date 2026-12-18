@@ -871,10 +871,51 @@ def test_plot_id_history_migration_and_filtering(synthetic_checkpoints_dir, tmp_
         only_a = c.get("/history", params={"plot_id": "plot-A"}).json()
         assert len(only_a) == 1
         assert only_a[0]["plot_id"] == "plot-A"
+        assert "severity_tier" in only_a[0]
+        assert "affected_area_pct" in only_a[0]
+        assert only_a[0]["severity_tier"] == r_a.json()["severity"]["tier"]
 
         only_b = c.get("/history", params={"plot_id": "plot-B"}).json()
         assert len(only_b) == 1
         assert only_b[0]["plot_id"] == "plot-B"
+
+
+def test_predict_localized_advisory_and_enriched_telemetry_log(client, sample_leaf_bytes, caplog):
+    """POST /predict supports lang=te/hi and emits enriched backend/crop/energy telemetry."""
+    import logging
+
+    with caplog.at_level(logging.INFO, logger="app.main"):
+        caplog.clear()
+        res_te = client.post(
+            "/predict",
+            files={"image": ("leaf.jpg", sample_leaf_bytes, "image/jpeg")},
+            data={"lang": "te", "crop": "Tomato"},
+        )
+        assert res_te.status_code == 200
+        body_te = res_te.json()
+        assert body_te["advisory"] is not None
+        assert any("\u0c00" <= ch <= "\u0c7f" for ch in body_te["advisory"]["summary"])
+
+        logs = [
+            json.loads(rec.getMessage())
+            for rec in caplog.records
+            if rec.name == "app.main" and rec.getMessage().startswith("{")
+        ]
+        assert len(logs) == 1
+        assert logs[0]["backend"] == "pytorch"
+        assert logs[0]["crop_filter"] == "Tomato"
+        assert isinstance(logs[0]["needs_crop_confirmation"], bool)
+        assert "energy_score" in logs[0]
+
+    res_hi = client.post(
+        "/predict",
+        files={"image": ("leaf.jpg", sample_leaf_bytes, "image/jpeg")},
+        data={"lang": "hi"},
+    )
+    assert res_hi.status_code == 200
+    body_hi = res_hi.json()
+    assert body_hi["advisory"] is not None
+    assert any("\u0900" <= ch <= "\u097f" for ch in body_hi["advisory"]["summary"])
 
 
 def test_predict_with_mocked_weather_and_graceful_fallback(client, sample_leaf_bytes, monkeypatch):

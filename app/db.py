@@ -32,15 +32,21 @@ def init_db(db_path: str) -> None:
                 status TEXT NOT NULL,
                 model_name TEXT NOT NULL,
                 image_path TEXT,
-                plot_id TEXT
+                plot_id TEXT,
+                severity_tier TEXT,
+                affected_area_pct REAL
             )
             """
         )
-        # Safe migration for existing SQLite databases created before plot_id
+        # Safe migration for existing SQLite databases created before plot_id / severity columns
         cursor.execute("PRAGMA table_info(history)")
         existing_cols = {row[1] for row in cursor.fetchall()}
         if "plot_id" not in existing_cols:
             cursor.execute("ALTER TABLE history ADD COLUMN plot_id TEXT")
+        if "severity_tier" not in existing_cols:
+            cursor.execute("ALTER TABLE history ADD COLUMN severity_tier TEXT")
+        if "affected_area_pct" not in existing_cols:
+            cursor.execute("ALTER TABLE history ADD COLUMN affected_area_pct REAL")
 
         cursor.execute(
             """
@@ -67,19 +73,40 @@ def save_prediction(
     model_name: str,
     image_path: Optional[str] = None,
     plot_id: Optional[str] = None,
+    severity_tier: Optional[str] = None,
+    affected_area_pct: Optional[float] = None,
 ) -> int:
     """Inserts a new diagnosis entry and returns its generated ID."""
     init_db(db_path)
     created_at = datetime.now(timezone.utc).isoformat()
     norm_plot_id = plot_id.strip() if isinstance(plot_id, str) and plot_id.strip() else None
+    norm_sev_tier = (
+        severity_tier.strip()
+        if isinstance(severity_tier, str) and severity_tier.strip()
+        else None
+    )
+    norm_area_pct = float(affected_area_pct) if affected_area_pct is not None else None
     with get_connection(db_path) as conn:
         cursor = conn.cursor()
         cursor.execute(
             """
-            INSERT INTO history (created_at, predicted_class, confidence, status, model_name, image_path, plot_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO history (
+                created_at, predicted_class, confidence, status, model_name,
+                image_path, plot_id, severity_tier, affected_area_pct
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (created_at, predicted_class, float(confidence), status, model_name, image_path, norm_plot_id),
+            (
+                created_at,
+                predicted_class,
+                float(confidence),
+                status,
+                model_name,
+                image_path,
+                norm_plot_id,
+                norm_sev_tier,
+                norm_area_pct,
+            ),
         )
         conn.commit()
         return cursor.lastrowid
@@ -99,7 +126,8 @@ def get_history(
         if norm_plot_id is not None:
             cursor.execute(
                 """
-                SELECT id, created_at, predicted_class, confidence, status, model_name, image_path, plot_id
+                SELECT id, created_at, predicted_class, confidence, status, model_name,
+                       image_path, plot_id, severity_tier, affected_area_pct
                 FROM history
                 WHERE plot_id = ?
                 ORDER BY id DESC
@@ -110,7 +138,8 @@ def get_history(
         else:
             cursor.execute(
                 """
-                SELECT id, created_at, predicted_class, confidence, status, model_name, image_path, plot_id
+                SELECT id, created_at, predicted_class, confidence, status, model_name,
+                       image_path, plot_id, severity_tier, affected_area_pct
                 FROM history
                 ORDER BY id DESC
                 LIMIT ?

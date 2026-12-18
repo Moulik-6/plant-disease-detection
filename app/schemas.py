@@ -92,6 +92,10 @@ class WeatherInfo(BaseModel):
     max_precip_prob_24h: Optional[float] = None
     max_wind_kmh_24h: Optional[float] = None
     max_humidity_48h: Optional[float] = None
+    blight_conducive_48h: bool = False
+    blight_risk_hours_48h: int = 0
+    min_temp_c_48h: Optional[float] = None
+    max_temp_c_48h: Optional[float] = None
     source: str = "open-meteo"
     note: Optional[str] = None
 
@@ -172,6 +176,8 @@ class HistoryItem(BaseModel):
     model_name: str
     image_path: Optional[str] = None
     plot_id: Optional[str] = None
+    severity_tier: Optional[str] = None
+    affected_area_pct: Optional[float] = None
 
 
 class DeleteHistoryResponse(BaseModel):
