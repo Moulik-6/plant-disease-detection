@@ -1,0 +1,61 @@
+# Stage B2: DINOv2 ViT-B/14 (392px) warm-started from 38-class best.pth -> 102 classes
+# Override init_checkpoint via CLI if your 38-class checkpoint sits at a different path:
+#   python ml/train.py --exp ml/configs/experiment/v3_dinov2_vitb14_392.yaml --set model.init_checkpoint=runs/<run>/best.pth
+base: "base.yaml"
+exp_name: "v3_dinov2_vitb14_392"
+
+manifest_path: "data/manifest_v3.csv"
+unified_classes: "ml/configs/labels/unified_classes_v3.yaml"
+sources:
+  plantvillage: "data/plantvillage_dataset/color"
+  plantdoc: "data/plantdoc/PlantDoc-Dataset"
+  plantwild: "data/plantwild/plantwild"
+  plantwild_v2: "data/plantwild_v2/plantwild_v2"
+
+dataset:
+  train_splits:
+    - "pv_train"
+    - "field_train"
+  val_splits:
+    - "field_val"
+    - "pv_val"
+
+img_size: 392
+preprocess: "crop"
+augmentation: "field"
+phone_aug:
+  enabled: true
+
+model:
+  architecture: "vit_base_patch14_dinov2"
+  pretrained: true
+  init_checkpoint: "runs/t2_dinov2_vitb14_vit_base_patch14_dinov2/latest/best.pth"
+  dropout: 0.2
+  freeze_backbone: false
+
+training:
+  epochs: 20
+  batch_size: 16
+  learning_rate: 0.00002
+  weight_decay: 0.01
+  label_smoothing: 0.1
+  warmup_epochs: 2
+  precision: "bf16"
+
+sampling:
+  field_fraction: 0.5
+  class_balanced: true
+
+ema:
+  enabled: true
+  decay: 0.999
+
+cutmix:
+  enabled: false
+
+selection:
+  metric: "field_val_macro_f1"
+
+early_stopping:
+  enabled: true
+  patience: 6

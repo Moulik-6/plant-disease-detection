@@ -1,0 +1,124 @@
+# Gate 2 Approved Mapping: External Crops + PlantWild v1/v2 Promotions -> 102 Canonical Classes
+# All unmapped labels and excluded pre-augmented/tail classes route to split="other_pool".
+
+external_sources:
+  cotton:
+    root: "data/external/cotton/original/Original Dataset"
+    exclude_aug_filenames: true
+    mapping:
+      "Bacterial Blight": "Cotton___Bacterial_blight"
+      "Curl Virus": "Cotton___Curl_virus"
+      "Healthy Leaf": "Cotton___healthy"
+      "Herbicide Growth Damage": "Cotton___Herbicide_growth_damage"
+      "Leaf Hopper Jassids": "Cotton___Leaf_hopper_jassids"
+      "Leaf Redding": "Cotton___Leaf_redding"
+      # Below 150 -> other_pool
+      "Leaf Variegation": "other"
+
+  mango:
+    root: "data/external/mango/original_jpg"
+    exclude_aug_filenames: true
+    mapping:
+      "Anthracnose": "Mango___Anthracnose"
+      "Bacterial Canker": "Mango___Bacterial_canker"
+      "Gall Midge": "Mango___Gall_midge"
+      "Healthy": "Mango___healthy"
+      "Powdery Mildew": "Mango___Powdery_mildew"
+      "Sooty Mould": "Mango___Sooty_mould"
+
+  rice:
+    root: "data/external/rice/Rice_Leaf_AUG"
+    exclude_aug_filenames: true   # drops 2,931 aug_* files; keeps 898 clean originals
+    mapping:
+      "Brown Spot": "Rice___Brown_spot"
+      "Healthy Rice Leaf": "Rice___healthy"
+      "Leaf Blast": "Rice___Leaf_blast"
+      "Sheath Blight": "Rice___Sheath_blight"
+      # Below 150 clean originals -> other_pool
+      "Bacterial Leaf Blight": "other"
+      "Leaf scald": "other"
+
+  sugarcane:
+    root: "data/external/sugarcane"
+    exclude_aug_filenames: true
+    mapping:
+      "Healthy": "Sugarcane___healthy"
+      "Mosaic": "Sugarcane___Mosaic"
+      "RedRot": "Sugarcane___Red_rot"
+      "Rust": "Sugarcane___Rust"
+      "Yellow": "Sugarcane___Yellow_leaf"
+
+  wheat:
+    root: "data/external/wheat/non_dup_dataset"
+    exclude_aug_filenames: true
+    mapping:
+      "Healthy": "Wheat___healthy"
+      "Brown rust": "Wheat___Leaf_rust"
+      "Yellow rust": "Wheat___Stripe_rust"
+      "Loose Smut": "Wheat___Loose_smut"
+      "Septoria": "Wheat___Septoria_blotch"
+
+# PlantWild v1+v2 labels promoted into v3 canonical classes (lowercase keys)
+# Existing 38-class mappings from ml/configs/mappings/plantwild_map.yaml remain active.
+plantwild_v3_promotions:
+  # Rice & Wheat merges
+  "rice leaf": "Rice___healthy"
+  "rice blast": "Rice___Leaf_blast"
+  "rice sheath blight": "Rice___Sheath_blight"
+  "wheat stripe rust": "Wheat___Stripe_rust"
+  "wheat leaf rust": "Wheat___Leaf_rust"
+  "wheat head scab": "Wheat___Head_scab"
+  "wheat powdery mildew": "Wheat___Powdery_mildew"
+  "wheat septoria blotch": "Wheat___Septoria_blotch"
+  "wheat loose smut": "Wheat___Loose_smut"
+  # Base-38 crop boosts (13 + bell pepper bacterial spot alias)
+  "bell pepper bacterial spot": "Pepper,_bell___Bacterial_spot"
+  "apple mosaic virus": "Apple___Mosaic_virus"
+  "blueberry rust": "Blueberry___Rust"
+  "cherry leaf spot": "Cherry_(including_sour)___Leaf_spot"
+  "corn smut": "Corn_(maize)___Smut"
+  "grape downy mildew": "Grape___Downy_mildew"
+  "grape leaf spot": "Grape___Leaf_spot"
+  "grapevine leafroll disease": "Grape___Leafroll_disease"
+  "peach brown rot": "Peach___Brown_rot"
+  "peach leaf curl": "Peach___Leaf_curl"
+  "soybean downy mildew": "Soybean___Downy_mildew"
+  "soybean frog eye leaf spot": "Soybean___Frog_eye_leaf_spot"
+  "squash leaf": "Squash___healthy"
+  "strawberry anthracnose": "Strawberry___Anthracnose"
+  # New symmetric PlantWild v1+v2 crops (23 across 8 crops)
+  "banana black leaf streak": "Banana___Black_leaf_streak"
+  "banana bunchy top": "Banana___Bunchy_top"
+  "banana panama disease": "Banana___Panama_disease"
+  "banana leaf": "Banana___healthy"
+  "bean halo blight": "Bean___Halo_blight"
+  "bean mosaic virus": "Bean___Mosaic_virus"
+  "bean rust": "Bean___Rust"
+  "bean leaf": "Bean___healthy"
+  "cabbage alternaria leaf spot": "Cabbage___Alternaria_leaf_spot"
+  "cabbage leaf": "Cabbage___healthy"
+  "cauliflower alternaria leaf spot": "Cauliflower___Alternaria_leaf_spot"
+  "cauliflower leaf": "Cauliflower___healthy"
+  "cucumber angular leaf spot": "Cucumber___Angular_leaf_spot"
+  "cucumber bacterial wilt": "Cucumber___Bacterial_wilt"
+  "cucumber powdery mildew": "Cucumber___Powdery_mildew"
+  "cucumber leaf": "Cucumber___healthy"
+  "garlic leaf blight": "Garlic___Leaf_blight"
+  "garlic rust": "Garlic___Rust"
+  "garlic leaf": "Garlic___healthy"
+  "ginger sheath blight": "Ginger___Sheath_blight"
+  "ginger leaf": "Ginger___healthy"
+  "lettuce downy mildew": "Lettuce___Downy_mildew"
+  "lettuce leaf": "Lettuce___healthy"
+
+# Explicitly excluded / OOD crops & labels (always routed to other_pool)
+ood_excluded_crops:
+  - "maple"
+  - "plum"
+  - "celery"
+  - "broccoli"
+  - "basil"
+  - "eggplant"
+  - "coffee"
+
+unmapped_policy: "other"

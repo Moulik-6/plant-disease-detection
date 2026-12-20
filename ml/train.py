@@ -1191,7 +1191,27 @@ def main():
             logger.info("Initializing backbone weights from checkpoint: %s", init_path)
             ckpt = torch.load(init_path, map_location="cpu", weights_only=False)
             sd = ckpt.get("state_dict") or ckpt.get("model_state_dict") or ckpt
-            model.load_state_dict(sd, strict=False)
+            model_sd = model.state_dict()
+            filtered_sd = {}
+            skipped_mismatch = []
+            for k, v in sd.items():
+                if k in model_sd and hasattr(v, "shape") and model_sd[k].shape != v.shape:
+                    skipped_mismatch.append(f"{k} (ckpt={tuple(v.shape)} vs model={tuple(model_sd[k].shape)})")
+                else:
+                    filtered_sd[k] = v
+            if skipped_mismatch:
+                logger.info(
+                    "Skipped %d shape-mismatched key(s) during warm-start (re-initialized): %s",
+                    len(skipped_mismatch),
+                    ", ".join(skipped_mismatch),
+                )
+            missing, unexpected = model.load_state_dict(filtered_sd, strict=False)
+            logger.info(
+                "Warm-start loaded %d keys (missing=%d, unexpected=%d).",
+                len(filtered_sd),
+                len(missing),
+                len(unexpected),
+            )
         else:
             logger.warning("Requested init_checkpoint not found on disk: %s", init_path)
 
