@@ -29,7 +29,7 @@ phone_aug:
 model:
   architecture: "efficientnet_v2_s"
   pretrained: true
-  init_checkpoint: "runs/t2_effnetv2s_384_efficientnet_v2_s/latest/best.pth"
+  init_checkpoint: "runs/b_v2_efficientnet_v2_s/20261201_131239/best.pth"
   dropout: 0.2
   freeze_backbone: false
 

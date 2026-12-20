@@ -20,7 +20,6 @@ import csv
 import io
 import re
 import statistics
-import sys
 import zipfile
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -514,7 +513,7 @@ def main() -> None:
                 projected_other_v2 += n2
 
     print(f"\n  >> ROUTED TO other_pool (UNPROMOTED / TINY / ASYMMETRIC): {len(routed_other_labels)} PlantWild labels")
-    print(f"     Top 20 by combined v1+v2 count:")
+    print("     Top 20 by combined v1+v2 count:")
     for lbl, n1, n2, reason in sorted(routed_other_labels, key=lambda x: -(x[1] + x[2]))[:20]:
         print(f"       - {lbl:<44} v1={n1:>4} v2={n2:>4} tot={n1+n2:>4}  [{reason}]")
 

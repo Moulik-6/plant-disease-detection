@@ -1,8 +1,16 @@
-import ctypes, gc, inspect, os, sys, time, pathlib, yaml
+import ctypes
+import gc
+import inspect
+import os
+import pathlib
+import sys
+import time
+
 import numpy as np
-import torch
 import onnxruntime as ort
-from onnxruntime.quantization import quantize_dynamic, QuantType
+import torch
+import yaml
+from onnxruntime.quantization import QuantType, quantize_dynamic
 
 sys.path.insert(0, os.getcwd())
 from ml.src.models import build_model

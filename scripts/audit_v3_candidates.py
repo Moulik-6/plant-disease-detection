@@ -1,4 +1,9 @@
-import collections, csv, pathlib, yaml
+import collections
+import csv
+import pathlib
+
+import yaml
+
 
 def norm(s):
     return " ".join(s.strip().lower().replace("_", " ").replace("-", " ").split())

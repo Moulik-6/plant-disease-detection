@@ -29,7 +29,7 @@ phone_aug:
 model:
   architecture: "vit_base_patch14_dinov2"
   pretrained: true
-  init_checkpoint: "runs/t2_dinov2_vitb14_vit_base_patch14_dinov2/latest/best.pth"
+  init_checkpoint: "runs/t2_dinov2_vitb14_vit_base_patch14_dinov2/20261220_082749/best.pth"
   dropout: 0.2
   freeze_backbone: false
 

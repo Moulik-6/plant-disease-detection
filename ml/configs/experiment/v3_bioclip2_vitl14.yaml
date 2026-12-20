@@ -31,7 +31,7 @@ model:
   architecture: "bioclip2_vit_l14"
   clip_model_name: "hf-hub:imageomics/bioclip-2"
   pretrained: true
-  init_checkpoint: "runs/t2_bioclip2_probe_bioclip2_vit_l14/latest/best.pth"
+  init_checkpoint: "runs/t2_bioclip2_probe_bioclip2_vit_l14/20261220_062806/best.pth"
   dropout: 0.2
   freeze_backbone: true
   head_type: "mlp"
