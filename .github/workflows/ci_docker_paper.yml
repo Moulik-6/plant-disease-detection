@@ -77,7 +77,7 @@ jobs:
             docker logs agriscan-ci || true
             exit 1
           fi
-          python -c "import json; classes = json.load(open('/tmp/classes.json', encoding='utf-8')); assert len(classes) == 38, f'Expected 38 classes, got {len(classes)}'; print(f'Verified {len(classes)} classes')"
+          python -c "import json; classes = json.load(open('/tmp/classes.json', encoding='utf-8')); assert len(classes) == 102, f'Expected 102 classes, got {len(classes)}'; print(f'Verified {len(classes)} classes')"
 
           health_code=$(curl -s -o /tmp/health.json -w "%{http_code}" http://127.0.0.1:18000/health || echo "000")
           echo "GET /health -> HTTP ${health_code}"

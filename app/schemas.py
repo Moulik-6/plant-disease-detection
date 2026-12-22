@@ -8,15 +8,15 @@ from pydantic import BaseModel, Field
 
 
 class LoadedModelInfo(BaseModel):
-    architecture: str = Field(..., examples=["resnet50"])
-    path: str = Field(..., examples=["runs/b_v2_resnet50/20261201_135846/best.pth"])
+    architecture: str = Field(..., examples=["effnetv2_s_fp32"])
+    path: str = Field(..., examples=["runs/onnx_3fam_v3/effnetv2_s_fp32.onnx"])
 
 
 class CalibrationInfo(BaseModel):
-    temperature: float = Field(0.8220, examples=[0.8220])
-    threshold: float = Field(0.7858, examples=[0.7858])
-    confident_threshold: float = Field(0.7858, examples=[0.7858])
-    uncertain_threshold: float = Field(0.4325, examples=[0.4325])
+    temperature: float = Field(1.0, examples=[1.0])
+    threshold: float = Field(0.60, examples=[0.60])
+    confident_threshold: float = Field(0.60, examples=[0.60])
+    uncertain_threshold: float = Field(0.30, examples=[0.30])
     thresholds: Dict[str, float] = Field(default_factory=dict)
     operating_points: Optional[Dict[str, Any]] = None
     energy_threshold: Optional[float] = Field(default=None, examples=[4.0256])
@@ -29,17 +29,20 @@ class CalibrationInfo(BaseModel):
 class HealthResponse(BaseModel):
     status: str = Field("ok", examples=["ok"])
     mode: str = Field("ensemble", examples=["ensemble"])
-    backend: str = Field("pytorch", examples=["pytorch"])
+    backend: str = Field("onnx", examples=["onnx"])
     device: str = Field(..., examples=["cpu"])
     models_loaded: int = Field(..., examples=[3])
-    model_names: List[str] = Field(default_factory=list, examples=[["resnet50", "efficientnet_v2_s", "vit_b_16"]])
+    model_names: List[str] = Field(
+        default_factory=list,
+        examples=[["efficientnet_v2_s", "vit_base_patch14_dinov2", "bioclip2_vit_l14"]],
+    )
     weights: List[float] = Field(default_factory=list)
     loaded_models: List[LoadedModelInfo] = Field(default_factory=list)
     calibration: CalibrationInfo
-    temperature: float = Field(..., examples=[0.8220])
-    threshold: float = Field(..., examples=[0.7858])
-    confident_threshold: float = Field(..., examples=[0.7858])
-    uncertain_threshold: float = Field(..., examples=[0.4325])
+    temperature: float = Field(..., examples=[1.0])
+    threshold: float = Field(..., examples=[0.60])
+    confident_threshold: float = Field(..., examples=[0.60])
+    uncertain_threshold: float = Field(..., examples=[0.30])
     thresholds: Dict[str, float] = Field(default_factory=dict)
 
 

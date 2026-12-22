@@ -163,3 +163,23 @@ Stage-III experiments use `data/manifest_v2.csv` (`75,425` rows / `72,186` clust
 .\.venv\Scripts\python.exe -u scripts/paper_audits/run_r6_micro_audit.py
 .\.venv\Scripts\python.exe -u scripts/paper_audits/verify_paper_v27.py
 ```
+
+---
+
+## 6. Track B v3 (102-Class 3-Family Ensemble & ONNX Deploy Bundle)
+
+Track B v3 uses `data/manifest_v3.csv` (`93,310` rows / `102` classes) and `ml/configs/labels/unified_classes_v3.yaml` to warm-start `effnetv2_s` (`384px`), `dinov2_vitb14` (`392px`), and `bioclip2_vitl14` (`224px`), evaluate OOD calibration, and export the quantized CPU ONNX bundle:
+
+```bash
+# 1. Build 102-class manifest_v3.csv and audit (results/manifest_v3_audit.json)
+python -u scripts/build_manifest_v3.py
+
+# 2. Train all 3 v3 models with EC2 timer/S3 resume support (scripts/ec2_train_v3.sh)
+bash scripts/ec2_train_v3.sh
+
+# 3. Evaluate 3-family geometric-mean ensemble & neg-entropy OOD (results/v3_ensemble_eval.json)
+python -u scripts/eval_v3_ensemble.py
+
+# 4. Export ONNX + dynamic INT8 quantization & 4,697-sample CPU parity check (results/v3_onnx_parity.json)
+python -u scripts/export_3fam_onnx.py --verify-parity
+```

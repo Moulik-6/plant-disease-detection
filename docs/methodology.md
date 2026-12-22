@@ -193,3 +193,16 @@ Stage-III (`b_v2`) builds on Regime B (`manifest_v2.csv`, phone-style augmentati
 1. **Simplex Probability Weighting (`w3`)**: Member weights `[0.2310, 0.3035, 0.4654]` (`ResNet-50`, `EfficientNetV2-S`, `ViT-B/16`) fitted on `field_val` and stored in `results/stage3/b_v2_ensemble.json` (`T = 0.8220`).
 2. **Helmholtz Energy & Dual Gate**: Ensemble energy $E(x) = T \cdot \text{logsumexp}(z / T)$ (AUROC **0.7952** mixed-ID / **0.7857** PlantWild-ID vs. `unknown_test`) paired with `MSP >= 0.4325` and `Energy >= 4.0256` (`Dual Gate`), achieving **47.92%** `unknown_test` rejection (**52.08%** pass-through) at **87.36%** ID coverage and **82.55%** accepted accuracy.
 3. **Hierarchical Crop-Sum Ambiguity Guardrail**: In `auto` crop mode, `PlantDiseasePredictor` checks crop-summed probabilities $P(\text{Crop}_k) = \sum_{c \in k} p_c$ and flags `needs_crop_confirmation` with top-2 `candidate_crops` when the top-2 crop margin is `< 0.25` or disagrees with the top-1 class crop, protecting against user-selected wrong-crop errors.
+
+---
+
+## 9. Track B v3 3-Family Ensemble & Neg-Entropy OOD Gating (`102 Classes`)
+
+Track B scales AgriScan from Stage-III's 38-class same-resolution ensemble to a **multi-resolution 3-family ensemble** across `102` classes / `27` crops using `data/manifest_v3.csv` (`50/50` field/PV batch sampling, `bf16`, warm-started from Track A 38-class checkpoints):
+
+1. **Three Heterogeneous Families**:
+   - **`effnetv2_s`** (`efficientnet_v2_s`, `384x384`, ImageNet normalization, `FP32` ONNX `81.08 MB`)
+   - **`dinov2_vitb14`** (`vit_base_patch14_dinov2`, `392x392`, ImageNet normalization, `INT8` ONNX `90.00 MB`)
+   - **`bioclip2_vitl14`** (`bioclip2_vit_l14`, `224x224`, CLIP normalization, `INT8` ONNX `308.50 MB`)
+2. **Shorter-Edge Crop Preprocessing (`preprocess_mode: "crop"`) & Geometric-Mean Fusion (`ensemble_fusion: "geometric"`)**: Each image is resized on its shorter edge to `int(S * 256 / 224)`, center-cropped to `(S, S)`, normalized per model family, and fused with equal weights `[0.333333, 0.333333, 0.333334]` in geometric mean probability space (`sum_k w_k * log(clip(p_k, 1e-12, 1))`, `T = 1.0`).
+3. **Linear-Mean Negative Entropy OOD Gate (`ood_method: "neg_entropy"`)**: Computes $\text{score}(p) = \sum_c p_c \log(\text{clip}(p_c, 10^{-12}, 1))$ over the linear weighted ensemble probabilities (`4,697` ID vs `8,063` OOD -> **0.8671 AUROC**). Default threshold **`id_cov_90` = `-2.179649`** rejects **66.89%** of OOD inputs at **89.99%** ID coverage (`score < thr` returns `"not_recognised"`).

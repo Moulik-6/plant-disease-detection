@@ -2,11 +2,13 @@
 
 import io
 import json
+import os
 from pathlib import Path
 
 import numpy as np
 import pytest
 from PIL import Image, ImageDraw
+from pydantic import ValidationError
 from starlette.testclient import TestClient
 
 from app.main import create_app
@@ -22,22 +24,19 @@ V3_REQUIRED = (
 )
 
 
+def _clear_app_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    for key in list(os.environ):
+        if key.startswith("APP_"):
+            monkeypatch.delenv(key, raising=False)
+
+
 def _has_v3_bundle() -> bool:
     return all(p.is_file() for p in V3_REQUIRED)
 
 
 def test_v3_config_defaults_load_without_env(monkeypatch):
     """Default app/config.yaml loads v3 ONNX settings cleanly."""
-    for key in (
-        "APP_MODE",
-        "APP_BACKEND",
-        "APP_ONNX_DIR",
-        "APP_ONNX_MODELS",
-        "APP_CHECKPOINTS",
-        "APP_CALIBRATION",
-        "APP_WEIGHTS",
-    ):
-        monkeypatch.delenv(key, raising=False)
+    _clear_app_env(monkeypatch)
 
     s = load_settings(DEFAULT_CONFIG_PATH)
     assert s.backend == "onnx"
@@ -49,6 +48,81 @@ def test_v3_config_defaults_load_without_env(monkeypatch):
     assert s.ort_intra_op_num_threads == 4
     assert s.ort_inter_op_num_threads == 1
     assert len(s.active_onnx_models) == 3
+    assert s.normalized_weights() == pytest.approx([0.333333, 0.333333, 0.333334])
+
+
+def test_settings_env_override_matrix_and_validation_errors(monkeypatch):
+    """Covers every CI APP_* override combination against v3 app/config.yaml without torch."""
+    _clear_app_env(monkeypatch)
+
+    # 1. Single APP_CHECKPOINTS override -> switches to pytorch, clears YAML weights/onnx_models, keeps legacy defaults
+    monkeypatch.setenv("APP_CHECKPOINTS", "a.pth")
+    s1 = load_settings(DEFAULT_CONFIG_PATH)
+    assert s1.backend == "pytorch"
+    assert s1.active_checkpoints == ["a.pth"]
+    assert s1.active_onnx_models == []
+    assert s1.active_weights is None
+    assert s1.ensemble_fusion == "arithmetic"
+    assert s1.preprocess_mode == "squash"
+    assert s1.ood_method == "energy"
+    assert s1.ood_neg_entropy_threshold is None
+
+    # 2. Two APP_CHECKPOINTS + matching APP_WEIGHTS="0.7,0.3"
+    monkeypatch.setenv("APP_CHECKPOINTS", "a.pth,b.pth")
+    monkeypatch.setenv("APP_WEIGHTS", "0.7,0.3")
+    s2 = load_settings(DEFAULT_CONFIG_PATH)
+    assert s2.backend == "pytorch"
+    assert s2.active_weights == pytest.approx([0.7, 0.3])
+    assert s2.normalized_weights() == pytest.approx([0.7, 0.3])
+
+    # 3. APP_BACKEND=onnx + APP_ONNX_DIR + APP_CHECKPOINTS + APP_WEIGHTS="0.7,0.3" (directory discovery)
+    monkeypatch.setenv("APP_BACKEND", "onnx")
+    monkeypatch.setenv("APP_ONNX_DIR", "tmp/onnx_dir")
+    s3 = load_settings(DEFAULT_CONFIG_PATH)
+    assert s3.backend == "onnx"
+    assert s3.onnx_dir == "tmp/onnx_dir"
+    assert s3.active_onnx_models == []
+    assert s3.active_weights == pytest.approx([0.7, 0.3])
+
+    # 4. APP_BACKEND=pytorch alone clears stale 3-model weights cleanly
+    _clear_app_env(monkeypatch)
+    monkeypatch.setenv("APP_BACKEND", "pytorch")
+    s4 = load_settings(DEFAULT_CONFIG_PATH)
+    assert s4.backend == "pytorch"
+    assert s4.active_weights is None
+
+    # 5. APP_MODE=light + APP_CHECKPOINTS=effnet.pth
+    _clear_app_env(monkeypatch)
+    monkeypatch.setenv("APP_MODE", "light")
+    monkeypatch.setenv("APP_CHECKPOINTS", "effnet.pth")
+    s5 = load_settings(DEFAULT_CONFIG_PATH)
+    assert s5.mode == "light"
+    assert s5.backend == "pytorch"
+    assert s5.active_checkpoints == ["effnet.pth"]
+    assert s5.active_weights is None
+
+    # 6. Invalid APP_WEIGHTS against 3-model v3 config raises ValidationError
+    _clear_app_env(monkeypatch)
+    monkeypatch.setenv("APP_WEIGHTS", "0.5,0.5")
+    with pytest.raises(ValidationError):
+        load_settings(DEFAULT_CONFIG_PATH)
+
+    # 7. Invalid APP_WEIGHTS against 1-model APP_CHECKPOINTS raises ValidationError
+    monkeypatch.setenv("APP_CHECKPOINTS", "a.pth")
+    with pytest.raises(ValidationError):
+        load_settings(DEFAULT_CONFIG_PATH)
+
+    # 8. Invalid APP_TEMPERATURE="-1.0" raises ValidationError
+    _clear_app_env(monkeypatch)
+    monkeypatch.setenv("APP_TEMPERATURE", "-1.0")
+    with pytest.raises(ValidationError):
+        load_settings(DEFAULT_CONFIG_PATH)
+
+    # 9. Out-of-range threshold override raises ValidationError
+    _clear_app_env(monkeypatch)
+    monkeypatch.setenv("APP_CONFIDENT_THRESHOLD", "1.2")
+    with pytest.raises(ValidationError):
+        load_settings(DEFAULT_CONFIG_PATH)
 
 
 @pytest.mark.skipif(not _has_v3_bundle(), reason="runs/onnx_3fam_v3 deploy bundle not present locally")
@@ -128,3 +202,24 @@ def test_v3_onnx_bundle_health_classes_predict_ood_and_gradcam_fallback(tmp_path
         )
         assert r_doc.status_code == 200
         assert r_doc.json()["status"] == "not_a_plant"
+
+
+def test_legacy_v2_ipm_prefix_and_preprocess_source_contract():
+    """Ensures v3 102-class ipm_cards keeps 0..37 prefix parity and preprocess_image uses bilinear 224 squash."""
+    import inspect
+
+    import yaml
+
+    from app.predictor import PlantDiseasePredictor
+
+    v2_classes = yaml.safe_load((REPO_ROOT / "ml" / "configs" / "labels" / "unified_classes.yaml").read_text(encoding="utf-8"))["classes"]
+    ipm_keys = list((yaml.safe_load((REPO_ROOT / "app" / "knowledge" / "ipm_cards.yaml").read_text(encoding="utf-8"))["cards"]).keys())
+    assert len(v2_classes) == 38
+    assert len(ipm_keys) == 102
+    assert ipm_keys[:38] == v2_classes
+
+    pred_src = inspect.getsource(PlantDiseasePredictor.preprocess_image)
+    for_model_src = inspect.getsource(PlantDiseasePredictor.preprocess_for_model)
+    assert 'target_size=(224, 224)' in pred_src
+    assert 'preprocess_mode="squash"' in pred_src
+    assert "Image.Resampling.BILINEAR" in for_model_src

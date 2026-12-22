@@ -1,5 +1,7 @@
 # AWS GPU Training Instance Setup & Execution Guide
 
+> **v3 Note**: For Track B v3 102-class warm-start training & S3 ONNX export, use [`scripts/ec2_train_v3.sh`](ec2_train_v3.sh) and [`scripts/export_3fam_onnx.py`](export_3fam_onnx.py). The guide below documents the foundational EC2 provisioning steps and Stage-II queue runner (`scripts/run_queue.sh`).
+
 This document outlines the end-to-end setup for provisioning an AWS GPU instance to execute the 9-experiment training queue (`scripts/run_queue.sh`) and sync artifacts to Amazon S3.
 
 ---
@@ -168,13 +170,12 @@ tmux attach -t queue
 
 ## 8. Serving Weights Sync for Docker / EC2 Deployment
 
-To deploy the inference API on an EC2 host without baking model weights into the Docker image (`Dockerfile` copies `results/stage3/*.json` and defaults to `APP_CALIBRATION=/workspace/results/stage3/b_v2_ensemble.json` and `APP_ORT_ALLOW_SPINNING=0`), sync the Stage-III `b_v2` checkpoints (or exported `runs/onnx/`) from S3 (`s3://plantdoc-checkpoints-results-2026`) and mount `runs/` read-only:
+To deploy the inference API on an EC2 host without baking model weights into the Docker image (`Dockerfile` defaults to `APP_BACKEND=onnx`, `APP_ONNX_DIR=/workspace/runs/onnx_3fam_v3`, `APP_CALIBRATION=/workspace/results/v3_ensemble_eval.json`, and `APP_ORT_ALLOW_SPINNING=0`), sync the lightweight v3 ONNX bundle (`479.58 MB`) from S3 (`s3://plantdoc-checkpoints-results-2026`) and mount `runs/` read-only:
 
 ```bash
-mkdir -p runs data
-aws s3 sync s3://plantdoc-checkpoints-results-2026/runs/b_v2_resnet50/20261201_135846/ runs/b_v2_resnet50/20261201_135846/
-aws s3 sync s3://plantdoc-checkpoints-results-2026/runs/b_v2_efficientnet_v2_s/20261201_131239/ runs/b_v2_efficientnet_v2_s/20261201_131239/
-aws s3 sync s3://plantdoc-checkpoints-results-2026/runs/b_v2_vit_b_16/20261201_142739/ runs/b_v2_vit_b_16/20261201_142739/
+mkdir -p runs/onnx_3fam_v3 data
+aws s3 sync s3://plantdoc-checkpoints-results-2026/runs/onnx_3fam_v3/ runs/onnx_3fam_v3/ \
+  --exclude "*_fp32.onnx" --include "effnetv2_s_fp32.onnx"
 
 docker build -t agriscan-app:latest .
 docker run -d --name agriscan -p 8000:8000 \

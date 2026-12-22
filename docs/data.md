@@ -105,4 +105,15 @@ Stage-III experiments and production audits use `data/manifest_v2.csv` (`75,425`
 | **`other_pool` (Open-Set Plants)** | `10,970` | `9,746` | `unknown_val` `5,469`, `unknown_test` `5,501` (`4,086` far non-target + `1,415` near same-crop) |
 | **Total (`manifest_v2.csv`)** | **`75,425`** | **`72,186`** | `3,239` merged duplicate rows |
 
-- **Licensing & Redistribution**: This repository distributes code, configs, and `data/manifest_v2.csv` metadata only (no raw imagery or trained weights). Upstream dataset terms: **PlantVillage** (`CC0 1.0`), **PlantDoc** (`CC BY 4.0`), and **PlantWild v1** (`CC BY-NC-ND 4.0`; non-commercial, no derivative weights redistributed).
+- **Licensing & Redistribution**: This repository distributes code, configs, and manifest CSV metadata (`data/manifest_v2.csv`, `data/manifest_v3.csv`) only (no raw imagery or trained weights). Upstream dataset terms: **PlantVillage** (`CC0 1.0`), **PlantDoc** (`CC BY 4.0`), and **PlantWild v1/v2** (`CC BY-NC-ND 4.0`; non-commercial, no derivative weights redistributed).
+
+---
+
+## 7. Track B v3 Manifest (`data/manifest_v3.csv` — 102 Classes, 27 Crops)
+
+Track B expands the benchmark from 38 classes (14 crops) to **102 unified classes** across **27 crops** defined in [`ml/configs/labels/unified_classes_v3.yaml`](file:///c:/Major%20Project/plant-disease-detection/ml/configs/labels/unified_classes_v3.yaml) (`data/manifest_v3.csv`, audited in [`results/manifest_v3_audit.json`](file:///c:/Major%20Project/plant-disease-detection/results/manifest_v3_audit.json)):
+
+- **Total rows**: `93,310` across `102` classes (`all_assertions_passed: true`)
+- **Deduplication & Leak-Free Splits**: SHA-256 + 64-bit pHash (`threshold = 4`, `0` SHA-256 train/eval overlap, `0` pHash train/eval overlap), `max_train_per_class = 1200` (`Wheat___Stripe_rust` capped `1,279 -> 1,200`), 100% of v2 `field_test` / `field_val` / `pv_clean_test` preserved, symmetric healthy/diseased classes on new crops, and zero augmented Rice filenames (`0`).
+- **Splits**: `field_train = 22,686`, `field_val = 3,559`, `field_test = 4,697` (97 present classes; 5 PlantVillage-only legacy classes remain lab-only), `pv_train = 37,898`, `pv_val = 8,106`, `pv_test = 8,301`, `other_pool = 8,063`.
+- **Sources**: `plantvillage` (`54,305`), `plantwild` (`18,266`), `plantwild_v2` (`5,824`), `wheat` (`4,767`), `plantdoc` (`2,578`), `mango` (`2,322`), `sugarcane` (`2,292`), `cotton` (`2,126`), `rice` (`830`).

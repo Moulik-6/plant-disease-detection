@@ -7,9 +7,12 @@ FROM python:3.13-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     APP_MODE=ensemble \
-    APP_BACKEND=pytorch \
-    APP_CALIBRATION=/workspace/results/stage3/b_v2_ensemble.json \
+    APP_BACKEND=onnx \
+    APP_ONNX_DIR=/workspace/runs/onnx_3fam_v3 \
+    APP_CALIBRATION=/workspace/results/v3_ensemble_eval.json \
     APP_ORT_ALLOW_SPINNING=0 \
+    APP_ORT_INTRA_OP_THREADS=4 \
+    APP_ORT_INTER_OP_THREADS=1 \
     APP_DEVICE=cpu \
     APP_DB=/workspace/data/app.db
 
@@ -40,11 +43,12 @@ COPY --chown=appuser:appuser ml/analysis /workspace/ml/analysis
 COPY --chown=appuser:appuser ml/configs /workspace/ml/configs
 COPY --chown=appuser:appuser results/stage2/calibration/*.json /workspace/results/stage2/calibration/
 COPY --chown=appuser:appuser results/stage3/*.json /workspace/results/stage3/
+COPY --chown=appuser:appuser results/v3_*.json /workspace/results/
 COPY --chown=appuser:appuser app /workspace/app
 
 USER appuser
 
 EXPOSE 8000
 
-# Mount checkpoints via volume at runtime: -v $(pwd)/runs:/workspace/runs:ro
+# Mount v3 ONNX bundle (runs/onnx_3fam_v3) or v2 checkpoints via volume at runtime: -v $(pwd)/runs:/workspace/runs:ro
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

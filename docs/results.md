@@ -202,3 +202,29 @@ Environment: `Intel i5-1240P, 4 threads, PyTorch 2.5.1 CPU, fp32`
 6. **Single training run per configuration**: Every configuration was trained once, so the reported confidence intervals cover test-set sampling uncertainty but not training randomness (weight initialization, data shuffling, or optimizer stochasticity).
 7. **A + field augmentation scope**: `A + field augmentation` was run only for ResNet-50 (`a_field_aug_resnet50`).
 8. **Post-hoc configuration selection**: Hyper-parameters and epochs were chosen on validation sets only, but the deployed configuration was chosen after seeing test numbers (a mild selection effect).
+
+---
+
+## 10. Track B v3 102-Class Benchmark & ONNX Parity (`results/v3_*.json`)
+
+Track B evaluates the 3-family warm-start ensemble (`effnetv2_s` `384px`, `dinov2_vitb14` `392px`, `bioclip2_vitl14` `224px`, equal weights `[0.333333, 0.333333, 0.333334]`, geometric-mean fusion) on `data/manifest_v3.csv` (`field_test` `n = 4,697` across `97` present field classes, `other_pool` `n = 8,063`). Sources: [`results/v3_ensemble_eval.json`](../results/v3_ensemble_eval.json) and [`results/v3_onnx_parity.json`](../results/v3_onnx_parity.json).
+
+### 10.1 Per-Model & 3-Family Geometric-Mean Results (`field_test`, `n = 4,697`)
+
+| Model / Ensemble | PT `field_test` Top-1 | PT Macro-F1 | ORT ONNX Artifact (`runs/onnx_3fam_v3/`) | Size (MB) | ORT Top-1 | ORT Macro-F1 | PT/ORT Agree | CPU Median (ms) |
+| :--- | :---: | :---: | :--- | :---: | :---: | :---: | :---: | :---: |
+| **`effnetv2_s`** (`384px`) | 83.65% | 0.7950 | `effnetv2_s_fp32.onnx` | 81.08 | 83.71% | 0.7967 | 99.91% | 94.41 |
+| **`dinov2_vitb14`** (`392px`) | 85.16% | 0.8126 | `dinov2_vitb14_int8.onnx` | 90.00 | 82.58% | 0.7801 | 90.78% | 597.09 |
+| **`bioclip2_vitl14`** (`224px`) | 80.14% | 0.7729 | `bioclip2_vitl14_int8.onnx` | 308.50 | 80.24% | 0.7727 | 93.06% | 562.98 |
+| **3-Family Geometric Mean** | **87.06%** | **0.8393** | **All 3 (`479.58 MB` bundle)** | **479.58** | **86.46%** | **0.8342** | **96.53%** | ~1.25s total |
+
+- **Legacy 38-class subset (`n = 1,574`, 33 classes)**: `79.22%` Top-1 (`0.8040` Macro-F1) with full 102-class head; `81.64%` Top-1 (`0.8160` Macro-F1) with restricted 38-class head.
+
+### 10.2 Linear-Mean Negative Entropy OOD Gate (`4,697` ID vs `8,063` OOD)
+
+- **AUROC**: **`0.8671`** (`0.867138`) | **FPR @ 95% ID TPR**: `49.88%` (`threshold = -2.622916`)
+- **Operating points**:
+  - `id_cov_90` *(default in `app/config.yaml`)*: `threshold = -2.179649` (`89.99%` ID coverage, **`66.89%`** OOD rejection)
+  - `id_cov_95`: `threshold = -2.621387` (`95.00%` ID coverage, `50.18%` OOD rejection)
+  - `id_cov_98`: `threshold = -3.017971` (`98.00%` ID coverage, `30.70%` OOD rejection)
+  - `youden_j`: `threshold = -1.769097` (`79.69%` ID TPR, `78.61%` OOD rejection)

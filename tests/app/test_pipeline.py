@@ -51,22 +51,27 @@ def _clear_app_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_default_config_validates_with_pydantic_settings(monkeypatch):
-    """Validates repo app/config.yaml loads cleanly into AppSettings with Stage-III b_v2 defaults."""
+    """Validates repo app/config.yaml loads cleanly into AppSettings with v3 102-class ONNX defaults."""
     _clear_app_env(monkeypatch)
 
     settings = load_settings(DEFAULT_CONFIG_PATH)
     assert settings.mode == "ensemble"
-    assert len(settings.active_checkpoints) == 3
+    assert settings.backend == "onnx"
+    assert settings.gradcam is False
+    assert len(settings.active_onnx_models) == 3
     assert settings.tta is False
-    assert settings.weights == pytest.approx(
-        [0.23103831256354718, 0.3035288108202008, 0.46543287661625204]
-    )
-    assert settings.normalized_weights() == pytest.approx(
-        [0.23103831256354718, 0.3035288108202008, 0.46543287661625204]
-    )
+    assert settings.ensemble_fusion == "geometric"
+    assert settings.preprocess_mode == "crop"
+    assert settings.ood_method == "neg_entropy"
+    assert settings.ood_neg_entropy_threshold == pytest.approx(-2.179649)
+    assert settings.weights == pytest.approx([0.333333, 0.333333, 0.333334])
+    assert settings.normalized_weights() == pytest.approx([0.333333, 0.333333, 0.333334])
+    assert settings.ort_allow_spinning is False
+    assert settings.ort_intra_op_num_threads == 4
+    assert settings.ort_inter_op_num_threads == 1
     assert settings.quality_gate.enabled is True
     assert settings.plant_gate.enabled is True
-    assert settings.default_temperature == pytest.approx(0.8220)
+    assert settings.default_temperature == pytest.approx(1.0)
 
 
 @pytest.mark.parametrize(

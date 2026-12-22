@@ -273,7 +273,7 @@ class AppSettings(BaseModel):
     onnx_models_override: Optional[List[str]] = None
     weights_override: Optional[List[float]] = None
     calibration_override: Optional[str] = None
-    temperature_override: Optional[float] = None
+    temperature_override: Optional[float] = Field(default=None, gt=0.0)
     confident_threshold_override: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     uncertain_threshold_override: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     ood_neg_entropy_threshold_override: Optional[float] = None
@@ -467,16 +467,32 @@ class AppSettings(BaseModel):
                 "uncertain_threshold override must be <= confident_threshold override."
             )
 
-        # Validate weight list length matching model list length (ONNX models or PyTorch checkpoints)
-        ens_ref_len = (
-            len(self.active_onnx_models)
-            if self.backend == "onnx" and self.active_onnx_models
-            else len(self.checkpoints)
-        )
-        if self.weights is not None and len(self.weights) != ens_ref_len:
-            raise ValueError(
-                f"weights length ({len(self.weights)}) must match model count ({ens_ref_len})."
+        # Determine resolved model list for the active mode/backend
+        if self.backend == "onnx" and self.mode != "light":
+            resolved_models = self.active_onnx_models
+            has_explicit_models = self.onnx_models_override is not None or bool(self.onnx_models)
+        else:
+            resolved_models = self.active_checkpoints
+            has_explicit_models = True
+
+        # Validate YAML/base weights only when they govern an explicit model list
+        if (
+            self.weights is not None
+            and self.mode != "light"
+            and self.weights_override is None
+            and self.checkpoints_override is None
+            and self.onnx_models_override is None
+            and has_explicit_models
+        ):
+            ref_len = (
+                len(self.onnx_models)
+                if (self.backend == "onnx" and self.onnx_models)
+                else len(self.checkpoints)
             )
+            if len(self.weights) != ref_len:
+                raise ValueError(
+                    f"weights length ({len(self.weights)}) must match model count ({ref_len})."
+                )
         if self.light_weights is not None and len(self.light_weights) != len(
             self.light_checkpoints
         ):
@@ -485,16 +501,12 @@ class AppSettings(BaseModel):
                 f"length ({len(self.light_checkpoints)})."
             )
         active_w = self.active_weights
-        active_ref_len = (
-            len(self.active_onnx_models)
-            if self.backend == "onnx" and self.mode != "light" and self.active_onnx_models
-            else len(self.active_checkpoints)
-        )
-        if active_w is not None and len(active_w) != active_ref_len:
-            raise ValueError(
-                f"Active weights length ({len(active_w)}) must match active model count "
-                f"({active_ref_len})."
-            )
+        if active_w is not None and (has_explicit_models or len(resolved_models) > 0):
+            if len(active_w) != len(resolved_models):
+                raise ValueError(
+                    f"Active weights length ({len(active_w)}) must match active model count "
+                    f"({len(resolved_models)})."
+                )
 
         return self
 
@@ -516,8 +528,10 @@ class AppSettings(BaseModel):
     def active_weights(self) -> Optional[List[float]]:
         if self.weights_override is not None:
             return list(self.weights_override)
-        # If APP_CHECKPOINTS explicitly replaced checkpoints without APP_WEIGHTS, default uniform
-        if self.checkpoints_override is not None:
+        # If checkpoints/ONNX models were overridden without APP_WEIGHTS, default uniform
+        if self.checkpoints_override is not None or self.onnx_models_override is not None:
+            return None
+        if self.backend == "onnx" and self.mode != "light" and not self.active_onnx_models:
             return None
         return self.light_weights if self.mode == "light" else self.weights
 
@@ -554,7 +568,12 @@ class AppSettings(BaseModel):
         """Returns normalized weights summing to 1.0 (or uniform 1/N when unset)."""
         w = self.active_weights
         if w is None:
-            n = num_models if num_models is not None else len(self.active_checkpoints)
+            if num_models is not None:
+                n = num_models
+            elif self.backend == "onnx" and self.mode != "light" and self.active_onnx_models:
+                n = len(self.active_onnx_models)
+            else:
+                n = len(self.active_checkpoints)
             if n <= 0:
                 return []
             return [1.0 / n] * n
@@ -598,12 +617,28 @@ def load_settings(
         has_onnx_dir_env = bool(environ.get("APP_ONNX_DIR", "").strip())
         has_ckpts_env = bool(environ.get("APP_CHECKPOINTS", "").strip())
         has_backend_env = bool(environ.get("APP_BACKEND", "").strip())
+        cfg_backend = str(data.get("backend", "pytorch")).strip().lower()
 
         if (has_onnx_dir_env or has_ckpts_env) and not has_onnx_models_env:
             # Ensure config.yaml's explicit onnx_models do not hijack APP_ONNX_DIR / APP_CHECKPOINTS overrides
             data["onnx_models"] = []
+        if has_ckpts_env or has_onnx_dir_env or has_onnx_models_env:
+            data.pop("weights", None)
+        elif has_backend_env and environ["APP_BACKEND"].strip().lower() != cfg_backend:
+            data.pop("weights", None)
         if has_ckpts_env and not has_backend_env and not has_onnx_dir_env and not has_onnx_models_env:
             data["backend"] = "pytorch"
+        if has_ckpts_env:
+            # Preserve legacy arithmetic/squash/energy behavior when overriding with explicit .pth checkpoints
+            # unless the caller also explicitly requests v3 fusion/preprocess/OOD modes.
+            if not environ.get("APP_ENSEMBLE_FUSION", "").strip():
+                data["ensemble_fusion"] = "arithmetic"
+            if not environ.get("APP_PREPROCESS_MODE", "").strip():
+                data["preprocess_mode"] = "squash"
+            if not environ.get("APP_OOD_METHOD", "").strip():
+                data["ood_method"] = "energy"
+            if not environ.get("APP_OOD_NEG_ENTROPY_THRESHOLD", "").strip():
+                data["ood_neg_entropy_threshold"] = None
 
         if "APP_MODE" in environ and environ["APP_MODE"].strip() != "":
             data["mode"] = environ["APP_MODE"].strip()

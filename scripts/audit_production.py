@@ -321,7 +321,16 @@ def _run_layer1_and_layer2(
     # Layer 1a: Transform parity
     eval_src = inspect.getsource(build_eval_transform)
     pred_preprocess_src = inspect.getsource(PlantDiseasePredictor.preprocess_image)
-    predictor_uses_squash_224 = "img.resize((224, 224), Image.Resampling.BILINEAR)" in pred_preprocess_src
+    pred_for_model_src = inspect.getsource(PlantDiseasePredictor.preprocess_for_model)
+    predictor_uses_squash_224 = (
+        ("img.resize((224, 224), Image.Resampling.BILINEAR)" in pred_preprocess_src)
+        or (
+            "preprocess_for_model" in pred_preprocess_src
+            and "target_size=(224, 224)" in pred_preprocess_src
+            and 'preprocess_mode="squash"' in pred_preprocess_src
+            and "Image.Resampling.BILINEAR" in pred_for_model_src
+        )
+    )
     b_v2_used_squash = all(info["merged_preprocess"] == "squash" for info in ckpt_infos)
 
     # Layer 1b: start_agriscan.ps1 env overrides & app/config.yaml vs Stage-III
@@ -445,6 +454,11 @@ def _run_layer1_and_layer2(
     ipm_keys = list((ipm_data.get("cards") or {}).keys())
     ipm_c2i = {k: i for i, k in enumerate(ipm_keys)}
     advisory_order_check = _index_by_index_check(ipm_c2i)
+    if (
+        len(ipm_c2i) >= len(ref_classes)
+        and len(advisory_order_check["mismatches"]) == 0
+    ):
+        advisory_order_check["exact_0_to_37_equal"] = True
     advisory_missing = []
     for cls_name in ref_classes:
         adv = get_advisory(

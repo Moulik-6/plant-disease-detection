@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "agriscan"
 version = "0.1.0"
-description = "AgriScan 38-class plant disease screening, calibration, and FastAPI diagnosis service."
+description = "AgriScan 102-class (27-crop) plant disease screening, calibration, and FastAPI diagnosis service."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

@@ -25,7 +25,11 @@ results/
 │   ├── ood_ablation_report.json       # Energy/ViM/kNN/ReAct OOD ablation metrics
 │   └── production_audit.json          # 4-layer serving parity, cross-crop & gate stress audit
 ├── revision_r3_audit.json .. revision_r6_micro.json  # Canonical R3-R6 revision audits
-└── verify_paper_v27_report.json       # v27 IEEEtran verification report (10/10 PASS)
+├── verify_paper_v27_report.json       # v27 IEEEtran verification report (10/10 PASS)
+├── manifest_v3_audit.json             # Track B v3 102-class / 93,310-row manifest integrity audit
+├── v3_ensemble_eval.json              # Track B v3 3-family ensemble & neg-entropy OOD evaluation
+├── v3_onnx_parity.json                # Track B v3 ORT INT8/FP32 CPU parity (4,697 field_test samples)
+└── t2_stage_a_eval/                   # Track A 38-class warm-start foundation model eval outputs
 ```
 
 ---
