@@ -82,9 +82,11 @@ export function ResultCard({
         <span className="flex items-center gap-2">
           <Icon className="h-5 w-5 shrink-0" /> {localized.banner}
         </span>
-        {d.energyScore != null && (
+        {(d.oodScore != null || d.energyScore != null) && (
           <span className="rounded-full bg-black/15 px-2.5 py-0.5 text-xs font-medium tabular-nums">
-            E = {d.energyScore.toFixed(2)}
+            {d.oodMethod === "neg_entropy" && d.oodScore != null
+              ? `H = ${d.oodScore.toFixed(2)}`
+              : `E = ${(d.energyScore ?? d.oodScore ?? 0).toFixed(2)}`}
           </span>
         )}
       </div>

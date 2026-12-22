@@ -218,21 +218,31 @@ class DiagnosisPipeline:
         gradcam_ms = 0.0
         gradcam_b64: Optional[str] = None
         gradcam_heatmap: Optional[np.ndarray] = None
+        gradcam_available = pred.get("gradcam_available")
+        gradcam_note = pred.get("gradcam_note")
         if include_gradcam:
-            t_cam_0 = time.perf_counter()
-            class_to_idx = getattr(self.predictor, "class_to_idx", None)
-            target_idx = (
-                class_to_idx.get(pred.get("predicted_class"))
-                if isinstance(class_to_idx, Mapping)
-                else None
-            )
-            cam_with_map = getattr(self.predictor, "generate_gradcam_with_heatmap", None)
-            if callable(cam_with_map):
-                cam_bytes, gradcam_heatmap = cam_with_map(pil_image, target_class=target_idx)
+            can_gc = getattr(self.predictor, "can_generate_gradcam", None)
+            if callable(can_gc) and not can_gc():
+                gradcam_available = False
+                gradcam_note = (
+                    "Grad-CAM heatmap is unavailable in ONNX-only serving without local PyTorch checkpoints."
+                )
             else:
-                cam_bytes = self.predictor.generate_gradcam(pil_image, target_class=target_idx)
-            gradcam_b64 = f"data:image/png;base64,{base64.b64encode(cam_bytes).decode('utf-8')}"
-            gradcam_ms = round((time.perf_counter() - t_cam_0) * 1000.0, 2)
+                t_cam_0 = time.perf_counter()
+                class_to_idx = getattr(self.predictor, "class_to_idx", None)
+                target_idx = (
+                    class_to_idx.get(pred.get("predicted_class"))
+                    if isinstance(class_to_idx, Mapping)
+                    else None
+                )
+                cam_with_map = getattr(self.predictor, "generate_gradcam_with_heatmap", None)
+                if callable(cam_with_map):
+                    cam_bytes, gradcam_heatmap = cam_with_map(pil_image, target_class=target_idx)
+                else:
+                    cam_bytes = self.predictor.generate_gradcam(pil_image, target_class=target_idx)
+                gradcam_b64 = f"data:image/png;base64,{base64.b64encode(cam_bytes).decode('utf-8')}"
+                gradcam_available = True
+                gradcam_ms = round((time.perf_counter() - t_cam_0) * 1000.0, 2)
 
         t_sev_0 = time.perf_counter()
         severity_result = estimate_severity(
@@ -259,6 +269,10 @@ class DiagnosisPipeline:
         payload["request_id"] = req_id
         payload["is_plant"] = True
         payload["gradcam_image"] = gradcam_b64
+        if gradcam_available is not None:
+            payload["gradcam_available"] = gradcam_available
+        if gradcam_note is not None:
+            payload["gradcam_note"] = gradcam_note
         payload["inference_latency_ms"] = inference_ms
         payload["latency_ms"] = total_ms
         payload["retake_tip"] = None

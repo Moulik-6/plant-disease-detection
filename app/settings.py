@@ -228,6 +228,13 @@ class AppSettings(BaseModel):
     onnx_dir: str = "runs/onnx"
     onnx_models: List[str] = Field(default_factory=list)
     ort_allow_spinning: bool = False
+    ort_intra_op_num_threads: int = Field(default=4, ge=0, le=128)
+    ort_inter_op_num_threads: int = Field(default=1, ge=0, le=64)
+    unified_classes_path: str = "ml/configs/labels/unified_classes_v3.yaml"
+    ensemble_fusion: str = "arithmetic"
+    preprocess_mode: str = "squash"
+    ood_method: str = "energy"
+    ood_neg_entropy_threshold: Optional[float] = None
     ood_use_vim_react: bool = False
     vim_react_sidecar_path: Optional[str] = None
     weights: Optional[List[float]] = None
@@ -266,9 +273,10 @@ class AppSettings(BaseModel):
     onnx_models_override: Optional[List[str]] = None
     weights_override: Optional[List[float]] = None
     calibration_override: Optional[str] = None
-    temperature_override: Optional[float] = Field(default=None, gt=0.0)
+    temperature_override: Optional[float] = None
     confident_threshold_override: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     uncertain_threshold_override: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    ood_neg_entropy_threshold_override: Optional[float] = None
 
     @field_validator("mode", mode="before")
     @classmethod
@@ -298,6 +306,46 @@ class AppSettings(BaseModel):
             return "onnx"
         raise ValueError(f"Unsupported APP_BACKEND '{raw}'. Expected 'pytorch' or 'onnx'.")
 
+    @field_validator("ensemble_fusion", mode="before")
+    @classmethod
+    def _validate_ensemble_fusion(cls, v: Any) -> str:
+        raw = str(v if v is not None else "arithmetic").strip().lower()
+        if raw in ("arithmetic", "linear", "mean", ""):
+            return "arithmetic"
+        if raw in ("geometric", "geo", "log_prob"):
+            return "geometric"
+        raise ValueError(
+            f"Unsupported ensemble_fusion '{raw}'. Expected 'arithmetic' or 'geometric'."
+        )
+
+    @field_validator("preprocess_mode", mode="before")
+    @classmethod
+    def _validate_preprocess_mode(cls, v: Any) -> str:
+        raw = str(v if v is not None else "squash").strip().lower()
+        if raw in ("squash", "resize", ""):
+            return "squash"
+        if raw in ("crop", "center_crop"):
+            return "crop"
+        if raw == "auto":
+            return "auto"
+        raise ValueError(
+            f"Unsupported preprocess_mode '{raw}'. Expected 'squash', 'crop', or 'auto'."
+        )
+
+    @field_validator("ood_method", mode="before")
+    @classmethod
+    def _validate_ood_method(cls, v: Any) -> str:
+        raw = str(v if v is not None else "energy").strip().lower()
+        if raw in ("energy", ""):
+            return "energy"
+        if raw in ("neg_entropy", "negative_entropy", "linear_mean_negative_entropy"):
+            return "neg_entropy"
+        if raw in ("vim_react", "vim"):
+            return "vim_react"
+        raise ValueError(
+            f"Unsupported ood_method '{raw}'. Expected 'energy', 'neg_entropy', or 'vim_react'."
+        )
+
     @field_validator(
         "checkpoints",
         "light_checkpoints",
@@ -324,6 +372,8 @@ class AppSettings(BaseModel):
         "temperature_override",
         "confident_threshold_override",
         "uncertain_threshold_override",
+        "ood_neg_entropy_threshold",
+        "ood_neg_entropy_threshold_override",
     )
     @classmethod
     def _check_finite_override(cls, v: Optional[float]) -> Optional[float]:
@@ -417,11 +467,15 @@ class AppSettings(BaseModel):
                 "uncertain_threshold override must be <= confident_threshold override."
             )
 
-        # Validate weight list length matching model list length
-        if self.weights is not None and len(self.weights) != len(self.checkpoints):
+        # Validate weight list length matching model list length (ONNX models or PyTorch checkpoints)
+        ens_ref_len = (
+            len(self.active_onnx_models)
+            if self.backend == "onnx" and self.active_onnx_models
+            else len(self.checkpoints)
+        )
+        if self.weights is not None and len(self.weights) != ens_ref_len:
             raise ValueError(
-                f"weights length ({len(self.weights)}) must match checkpoints length "
-                f"({len(self.checkpoints)})."
+                f"weights length ({len(self.weights)}) must match model count ({ens_ref_len})."
             )
         if self.light_weights is not None and len(self.light_weights) != len(
             self.light_checkpoints
@@ -431,10 +485,15 @@ class AppSettings(BaseModel):
                 f"length ({len(self.light_checkpoints)})."
             )
         active_w = self.active_weights
-        if active_w is not None and len(active_w) != len(self.active_checkpoints):
+        active_ref_len = (
+            len(self.active_onnx_models)
+            if self.backend == "onnx" and self.mode != "light" and self.active_onnx_models
+            else len(self.active_checkpoints)
+        )
+        if active_w is not None and len(active_w) != active_ref_len:
             raise ValueError(
-                f"Active weights length ({len(active_w)}) must match active checkpoints length "
-                f"({len(self.active_checkpoints)})."
+                f"Active weights length ({len(active_w)}) must match active model count "
+                f"({active_ref_len})."
             )
 
         return self
@@ -535,6 +594,17 @@ def load_settings(
     environ = env if env is not None else os.environ
 
     if apply_env_overrides:
+        has_onnx_models_env = bool(environ.get("APP_ONNX_MODELS", "").strip())
+        has_onnx_dir_env = bool(environ.get("APP_ONNX_DIR", "").strip())
+        has_ckpts_env = bool(environ.get("APP_CHECKPOINTS", "").strip())
+        has_backend_env = bool(environ.get("APP_BACKEND", "").strip())
+
+        if (has_onnx_dir_env or has_ckpts_env) and not has_onnx_models_env:
+            # Ensure config.yaml's explicit onnx_models do not hijack APP_ONNX_DIR / APP_CHECKPOINTS overrides
+            data["onnx_models"] = []
+        if has_ckpts_env and not has_backend_env and not has_onnx_dir_env and not has_onnx_models_env:
+            data["backend"] = "pytorch"
+
         if "APP_MODE" in environ and environ["APP_MODE"].strip() != "":
             data["mode"] = environ["APP_MODE"].strip()
         if "APP_BACKEND" in environ and environ["APP_BACKEND"].strip() != "":
@@ -547,6 +617,20 @@ def load_settings(
             data["onnx_models_override"] = parse_csv_items(environ["APP_ONNX_MODELS"])
         if "APP_ORT_ALLOW_SPINNING" in environ and environ["APP_ORT_ALLOW_SPINNING"].strip() != "":
             data["ort_allow_spinning"] = environ["APP_ORT_ALLOW_SPINNING"].strip()
+        if "APP_ORT_INTRA_OP_THREADS" in environ and environ["APP_ORT_INTRA_OP_THREADS"].strip() != "":
+            data["ort_intra_op_num_threads"] = int(environ["APP_ORT_INTRA_OP_THREADS"].strip())
+        if "APP_ORT_INTER_OP_THREADS" in environ and environ["APP_ORT_INTER_OP_THREADS"].strip() != "":
+            data["ort_inter_op_num_threads"] = int(environ["APP_ORT_INTER_OP_THREADS"].strip())
+        if "APP_UNIFIED_CLASSES" in environ and environ["APP_UNIFIED_CLASSES"].strip() != "":
+            data["unified_classes_path"] = environ["APP_UNIFIED_CLASSES"].strip()
+        if "APP_ENSEMBLE_FUSION" in environ and environ["APP_ENSEMBLE_FUSION"].strip() != "":
+            data["ensemble_fusion"] = environ["APP_ENSEMBLE_FUSION"].strip()
+        if "APP_PREPROCESS_MODE" in environ and environ["APP_PREPROCESS_MODE"].strip() != "":
+            data["preprocess_mode"] = environ["APP_PREPROCESS_MODE"].strip()
+        if "APP_OOD_METHOD" in environ and environ["APP_OOD_METHOD"].strip() != "":
+            data["ood_method"] = environ["APP_OOD_METHOD"].strip()
+        if "APP_OOD_NEG_ENTROPY_THRESHOLD" in environ and environ["APP_OOD_NEG_ENTROPY_THRESHOLD"].strip() != "":
+            data["ood_neg_entropy_threshold_override"] = environ["APP_OOD_NEG_ENTROPY_THRESHOLD"].strip()
         if "APP_OOD_USE_VIM_REACT" in environ and environ["APP_OOD_USE_VIM_REACT"].strip() != "":
             data["ood_use_vim_react"] = environ["APP_OOD_USE_VIM_REACT"].strip()
         if "APP_VIM_REACT_SIDECAR" in environ and environ["APP_VIM_REACT_SIDECAR"].strip() != "":

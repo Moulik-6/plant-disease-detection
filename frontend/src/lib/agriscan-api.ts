@@ -2,19 +2,32 @@ export type Tier = "confident" | "uncertain" | "not_recognised";
 
 export const CROPS = [
   "Apple",
+  "Banana",
+  "Bean",
   "Blueberry",
+  "Cabbage",
+  "Cauliflower",
   "Cherry (including sour)",
   "Corn (maize)",
+  "Cotton",
+  "Cucumber",
+  "Garlic",
+  "Ginger",
   "Grape",
+  "Lettuce",
+  "Mango",
   "Orange",
   "Peach",
   "Pepper, bell",
   "Potato",
   "Raspberry",
+  "Rice",
   "Soybean",
   "Squash",
   "Strawberry",
+  "Sugarcane",
   "Tomato",
+  "Wheat",
 ] as const;
 
 export interface CropCandidate {
@@ -81,6 +94,11 @@ export interface Diagnosis {
   needsCropConfirmation?: boolean;
   candidateCrops?: CropCandidate[];
   energyScore?: number | null;
+  oodScore?: number | null;
+  oodMethod?: string | null;
+  oodThreshold?: number | null;
+  gradcamAvailable?: boolean | null;
+  gradcamNote?: string | null;
   latencyMs: number;
   top3: Differential[];
   gradcam: string | null; // image src
@@ -111,6 +129,9 @@ export interface HealthCalibration {
   confidentThreshold: number;
   uncertainThreshold: number;
   energyThreshold: number | null;
+  oodMethod?: string | null;
+  oodThreshold?: number | null;
+  oodNegEntropyThreshold?: number | null;
   source: string | null;
 }
 
@@ -406,6 +427,8 @@ export function normalizeDiagnosis(r: Raw): Diagnosis {
 
   const requestId = typeof r["request_id"] === "string" && r["request_id"].trim() ? r["request_id"].trim() : null;
   const predictedClass = typeof r["predicted_class"] === "string" && r["predicted_class"].trim() ? r["predicted_class"].trim() : undefined;
+  const gradcamAvailable = typeof r["gradcam_available"] === "boolean" ? r["gradcam_available"] : null;
+  const gradcamNote = typeof r["gradcam_note"] === "string" && r["gradcam_note"].trim() ? r["gradcam_note"].trim() : null;
 
   return {
     ...(requestId ? { requestId } : {}),
@@ -422,6 +445,11 @@ export function normalizeDiagnosis(r: Raw): Diagnosis {
     needsCropConfirmation,
     candidateCrops,
     energyScore: optNum(r["energy_score"]),
+    oodScore: optNum(r["ood_score"]),
+    oodMethod: typeof r["ood_method"] === "string" && r["ood_method"].trim() ? r["ood_method"].trim() : null,
+    oodThreshold: optNum(r["ood_threshold"]),
+    gradcamAvailable,
+    gradcamNote,
     latencyMs: Math.round(num(r["latency_ms"] ?? r["latency"] ?? r["inference_ms"] ?? r["inference_latency_ms"])),
     top3,
     gradcam: imgSrc(r["gradcam"] ?? r["gradcam_image"] ?? r["heatmap"] ?? r["gradcam_url"]),
@@ -465,6 +493,9 @@ export async function checkHealth(): Promise<HealthResponse | null> {
             confidentThreshold: num(rawCal["confident_threshold"] ?? rawCal["threshold"], 0.7858),
             uncertainThreshold: num(rawCal["uncertain_threshold"], 0.4325),
             energyThreshold: optNum(rawCal["energy_threshold"]),
+            oodMethod: typeof rawCal["ood_method"] === "string" ? rawCal["ood_method"] : null,
+            oodThreshold: optNum(rawCal["ood_threshold"]),
+            oodNegEntropyThreshold: optNum(rawCal["ood_neg_entropy_threshold"]),
             source: typeof rawCal["source"] === "string" ? rawCal["source"] : null,
           }
         : null,

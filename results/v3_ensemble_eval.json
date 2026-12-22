@@ -1,0 +1,91 @@
+{
+  "manifest": "/home/ubuntu/plant-disease-detection/data/manifest_v3.csv",
+  "weights": [
+    0.333333,
+    0.333333,
+    0.333334
+  ],
+  "per_model": {
+    "effnetv2_s": {
+      "run_dir": "runs/v3_effnetv2s_384_efficientnet_v2_s/20261221_075458",
+      "arch": "efficientnet_v2_s",
+      "img_size": 384,
+      "field_test_all": {
+        "n": 4697,
+        "top1": 0.836491,
+        "macro_f1": 0.794985,
+        "classes_present": 97
+      }
+    },
+    "dinov2_vitb14": {
+      "run_dir": "runs/v3_dinov2_vitb14_392_vit_base_patch14_dinov2/20261221_103851",
+      "arch": "vit_base_patch14_dinov2",
+      "img_size": 392,
+      "field_test_all": {
+        "n": 4697,
+        "top1": 0.851607,
+        "macro_f1": 0.812557,
+        "classes_present": 97
+      }
+    },
+    "bioclip2_vitl14": {
+      "run_dir": "runs/v3_bioclip2_vitl14_bioclip2_vit_l14/20261220_175650",
+      "arch": "bioclip2_vit_l14",
+      "img_size": 224,
+      "field_test_all": {
+        "n": 4697,
+        "top1": 0.801363,
+        "macro_f1": 0.772917,
+        "classes_present": 97
+      }
+    }
+  },
+  "ensemble_geometric_mean": {
+    "field_test_all_102": {
+      "n": 4697,
+      "top1": 0.870556,
+      "macro_f1": 0.839278,
+      "classes_present": 97
+    },
+    "field_test_legacy_38_subset_full_102_head": {
+      "n": 1574,
+      "top1": 0.792249,
+      "macro_f1": 0.80397,
+      "classes_present": 33
+    },
+    "field_test_legacy_38_subset_restricted_38": {
+      "n": 1574,
+      "top1": 0.816391,
+      "macro_f1": 0.816029,
+      "classes_present": 33
+    }
+  },
+  "ood_linear_mean_neg_entropy": {
+    "score": "linear_mean_negative_entropy",
+    "id_n": 4697,
+    "ood_n": 8063,
+    "auroc": 0.867138,
+    "fpr_at_95_id_tpr": 0.498822,
+    "threshold_at_95_id_tpr": -2.622916,
+    "youden_j_threshold": -1.769097,
+    "youden_j_id_tpr": 0.796892,
+    "youden_j_ood_rejection": 0.78606,
+    "coverage_operating_points": {
+      "id_cov_90": {
+        "threshold": -2.179649,
+        "id_coverage": 0.899936,
+        "ood_rejection": 0.668858
+      },
+      "id_cov_95": {
+        "threshold": -2.621387,
+        "id_coverage": 0.949968,
+        "ood_rejection": 0.501798
+      },
+      "id_cov_98": {
+        "threshold": -3.017971,
+        "id_coverage": 0.979987,
+        "ood_rejection": 0.306958
+      }
+    }
+  }
+}

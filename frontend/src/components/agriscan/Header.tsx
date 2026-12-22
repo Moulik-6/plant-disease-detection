@@ -11,6 +11,8 @@ interface Props {
   status: "checking" | "online" | "offline";
   health?: HealthResponse | null;
   latestEnergyScore?: number | null;
+  latestOodScore?: number | null;
+  latestOodMethod?: string | null;
   demo: boolean;
   onDemo: (v: boolean) => void;
   onHistory: () => void;
@@ -23,13 +25,20 @@ export function Header({
   status,
   health,
   latestEnergyScore,
+  latestOodScore,
+  latestOodMethod,
   demo,
   onDemo,
   onHistory,
 }: Props) {
   const [diagOpen, setDiagOpen] = useState(false);
   const dot = status === "online" ? "bg-success" : status === "offline" ? "bg-destructive" : "bg-warning";
-  const energyThreshold = health?.calibration?.energyThreshold ?? 4.0256;
+  const activeOodMethod = latestOodMethod ?? health?.calibration?.oodMethod ?? "energy";
+  const isNegEntropy = activeOodMethod === "neg_entropy";
+  const oodThreshold = isNegEntropy
+    ? (health?.calibration?.oodThreshold ?? health?.calibration?.oodNegEntropyThreshold ?? -2.179649)
+    : (health?.calibration?.energyThreshold ?? 4.0256);
+  const activeScore = isNegEntropy ? (latestOodScore ?? null) : (latestEnergyScore ?? latestOodScore ?? null);
 
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur-md">
@@ -117,15 +126,16 @@ export function Header({
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2 tabular-nums">
-              {latestEnergyScore != null ? (
+              {activeScore != null ? (
                 <span
                   className={`rounded-md px-2 py-0.5 font-semibold ${
-                    latestEnergyScore >= energyThreshold
+                    activeScore >= oodThreshold
                       ? "bg-success/15 text-success"
                       : "bg-destructive/15 text-destructive"
                   }`}
                 >
-                  {t.diagnosticsEnergy}: {latestEnergyScore.toFixed(2)} ({t.diagnosticsThreshold}: {energyThreshold.toFixed(4)})
+                  {isNegEntropy ? t.diagnosticsOodNegEnt : t.diagnosticsEnergy}: {activeScore.toFixed(2)} (
+                  {isNegEntropy ? t.diagnosticsOodThreshold : t.diagnosticsThreshold}: {oodThreshold.toFixed(4)})
                 </span>
               ) : (
                 <span className="text-muted-foreground">{t.diagnosticsNoScan}</span>

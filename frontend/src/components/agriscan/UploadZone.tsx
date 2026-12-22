@@ -74,6 +74,7 @@ interface Props {
   scanning: boolean;
   canScan: boolean;
   crop: string;
+  crops?: readonly string[];
   onCropChange: (crop: string) => void;
   plotId?: string;
   onPlotIdChange?: (plotId: string) => void;
@@ -92,6 +93,7 @@ export function UploadZone({
   scanning,
   canScan,
   crop,
+  crops = CROPS,
   onCropChange,
   plotId = "",
   onPlotIdChange,
@@ -193,7 +195,7 @@ export function UploadZone({
             className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-50"
           >
             <option value="">{t.cropAuto}</option>
-            {CROPS.map((c) => (
+            {crops.map((c) => (
               <option key={c} value={c}>
                 {localizeCropName(c, t.lang)}
               </option>

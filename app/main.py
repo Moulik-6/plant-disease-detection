@@ -33,7 +33,7 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image
 
 from app.db import clear_history, get_history, init_db, save_feedback, save_prediction
-from app.labels import get_all_classes, parse_label
+from app.labels import get_all_classes, get_class_info, parse_label
 from app.pipeline import DiagnosisPipeline
 from app.predictor import PlantDiseasePredictor
 from app.schemas import (
@@ -308,6 +308,18 @@ async def get_health():
         thresholds=thresholds_map,
         operating_points=predictor.operating_points or None,
         energy_threshold=getattr(predictor, "energy_threshold", None),
+        ood_method=getattr(predictor, "ood_method", None),
+        ood_threshold=(
+            getattr(predictor, "neg_entropy_threshold", None)
+            if getattr(predictor, "ood_method", "energy") == "neg_entropy"
+            else (
+                float(predictor.vim_react_sidecar["fused_threshold"])
+                if getattr(predictor, "vim_react_active", False)
+                and getattr(predictor, "vim_react_sidecar", None) is not None
+                else getattr(predictor, "energy_threshold", None)
+            )
+        ),
+        ood_neg_entropy_threshold=getattr(predictor, "neg_entropy_threshold", None),
         source=str(predictor.calibration_path) if predictor.calibration_path else None,
     )
     return HealthResponse(
@@ -330,8 +342,15 @@ async def get_health():
 
 @router.get("/classes", response_model=List[ClassItem])
 async def get_classes():
-    """Returns list of all 38 unified classes with crop, condition, and healthy indicator."""
-    classes = get_all_classes()
+    """Returns list of all unified classes with crop, condition, and healthy indicator."""
+    if predictor is not None and predictor.idx_to_class:
+        classes = [
+            get_class_info(predictor.idx_to_class[idx])
+            for idx in sorted(predictor.idx_to_class.keys())
+        ]
+    else:
+        yaml_path = Path(app_settings.unified_classes_path) if app_settings is not None else None
+        classes = get_all_classes(yaml_path=yaml_path)
     return [ClassItem(**c) for c in classes]
 
 
@@ -385,6 +404,9 @@ def _emit_predict_log(
         "crop_filter": pipeline_res.payload.get("crop_filter"),
         "needs_crop_confirmation": bool(pipeline_res.payload.get("needs_crop_confirmation", False)),
         "energy_score": pipeline_res.payload.get("energy_score"),
+        "ood_score": pipeline_res.payload.get("ood_score"),
+        "ood_method": pipeline_res.payload.get("ood_method"),
+        "ood_threshold": pipeline_res.payload.get("ood_threshold"),
         "quality_ms": pipeline_res.timings.quality_ms,
         "gate_ms": pipeline_res.timings.gate_ms,
         "inference_ms": pipeline_res.timings.inference_ms,

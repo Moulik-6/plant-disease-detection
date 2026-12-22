@@ -1,5 +1,5 @@
 """
-Grounded 38-class Integrated Pest Management (IPM) advisory engine (Stage 4) for AgriScan.
+Grounded 102-class Integrated Pest Management (IPM) advisory engine (Stage 4) for AgriScan.
 
 Loads curated crop-condition IPM cards from `app/knowledge/ipm_cards.yaml` and applies
 strict severity- and confidence-gating:

@@ -6,22 +6,24 @@ All tests execute on CPU with lightweight random weights without requiring real 
 import json
 
 import pytest
-import torch
 from PIL import Image, ImageDraw
-
-from ml.src.datasets import load_unified_class_to_idx
-from ml.src.fusion import FusionModel
-from ml.src.models import build_model
 
 
 @pytest.fixture(scope="session")
 def class_to_idx():
+    from ml.src.datasets import load_unified_class_to_idx
+
     return load_unified_class_to_idx()
 
 
 @pytest.fixture(scope="session")
 def synthetic_checkpoints_dir(tmp_path_factory, class_to_idx):
     """Creates synthetic CPU checkpoints for ResNet50 and Fusion models."""
+    import torch
+
+    from ml.src.fusion import FusionModel
+    from ml.src.models import build_model
+
     d = tmp_path_factory.mktemp("synthetic_models")
 
     # 1. ResNet50 Checkpoint

@@ -57,8 +57,12 @@ def _build_two_checkpoints_and_onnx(tmp_path: Path):
 def test_app_backend_settings_default_and_validation(monkeypatch):
     monkeypatch.delenv("APP_BACKEND", raising=False)
     default_s = load_settings(DEFAULT_CONFIG_PATH)
-    assert default_s.backend == "pytorch"
+    assert default_s.backend == "onnx"
     assert default_s.gradcam is False
+
+    monkeypatch.setenv("APP_BACKEND", "pytorch")
+    pt_s = load_settings(DEFAULT_CONFIG_PATH)
+    assert pt_s.backend == "pytorch"
 
     monkeypatch.setenv("APP_BACKEND", "onnx")
     monkeypatch.setenv("APP_GRADCAM", "1")
@@ -187,3 +191,36 @@ def test_onnx_missing_or_partial_falls_back_to_pytorch_and_reports_health(tmp_pa
     assert partial_pred.onnx_sessions == []
     assert partial_pred.loaded_model_count == 2
     assert partial_pred.weights == [0.7, 0.3]
+
+
+def test_onnx_only_without_checkpoints_gracefully_skips_gradcam(tmp_path, monkeypatch):
+    """When ONNX models run without local .pth checkpoints, include_gradcam=True returns None cleanly."""
+    ckpts, onnx_dir = _build_two_checkpoints_and_onnx(tmp_path)
+    # Remove PyTorch checkpoints so only ONNX files remain
+    for p in ckpts:
+        Path(p).unlink()
+
+    monkeypatch.setenv("APP_BACKEND", "onnx")
+    monkeypatch.setenv("APP_ONNX_DIR", str(onnx_dir))
+    monkeypatch.setenv("APP_GRADCAM", "0")
+    monkeypatch.setenv("APP_CHECKPOINTS", ",".join(ckpts))
+    monkeypatch.setenv("APP_CALIBRATION", str(B_ENSEMBLE_CALIB))
+    monkeypatch.setenv("APP_DB", str(tmp_path / "onnx_only.db"))
+    monkeypatch.setenv("APP_DEVICE", "cpu")
+
+    img = _make_leaf()
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+
+    test_app = create_app()
+    with TestClient(test_app) as client:
+        resp = client.post(
+            "/predict",
+            files={"image": ("leaf.png", buf.getvalue(), "image/png")},
+            data={"gradcam": "true"},
+        )
+        assert resp.status_code == 200
+        payload = resp.json()
+        assert payload["gradcam_image"] is None
+        assert payload["gradcam_available"] is False
+        assert "ONNX-only" in (payload.get("gradcam_note") or "")

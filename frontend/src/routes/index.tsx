@@ -12,8 +12,10 @@ import { RetakeCoachingCard } from "@/components/agriscan/RetakeCoachingCard";
 import { KvkEscalationCard } from "@/components/agriscan/KvkEscalationCard";
 import { FeedbackCard } from "@/components/FeedbackCard";
 import {
+  CROPS,
   checkHealth,
   clearHistory,
+  getClasses,
   getHistory,
   predict,
   type Diagnosis,
@@ -79,6 +81,7 @@ export function Index() {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [crop, setCrop] = useState<string>("");
+  const [availableCrops, setAvailableCrops] = useState<string[]>([...CROPS]);
   const [plotId, setPlotId] = useState<string>("");
   const [useWeather, setUseWeather] = useState(false);
   const [includeGradcam, setIncludeGradcam] = useState(true);
@@ -100,6 +103,17 @@ export function Index() {
         setStatus(h ? "online" : "offline");
       });
     void run();
+    void getClasses()
+      .then((list) => {
+        if (!alive || !list.length) return;
+        const uniq = Array.from(new Set(list.map((item) => item.crop).filter(Boolean))).sort((a, b) =>
+          a.localeCompare(b),
+        );
+        if (uniq.length > 0) setAvailableCrops(uniq);
+      })
+      .catch(() => {
+        // Keep static 27-crop fallback when offline
+      });
     const id = setInterval(run, 15000);
     return () => {
       alive = false;
@@ -213,6 +227,8 @@ export function Index() {
         status={status}
         health={health}
         latestEnergyScore={result?.energyScore ?? null}
+        latestOodScore={result?.oodScore ?? null}
+        latestOodMethod={result?.oodMethod ?? null}
         demo={demo}
         onDemo={toggleDemo}
         onHistory={openHistory}
@@ -230,6 +246,7 @@ export function Index() {
             scanning={scanning}
             canScan={demo || !!file}
             crop={crop}
+            crops={availableCrops}
             onCropChange={setCrop}
             plotId={plotId}
             onPlotIdChange={setPlotId}
@@ -252,7 +269,12 @@ export function Index() {
               <>
                 <ResultCard t={t} d={result} onConfirmCrop={onConfirmCrop} scanning={scanning} />
                 {showKvkEscalation && <KvkEscalationCard t={t} d={result} plotId={plotId} />}
-                <GradCamViewer t={t} original={preview ?? DEMO_ORIGINAL} heatmap={result.gradcam} />
+                <GradCamViewer
+                  t={t}
+                  original={preview ?? DEMO_ORIGINAL}
+                  heatmap={result.gradcam}
+                  note={result.gradcamNote ?? null}
+                />
                 <AdvisoryCard t={t} d={result} />
                 <FeedbackCard t={t} d={result} plotId={plotId} demo={demo} />
               </>

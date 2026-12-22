@@ -1,8 +1,9 @@
 """
-Unit tests for the 38-class IPM knowledge base (app/knowledge/ipm_cards.yaml)
+Unit tests for the 102-class IPM knowledge base (app/knowledge/ipm_cards*.yaml)
 and advisory engine (app/advisory.py).
 """
 
+import json
 from pathlib import Path
 
 import yaml
@@ -11,19 +12,27 @@ from app.advisory import DEFAULT_IPM_CARDS_PATH, get_advisory
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 UNIFIED_YAML = REPO_ROOT / "ml" / "configs" / "labels" / "unified_classes.yaml"
+UNIFIED_V3_YAML = REPO_ROOT / "ml" / "configs" / "labels" / "unified_classes_v3.yaml"
+CLASS_MAP_V3_JSON = REPO_ROOT / "runs" / "onnx_3fam_v3" / "class_map.json"
 
 
-def test_ipm_cards_cover_all_38_canonical_classes():
-    """Every class in unified_classes.yaml has a complete, grounded card in ipm_cards.yaml."""
-    unified = yaml.safe_load(UNIFIED_YAML.read_text(encoding="utf-8"))
+def test_ipm_cards_cover_all_102_canonical_classes():
+    """Every class in unified_classes_v3.yaml (and class_map.json) has a complete, grounded card."""
+    unified_v2 = yaml.safe_load(UNIFIED_YAML.read_text(encoding="utf-8"))
+    unified = yaml.safe_load(UNIFIED_V3_YAML.read_text(encoding="utf-8"))
     kb = yaml.safe_load(DEFAULT_IPM_CARDS_PATH.read_text(encoding="utf-8"))
 
     canonical_classes = unified["classes"]
-    assert len(canonical_classes) == 38
+    assert len(canonical_classes) == 102
+    assert canonical_classes[:38] == unified_v2["classes"]
+
+    if CLASS_MAP_V3_JSON.is_file():
+        cm = json.loads(CLASS_MAP_V3_JSON.read_text(encoding="utf-8"))
+        assert set(cm["class_to_idx"].keys()) == set(canonical_classes)
 
     cards = kb["cards"]
-    assert set(canonical_classes).issubset(cards.keys())
-    assert len(cards) == 38
+    assert set(cards.keys()) == set(canonical_classes)
+    assert len(cards) == 102
     assert "label" in kb["safety_note"].lower()
     assert "pre-harvest" in kb["safety_note"].lower()
 
@@ -50,8 +59,8 @@ def test_ipm_cards_cover_all_38_canonical_classes():
                 assert "ml" not in ai.lower()
                 assert "gram" not in ai.lower()
 
-    assert disease_count == 26
-    assert healthy_count == 12
+    assert disease_count == 76
+    assert healthy_count == 26
 
 
 def test_advisory_gates_chemicals_by_confidence_and_severity():
@@ -135,10 +144,11 @@ def test_advisory_healthy_and_rejected_statuses():
     assert get_advisory("Poor_quality", False, "poor_quality", "unknown") is None
 
 
-def test_localized_te_and_hi_ipm_sidecars_cover_all_38_classes_and_safety_rules():
-    """Telugu and Hindi IPM sidecars cover all 38 classes with active-ingredient-only rules."""
-    unified = yaml.safe_load(UNIFIED_YAML.read_text(encoding="utf-8"))
+def test_localized_te_and_hi_ipm_sidecars_cover_all_102_classes_and_safety_rules():
+    """Telugu and Hindi IPM sidecars cover all 102 classes with active-ingredient-only rules."""
+    unified = yaml.safe_load(UNIFIED_V3_YAML.read_text(encoding="utf-8"))
     canonical_classes = unified["classes"]
+    assert len(canonical_classes) == 102
 
     for code in ("te", "hi"):
         sidecar = DEFAULT_IPM_CARDS_PATH.with_name(f"ipm_cards.{code}.yaml")
@@ -149,8 +159,8 @@ def test_localized_te_and_hi_ipm_sidecars_cover_all_38_classes_and_safety_rules(
         assert len(kb["uncertain_triage"]["triage_steps"]) >= 3
 
         cards = kb["cards"]
-        assert set(canonical_classes).issubset(cards.keys())
-        assert len(cards) == 38
+        assert set(cards.keys()) == set(canonical_classes)
+        assert len(cards) == 102
         for cls_name in canonical_classes:
             card = cards[cls_name]
             assert isinstance(card["symptoms_to_verify"], list) and len(card["symptoms_to_verify"]) >= 2

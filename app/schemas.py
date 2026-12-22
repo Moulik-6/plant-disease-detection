@@ -20,7 +20,10 @@ class CalibrationInfo(BaseModel):
     thresholds: Dict[str, float] = Field(default_factory=dict)
     operating_points: Optional[Dict[str, Any]] = None
     energy_threshold: Optional[float] = Field(default=None, examples=[4.0256])
-    source: Optional[str] = Field(None, examples=["results/stage3/b_v2_ensemble.json"])
+    ood_method: Optional[str] = Field(default=None, examples=["neg_entropy"])
+    ood_threshold: Optional[float] = Field(default=None, examples=[-2.179649])
+    ood_neg_entropy_threshold: Optional[float] = Field(default=None, examples=[-2.179649])
+    source: Optional[str] = Field(None, examples=["results/v3_ensemble_eval.json"])
 
 
 class HealthResponse(BaseModel):
@@ -131,11 +134,31 @@ class PredictionResponse(BaseModel):
     )
     gradcam_image: Optional[str] = Field(
         default=None,
-        description="data:image/png;base64 string if gradcam was requested",
+        description="data:image/png;base64 string if gradcam was requested and available",
+    )
+    gradcam_available: Optional[bool] = Field(
+        default=None,
+        description="Whether Grad-CAM saliency generation is available for the active runtime models",
+    )
+    gradcam_note: Optional[str] = Field(
+        default=None,
+        description="Informational note when Grad-CAM is unavailable in ONNX-only serving",
     )
     energy_score: Optional[float] = Field(
         default=None,
         description="Unmasked ensemble Helmholtz energy score T * logsumexp(logits / T) (higher = known)",
+    )
+    ood_score: Optional[float] = Field(
+        default=None,
+        description="Active OOD score (higher = more likely in-distribution)",
+    )
+    ood_method: Optional[str] = Field(
+        default=None,
+        description="Active OOD gating method ('energy', 'neg_entropy', or 'vim_react')",
+    )
+    ood_threshold: Optional[float] = Field(
+        default=None,
+        description="Threshold for active OOD gating (score < threshold triggers not_recognised)",
     )
     rejection_reason: Optional[str] = Field(
         default=None,
@@ -155,7 +178,7 @@ class PredictionResponse(BaseModel):
     )
     advisory: Optional[AdvisoryInfo] = Field(
         default=None,
-        description="Grounded 38-class IPM advisory or uncertain triage guidance",
+        description="Grounded 102-class IPM advisory or uncertain triage guidance",
     )
     weather: Optional[WeatherInfo] = Field(
         default=None,

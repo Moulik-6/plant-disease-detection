@@ -1,0 +1,674 @@
+{
+  "manifest_path": "data/manifest_v3.csv",
+  "classes_yaml": "ml/configs/labels/unified_classes_v3.yaml",
+  "total_rows": 93310,
+  "total_classes": 102,
+  "expected_classes": 102,
+  "split_counts": {
+    "field_test": 4697,
+    "field_train": 22686,
+    "field_val": 3559,
+    "other_pool": 8063,
+    "pv_test": 8301,
+    "pv_train": 37898,
+    "pv_val": 8106
+  },
+  "source_counts": {
+    "cotton": 2126,
+    "mango": 2322,
+    "plantdoc": 2578,
+    "plantvillage": 54305,
+    "plantwild": 18266,
+    "plantwild_v2": 5824,
+    "rice": 830,
+    "sugarcane": 2292,
+    "wheat": 4767
+  },
+  "phash_threshold": 4,
+  "max_train_per_class": 1200,
+  "aug_filenames_dropped": {},
+  "dedup_stats": {
+    "eval_sha256_drop": 24,
+    "train_sha256_drop": 38,
+    "internal_sha256_drop": 598,
+    "train_phash_drop": 1753,
+    "eval_phash_drop": 839,
+    "internal_phash_drop": 2950,
+    "other_dup_drop": 116
+  },
+  "capped_classes": {
+    "Wheat___Stripe_rust": {
+      "before": 1279,
+      "after": 1200
+    }
+  },
+  "overlap_checks": {
+    "sha256_train_eval_overlap": 0,
+    "phash_train_eval_overlap": 0,
+    "rice_aug_filenames_in_manifest": 0,
+    "asymmetric_crops_excluding_orange_raspberry": [],
+    "cap_violations": {}
+  },
+  "assertions": {
+    "zero_sha256_train_eval_overlap": true,
+    "zero_phash_train_eval_overlap": true,
+    "v2_field_eval_100pct_preserved": true,
+    "v2_pv_clean_test_100pct_preserved": true,
+    "all_new_crops_symmetric_healthy_diseased": true,
+    "zero_rice_aug_filenames": true,
+    "max_train_per_class_enforced": true
+  },
+  "all_assertions_passed": true,
+  "per_class_split_counts": {
+    "Apple___Apple_scab": {
+      "pv_val": 94,
+      "pv_train": 441,
+      "pv_test": 95,
+      "field_val": 57,
+      "field_test": 58,
+      "field_train": 270
+    },
+    "Apple___Black_rot": {
+      "pv_val": 93,
+      "pv_train": 434,
+      "pv_test": 94,
+      "field_train": 122,
+      "field_test": 27,
+      "field_val": 24
+    },
+    "Apple___Cedar_apple_rust": {
+      "pv_train": 192,
+      "pv_test": 42,
+      "pv_val": 41,
+      "field_train": 282,
+      "field_test": 59,
+      "field_val": 56
+    },
+    "Apple___Mosaic_virus": {
+      "field_val": 18,
+      "field_test": 26,
+      "field_train": 131
+    },
+    "Apple___healthy": {
+      "pv_train": 1151,
+      "pv_test": 248,
+      "pv_val": 246,
+      "field_train": 376,
+      "field_val": 78,
+      "field_test": 81
+    },
+    "Banana___Black_leaf_streak": {
+      "field_val": 14,
+      "field_test": 22,
+      "field_train": 109
+    },
+    "Banana___Bunchy_top": {
+      "field_val": 13,
+      "field_test": 20,
+      "field_train": 101
+    },
+    "Banana___Panama_disease": {
+      "field_val": 21,
+      "field_test": 31,
+      "field_train": 155
+    },
+    "Banana___healthy": {
+      "field_val": 24,
+      "field_test": 36,
+      "field_train": 178
+    },
+    "Bean___Halo_blight": {
+      "field_val": 11,
+      "field_test": 16,
+      "field_train": 81
+    },
+    "Bean___Mosaic_virus": {
+      "field_val": 12,
+      "field_test": 18,
+      "field_train": 87
+    },
+    "Bean___Rust": {
+      "field_val": 16,
+      "field_test": 24,
+      "field_train": 117
+    },
+    "Bean___healthy": {
+      "field_val": 25,
+      "field_test": 37,
+      "field_train": 187
+    },
+    "Blueberry___Rust": {
+      "field_val": 11,
+      "field_test": 16,
+      "field_train": 81
+    },
+    "Blueberry___healthy": {
+      "pv_train": 1052,
+      "pv_test": 226,
+      "pv_val": 224,
+      "field_train": 278,
+      "field_val": 55,
+      "field_test": 65
+    },
+    "Cabbage___Alternaria_leaf_spot": {
+      "field_val": 12,
+      "field_test": 18,
+      "field_train": 93
+    },
+    "Cabbage___healthy": {
+      "field_val": 45,
+      "field_test": 68,
+      "field_train": 338
+    },
+    "Cauliflower___Alternaria_leaf_spot": {
+      "field_val": 7,
+      "field_test": 10,
+      "field_train": 50
+    },
+    "Cauliflower___healthy": {
+      "field_val": 19,
+      "field_test": 29,
+      "field_train": 144
+    },
+    "Cherry_(including_sour)___Leaf_spot": {
+      "field_val": 22,
+      "field_test": 33,
+      "field_train": 165
+    },
+    "Cherry_(including_sour)___Powdery_mildew": {
+      "pv_val": 156,
+      "pv_train": 734,
+      "pv_test": 162,
+      "field_train": 81,
+      "field_test": 17,
+      "field_val": 16
+    },
+    "Cherry_(including_sour)___healthy": {
+      "pv_val": 126,
+      "pv_train": 599,
+      "pv_test": 129,
+      "field_train": 246,
+      "field_test": 51,
+      "field_val": 46
+    },
+    "Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot": {
+      "pv_train": 359,
+      "pv_test": 78,
+      "pv_val": 76,
+      "field_train": 194,
+      "field_test": 49,
+      "field_val": 41
+    },
+    "Corn_(maize)___Common_rust_": {
+      "pv_train": 834,
+      "pv_test": 180,
+      "pv_val": 178,
+      "field_train": 238,
+      "field_test": 61,
+      "field_val": 54
+    },
+    "Corn_(maize)___Northern_Leaf_Blight": {
+      "pv_val": 147,
+      "pv_train": 690,
+      "pv_test": 148,
+      "field_test": 59,
+      "field_train": 297,
+      "field_val": 60
+    },
+    "Corn_(maize)___Smut": {
+      "field_val": 29,
+      "field_test": 44,
+      "field_train": 218
+    },
+    "Corn_(maize)___healthy": {
+      "pv_train": 813,
+      "pv_test": 175,
+      "pv_val": 174,
+      "field_train": 108,
+      "field_test": 25,
+      "field_val": 23
+    },
+    "Cotton___Bacterial_blight": {
+      "field_val": 25,
+      "field_test": 38,
+      "field_train": 187
+    },
+    "Cotton___Curl_virus": {
+      "field_val": 43,
+      "field_test": 65,
+      "field_train": 323
+    },
+    "Cotton___Herbicide_growth_damage": {
+      "field_val": 28,
+      "field_test": 42,
+      "field_train": 210
+    },
+    "Cotton___Leaf_hopper_jassids": {
+      "field_val": 22,
+      "field_test": 34,
+      "field_train": 169
+    },
+    "Cotton___Leaf_redding": {
+      "field_val": 57,
+      "field_test": 86,
+      "field_train": 431
+    },
+    "Cotton___healthy": {
+      "field_val": 25,
+      "field_test": 38,
+      "field_train": 187
+    },
+    "Cucumber___Angular_leaf_spot": {
+      "field_val": 24,
+      "field_test": 36,
+      "field_train": 182
+    },
+    "Cucumber___Bacterial_wilt": {
+      "field_val": 14,
+      "field_test": 21,
+      "field_train": 106
+    },
+    "Cucumber___Powdery_mildew": {
+      "field_val": 20,
+      "field_test": 30,
+      "field_train": 153
+    },
+    "Cucumber___healthy": {
+      "field_val": 34,
+      "field_test": 52,
+      "field_train": 258
+    },
+    "Garlic___Leaf_blight": {
+      "field_val": 14,
+      "field_test": 22,
+      "field_train": 108
+    },
+    "Garlic___Rust": {
+      "field_val": 15,
+      "field_test": 22,
+      "field_train": 110
+    },
+    "Garlic___healthy": {
+      "field_val": 22,
+      "field_test": 33,
+      "field_train": 168
+    },
+    "Ginger___Sheath_blight": {
+      "field_val": 9,
+      "field_test": 13,
+      "field_train": 64
+    },
+    "Ginger___healthy": {
+      "field_val": 18,
+      "field_test": 26,
+      "field_train": 132
+    },
+    "Grape___Black_rot": {
+      "pv_train": 826,
+      "pv_test": 178,
+      "pv_val": 176,
+      "field_train": 210,
+      "field_val": 41,
+      "field_test": 42
+    },
+    "Grape___Downy_mildew": {
+      "field_val": 38,
+      "field_test": 57,
+      "field_train": 282
+    },
+    "Grape___Esca_(Black_Measles)": {
+      "pv_train": 968,
+      "pv_test": 208,
+      "pv_val": 207
+    },
+    "Grape___Leaf_blight_(Isariopsis_Leaf_Spot)": {
+      "pv_val": 161,
+      "pv_train": 753,
+      "pv_test": 162
+    },
+    "Grape___Leaf_spot": {
+      "field_val": 9,
+      "field_test": 14,
+      "field_train": 68
+    },
+    "Grape___Leafroll_disease": {
+      "field_val": 14,
+      "field_test": 20,
+      "field_train": 101
+    },
+    "Grape___healthy": {
+      "pv_train": 296,
+      "pv_test": 64,
+      "pv_val": 63,
+      "field_train": 187,
+      "field_test": 45,
+      "field_val": 38
+    },
+    "Lettuce___Downy_mildew": {
+      "field_val": 12,
+      "field_test": 17,
+      "field_train": 86
+    },
+    "Lettuce___healthy": {
+      "field_val": 24,
+      "field_test": 36,
+      "field_train": 182
+    },
+    "Mango___Anthracnose": {
+      "field_val": 33,
+      "field_test": 49,
+      "field_train": 244
+    },
+    "Mango___Bacterial_canker": {
+      "field_val": 51,
+      "field_test": 76,
+      "field_train": 381
+    },
+    "Mango___Gall_midge": {
+      "field_val": 21,
+      "field_test": 31,
+      "field_train": 154
+    },
+    "Mango___Powdery_mildew": {
+      "field_val": 40,
+      "field_test": 60,
+      "field_train": 299
+    },
+    "Mango___Sooty_mould": {
+      "field_val": 57,
+      "field_test": 85,
+      "field_train": 427
+    },
+    "Mango___healthy": {
+      "field_val": 31,
+      "field_test": 47,
+      "field_train": 236
+    },
+    "Orange___Haunglongbing_(Citrus_greening)": {
+      "pv_train": 3852,
+      "pv_test": 833,
+      "pv_val": 822,
+      "field_train": 168,
+      "field_val": 34,
+      "field_test": 35
+    },
+    "Peach___Bacterial_spot": {
+      "pv_val": 344,
+      "pv_train": 1608,
+      "pv_test": 345
+    },
+    "Peach___Brown_rot": {
+      "field_val": 15,
+      "field_test": 23,
+      "field_train": 116
+    },
+    "Peach___Leaf_curl": {
+      "field_val": 23,
+      "field_test": 35,
+      "field_train": 174
+    },
+    "Peach___healthy": {
+      "pv_train": 251,
+      "pv_test": 55,
+      "pv_val": 54,
+      "field_train": 187,
+      "field_val": 42,
+      "field_test": 40
+    },
+    "Pepper,_bell___Bacterial_spot": {
+      "pv_val": 149,
+      "pv_train": 698,
+      "pv_test": 150,
+      "field_train": 183,
+      "field_test": 30,
+      "field_val": 28
+    },
+    "Pepper,_bell___healthy": {
+      "pv_train": 1032,
+      "pv_test": 224,
+      "pv_val": 222,
+      "field_train": 209,
+      "field_test": 46,
+      "field_val": 46
+    },
+    "Potato___Early_blight": {
+      "pv_val": 149,
+      "pv_train": 700,
+      "pv_test": 151,
+      "field_train": 246,
+      "field_test": 53,
+      "field_val": 45
+    },
+    "Potato___Late_blight": {
+      "pv_val": 149,
+      "pv_train": 700,
+      "pv_test": 151,
+      "field_train": 242,
+      "field_val": 47,
+      "field_test": 56
+    },
+    "Potato___healthy": {
+      "pv_train": 106,
+      "pv_test": 24,
+      "pv_val": 22,
+      "field_train": 173,
+      "field_test": 39,
+      "field_val": 37
+    },
+    "Raspberry___healthy": {
+      "pv_train": 261,
+      "pv_test": 55,
+      "pv_val": 55,
+      "field_train": 210,
+      "field_val": 43,
+      "field_test": 46
+    },
+    "Rice___Brown_spot": {
+      "field_val": 13,
+      "field_test": 20,
+      "field_train": 101
+    },
+    "Rice___Leaf_blast": {
+      "field_val": 23,
+      "field_test": 34,
+      "field_train": 171
+    },
+    "Rice___Sheath_blight": {
+      "field_val": 50,
+      "field_test": 75,
+      "field_train": 372
+    },
+    "Rice___healthy": {
+      "field_val": 42,
+      "field_test": 63,
+      "field_train": 318
+    },
+    "Soybean___Downy_mildew": {
+      "field_val": 11,
+      "field_test": 17,
+      "field_train": 86
+    },
+    "Soybean___Frog_eye_leaf_spot": {
+      "field_val": 19,
+      "field_test": 28,
+      "field_train": 142
+    },
+    "Soybean___healthy": {
+      "pv_train": 3462,
+      "pv_test": 880,
+      "pv_val": 748,
+      "field_train": 219,
+      "field_test": 46,
+      "field_val": 42
+    },
+    "Squash___Powdery_mildew": {
+      "pv_train": 1284,
+      "pv_test": 276,
+      "pv_val": 275,
+      "field_train": 284,
+      "field_val": 59,
+      "field_test": 68
+    },
+    "Squash___healthy": {
+      "field_val": 41,
+      "field_test": 61,
+      "field_train": 305
+    },
+    "Strawberry___Anthracnose": {
+      "field_val": 10,
+      "field_test": 15,
+      "field_train": 73
+    },
+    "Strawberry___Leaf_scorch": {
+      "pv_val": 167,
+      "pv_train": 775,
+      "pv_test": 167,
+      "field_train": 55,
+      "field_test": 11,
+      "field_val": 10
+    },
+    "Strawberry___healthy": {
+      "pv_train": 319,
+      "pv_test": 69,
+      "pv_val": 68,
+      "field_train": 201,
+      "field_test": 46,
+      "field_val": 48
+    },
+    "Sugarcane___Mosaic": {
+      "field_val": 38,
+      "field_test": 56,
+      "field_train": 282
+    },
+    "Sugarcane___Red_rot": {
+      "field_val": 51,
+      "field_test": 76,
+      "field_train": 380
+    },
+    "Sugarcane___Rust": {
+      "field_val": 44,
+      "field_test": 66,
+      "field_train": 333
+    },
+    "Sugarcane___Yellow_leaf": {
+      "field_val": 49,
+      "field_test": 74,
+      "field_train": 371
+    },
+    "Sugarcane___healthy": {
+      "field_val": 47,
+      "field_test": 71,
+      "field_train": 354
+    },
+    "Tomato___Bacterial_spot": {
+      "pv_val": 318,
+      "pv_test": 321,
+      "pv_train": 1488,
+      "field_train": 272,
+      "field_test": 59,
+      "field_val": 59
+    },
+    "Tomato___Early_blight": {
+      "pv_val": 150,
+      "pv_train": 700,
+      "pv_test": 150,
+      "field_train": 297,
+      "field_val": 68,
+      "field_test": 69
+    },
+    "Tomato___Late_blight": {
+      "pv_train": 1336,
+      "pv_test": 286,
+      "pv_val": 287,
+      "field_train": 286,
+      "field_val": 59,
+      "field_test": 61
+    },
+    "Tomato___Leaf_Mold": {
+      "pv_val": 142,
+      "pv_train": 666,
+      "pv_test": 144,
+      "field_train": 234,
+      "field_val": 47,
+      "field_test": 49
+    },
+    "Tomato___Septoria_leaf_spot": {
+      "pv_train": 1239,
+      "pv_test": 267,
+      "pv_val": 265,
+      "field_test": 65,
+      "field_val": 54,
+      "field_train": 252
+    },
+    "Tomato___Spider_mites Two-spotted_spider_mite": {
+      "pv_train": 1173,
+      "pv_test": 252,
+      "pv_val": 251,
+      "field_train": 2
+    },
+    "Tomato___Target_Spot": {
+      "pv_train": 982,
+      "pv_test": 212,
+      "pv_val": 210
+    },
+    "Tomato___Tomato_Yellow_Leaf_Curl_Virus": {
+      "pv_train": 3750,
+      "pv_test": 804,
+      "pv_val": 803,
+      "field_train": 170,
+      "field_test": 38,
+      "field_val": 39
+    },
+    "Tomato___Tomato_mosaic_virus": {
+      "pv_train": 260,
+      "pv_test": 57,
+      "pv_val": 56,
+      "field_train": 169,
+      "field_test": 35,
+      "field_val": 39
+    },
+    "Tomato___healthy": {
+      "pv_train": 1114,
+      "pv_test": 239,
+      "pv_val": 238,
+      "field_train": 204,
+      "field_val": 42,
+      "field_test": 43
+    },
+    "Wheat___Head_scab": {
+      "field_val": 25,
+      "field_test": 38,
+      "field_train": 190
+    },
+    "Wheat___Leaf_rust": {
+      "field_val": 138,
+      "field_test": 207,
+      "field_train": 1034
+    },
+    "Wheat___Loose_smut": {
+      "field_val": 36,
+      "field_test": 55,
+      "field_train": 274
+    },
+    "Wheat___Powdery_mildew": {
+      "field_val": 25,
+      "field_test": 37,
+      "field_train": 187
+    },
+    "Wheat___Septoria_blotch": {
+      "field_val": 54,
+      "field_test": 81,
+      "field_train": 406
+    },
+    "Wheat___Stripe_rust": {
+      "field_val": 171,
+      "field_test": 256,
+      "field_train": 1200
+    },
+    "Wheat___healthy": {
+      "field_val": 158,
+      "field_test": 237,
+      "field_train": 1182
+    }
+  }
+}

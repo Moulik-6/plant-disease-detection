@@ -1,0 +1,54 @@
+{
+  "out_dir": "runs/onnx_3fam_v3",
+  "total_deploy_onnx_mb": 479.58,
+  "models": {
+    "effnetv2_s": {
+      "onnx_file": "effnetv2_s_fp32.onnx",
+      "size_mb": 81.08,
+      "n_samples": 4697,
+      "pt_top1": 0.83713,
+      "ort_top1": 0.83713,
+      "pt_macro_f1": 0.796645,
+      "ort_macro_f1": 0.796695,
+      "top1_agreement": 0.999148,
+      "max_abs_logit_diff": 0.0215,
+      "mean_cosine_sim": 1.0,
+      "cpu_median_ms": 94.41
+    },
+    "dinov2_vitb14": {
+      "onnx_file": "dinov2_vitb14_int8.onnx",
+      "size_mb": 90.0,
+      "n_samples": 4697,
+      "pt_top1": 0.85182,
+      "ort_top1": 0.825846,
+      "pt_macro_f1": 0.813119,
+      "ort_macro_f1": 0.780132,
+      "top1_agreement": 0.907813,
+      "max_abs_logit_diff": 5.38411,
+      "mean_cosine_sim": 0.913753,
+      "cpu_median_ms": 597.09
+    },
+    "bioclip2_vitl14": {
+      "onnx_file": "bioclip2_vitl14_int8.onnx",
+      "size_mb": 308.5,
+      "n_samples": 4697,
+      "pt_top1": 0.801788,
+      "ort_top1": 0.802427,
+      "pt_macro_f1": 0.774453,
+      "ort_macro_f1": 0.772653,
+      "top1_agreement": 0.930594,
+      "max_abs_logit_diff": 5.04255,
+      "mean_cosine_sim": 0.995313,
+      "cpu_median_ms": 562.98
+    }
+  },
+  "ensemble_parity": {
+    "n_samples": 4697,
+    "pt_top1": 0.870556,
+    "ort_top1": 0.864594,
+    "pt_macro_f1": 0.839938,
+    "ort_macro_f1": 0.834214,
+    "top1_agreement": 0.965297,
+    "delta_top1": -0.005961
+  }
+}

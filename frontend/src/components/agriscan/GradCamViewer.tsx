@@ -1,7 +1,17 @@
 import { useState } from "react";
 import type { T } from "@/lib/i18n";
 
-export function GradCamViewer({ t, original, heatmap }: { t: T; original: string; heatmap: string | null }) {
+export function GradCamViewer({
+  t,
+  original,
+  heatmap,
+  note,
+}: {
+  t: T;
+  original: string;
+  heatmap: string | null;
+  note?: string | null | undefined;
+}) {
   const [mode, setMode] = useState<"slider" | "opacity" | "side">("slider");
   const [pos, setPos] = useState(50);
   const [opacity, setOpacity] = useState(65);
@@ -25,7 +35,7 @@ export function GradCamViewer({ t, original, heatmap }: { t: T; original: string
         </div>
       </div>
       {!heatmap ? (
-        <p className="text-sm text-muted-foreground">{t.noHeatmap}</p>
+        <p className="text-sm text-muted-foreground">{note || t.noHeatmap}</p>
       ) : mode === "side" ? (
         <div className="grid grid-cols-2 gap-3">
           {[[original, t.original], [heatmap, t.heatmap]].map(([src, label]) => (

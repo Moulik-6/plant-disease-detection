@@ -1,26 +1,49 @@
-# Plant Disease Detection Web API & Inference Configuration
+# Plant Disease Detection Web API & Inference Configuration (AgriScan v3, 102 Classes)
 
-# Inference mode: "ensemble" (default 3-model B ensemble) | "light" (single EfficientNetV2-S).
+# Inference mode: "ensemble" (default 3-family v3 ONNX ensemble) | "light" (single EfficientNetV2-S).
 # Overridden by env var APP_MODE.
 mode: "ensemble"
 
-# Default ensemble checkpoints (Stage-III Regime B v2). Overridden by env var APP_CHECKPOINTS.
-checkpoints:
-  - "runs/b_v2_resnet50/20261201_135846/best.pth"
-  - "runs/b_v2_efficientnet_v2_s/20261201_131239/best.pth"
-  - "runs/b_v2_vit_b_16/20261201_142739/best.pth"
+# Inference backend: "onnx" (default v3 CPU ONNX bundle) | "pytorch". Overridden by APP_BACKEND.
+backend: "onnx"
+gradcam: false
 
-# Per-model simplex ensemble weights (Stage-III b_v2). Overridden by env var APP_WEIGHTS.
+# 102-class unified label map. Overridden by APP_UNIFIED_CLASSES.
+unified_classes_path: "ml/configs/labels/unified_classes_v3.yaml"
+
+# v3 ONNX deploy bundle (effnetv2_s FP32 @ 384px + dinov2_vitb14 INT8 @ 392px + bioclip2_vitl14 INT8 @ 224px).
+onnx_dir: "runs/onnx_3fam_v3"
+onnx_models:
+  - "runs/onnx_3fam_v3/effnetv2_s_fp32.onnx"
+  - "runs/onnx_3fam_v3/dinov2_vitb14_int8.onnx"
+  - "runs/onnx_3fam_v3/bioclip2_vitl14_int8.onnx"
+
+# Legacy v2 PyTorch checkpoints live in app/config.v2.yaml; keep empty in v3 ONNX-only mode so Grad-CAM
+# never mismatches 38-class v2 .pth files against the 102-class v3 ONNX bundle.
+checkpoints: []
+
+# Equal 3-family ensemble weights (Stage B3 v3_ensemble_eval.json). Overridden by env var APP_WEIGHTS.
 weights:
-  - 0.23103831256354718
-  - 0.3035288108202008
-  - 0.46543287661625204
+  - 0.333333
+  - 0.333333
+  - 0.333334
 
-# Enable 2x horizontal-flip Test-Time Augmentation in logit space (v2 default: false).
+# Classification fusion & preprocessing matching scripts/eval_v3_ensemble.py verbatim.
+ensemble_fusion: "geometric"
+preprocess_mode: "crop"
+
+# Enable 2x horizontal-flip Test-Time Augmentation in logit space (v3 default: false).
 tta: false
 
-# Disable ONNX Runtime intra-op spin-wait to avoid multi-session thread contention. Overridden by APP_ORT_ALLOW_SPINNING.
+# ONNX Runtime CPU session settings (prevent FastAPI event-loop starvation & thread contention).
 ort_allow_spinning: false
+ort_intra_op_num_threads: 4
+ort_inter_op_num_threads: 1
+
+# OOD gating: Stage B3 linear_mean_negative_entropy @ id_cov_90 (-2.179649 -> 66.9% OOD rejection, 90.0% ID cov).
+# Permissive alternative id_cov_95 = -2.621387 (50.2% OOD rejection). Overridden by APP_OOD_METHOD / APP_OOD_NEG_ENTROPY_THRESHOLD.
+ood_method: "neg_entropy"
+ood_neg_entropy_threshold: -2.179649
 
 # Opt-in feature-space OOD gate (ViM + ReAct-Energy). Overridden by APP_OOD_USE_VIM_REACT and APP_VIM_REACT_SIDECAR.
 ood_use_vim_react: false
@@ -30,8 +53,8 @@ vim_react_sidecar_path: "results/stage3/vim_react_sidecar.npz"
 light_checkpoints:
   - "runs/b_v2_efficientnet_v2_s/20261201_131239/best.pth"
 
-# Calibration JSON outputs from ml/analysis/calibrate.py. Overridden by env var APP_CALIBRATION.
-calibration_path: "results/stage3/b_v2_ensemble.json"
+# Calibration JSON outputs. Overridden by env var APP_CALIBRATION.
+calibration_path: "results/v3_ensemble_eval.json"
 light_calibration_path: "results/stage3/b_v2_effnet.json"
 
 # SQLite database file. Overridden by env var APP_DB.
@@ -58,10 +81,10 @@ max_image_pixels: 25000000 # 25 Megapixels (5000 x 5000)
 
 # Fallback temperature and operating-point thresholds if calibration JSON is absent.
 # Individually overridable via APP_TEMPERATURE, APP_CONFIDENT_THRESHOLD, and APP_UNCERTAIN_THRESHOLD.
-default_temperature: 0.8220
-default_confident_threshold: 0.7858
-default_uncertain_threshold: 0.4325
-default_threshold: 0.7858
+default_temperature: 1.0
+default_confident_threshold: 0.60
+default_uncertain_threshold: 0.30
+default_threshold: 0.60
 
 light_default_temperature: 0.9094516382000827
 light_default_confident_threshold: 0.836335301399231

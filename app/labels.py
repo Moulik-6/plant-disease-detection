@@ -5,11 +5,12 @@ crop names, condition descriptions, and binary health indicators.
 """
 
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 import yaml
 
 DEFAULT_UNIFIED_YAML = Path(__file__).resolve().parents[1] / "ml" / "configs" / "labels" / "unified_classes.yaml"
+DEFAULT_UNIFIED_V3_YAML = Path(__file__).resolve().parents[1] / "ml" / "configs" / "labels" / "unified_classes_v3.yaml"
 
 
 def parse_label(class_name: str) -> Tuple[str, str, bool]:
@@ -66,9 +67,14 @@ def get_class_info(class_name: str) -> Dict[str, Any]:
     }
 
 
-def get_all_classes(yaml_path: Optional[Path] = None) -> List[Dict[str, Any]]:
+def get_all_classes(yaml_path: Optional[Union[str, Path]] = None) -> List[Dict[str, Any]]:
     """Loads all unified classes from yaml and parses their taxonomic metadata."""
-    target_yaml = yaml_path or DEFAULT_UNIFIED_YAML
+    if yaml_path is not None:
+        target_yaml = Path(yaml_path)
+    elif DEFAULT_UNIFIED_V3_YAML.exists():
+        target_yaml = DEFAULT_UNIFIED_V3_YAML
+    else:
+        target_yaml = DEFAULT_UNIFIED_YAML
     if not target_yaml.exists():
         return []
 

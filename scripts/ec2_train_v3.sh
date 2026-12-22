@@ -77,7 +77,20 @@ for entry in "${EXPERIMENTS[@]}"; do
     # Skip if already completed on S3
     if aws s3 ls "${S3_BUCKET}/${group_dir}/.done" >/dev/null 2>&1; then
         echo "[SKIP] ${exp_name} already completed on S3 (${group_dir}/.done)."
-        echo "${exp_name}=S3:${group_dir}" >> "$SUMMARY_FILE"
+        mkdir -p "${group_dir}"
+        aws s3 cp "${S3_BUCKET}/${group_dir}/.done" "${group_dir}/.done" --only-show-errors
+        latest_run="$(tr -d '\r\n' < "${group_dir}/.done")"
+        if [ -z "$latest_run" ]; then
+            echo "[ERROR] Empty .done marker for ${exp_name} at ${S3_BUCKET}/${group_dir}/.done" >&2
+            exit 1
+        fi
+        if [ ! -f "${latest_run}/best.pth" ]; then
+            echo "[HYDRATE] Downloading ${S3_BUCKET}/${latest_run}/ -> ${latest_run}/ ..."
+            mkdir -p "${latest_run}"
+            aws s3 sync "${S3_BUCKET}/${latest_run}/" "${latest_run}/" \
+                --exclude "*.tmp" --exclude "*last.pth" --only-show-errors
+        fi
+        echo "${exp_name}=${latest_run}" >> "$SUMMARY_FILE"
         continue
     fi
 

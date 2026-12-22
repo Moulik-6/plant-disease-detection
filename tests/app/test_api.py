@@ -267,31 +267,36 @@ def test_app_mode_light_endpoint(synthetic_checkpoints_dir, tmp_path, monkeypatc
 
 
 def test_default_config_yaml_b_models_and_calibration():
-    """Verifies app/config.yaml specifies the Stage-III b_v2 checkpoints, weights, and calibration."""
+    """Verifies app/config.yaml specifies v3 102-class ONNX defaults and app/config.v2.yaml keeps v2."""
     cfg_path = REPO_ROOT / "app" / "config.yaml"
     with open(cfg_path, "r", encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
 
     assert cfg["mode"] == "ensemble"
-    assert len(cfg["checkpoints"]) == 3
-    assert any("b_v2_resnet50" in p for p in cfg["checkpoints"])
-    assert any("b_v2_efficientnet_v2_s" in p for p in cfg["checkpoints"])
-    assert any("b_v2_vit_b_16" in p for p in cfg["checkpoints"])
-    assert cfg["weights"] == pytest.approx(
+    assert cfg["backend"] == "onnx"
+    assert cfg["gradcam"] is False
+    assert cfg["ensemble_fusion"] == "geometric"
+    assert cfg["preprocess_mode"] == "crop"
+    assert cfg["ood_method"] == "neg_entropy"
+    assert cfg["ood_neg_entropy_threshold"] == pytest.approx(-2.179649)
+    assert len(cfg["onnx_models"]) == 3
+    assert any("effnetv2_s_fp32.onnx" in p for p in cfg["onnx_models"])
+    assert any("dinov2_vitb14_int8.onnx" in p for p in cfg["onnx_models"])
+    assert any("bioclip2_vitl14_int8.onnx" in p for p in cfg["onnx_models"])
+    assert cfg["weights"] == pytest.approx([0.333333, 0.333333, 0.333334])
+    assert cfg["calibration_path"] == "results/v3_ensemble_eval.json"
+    assert cfg["ort_allow_spinning"] is False
+    assert cfg["ort_intra_op_num_threads"] == 4
+    assert cfg["ort_inter_op_num_threads"] == 1
+    assert cfg["plant_gate"]["enabled"] is True
+
+    v2_path = REPO_ROOT / "app" / "config.v2.yaml"
+    with open(v2_path, "r", encoding="utf-8") as f:
+        v2_cfg = yaml.safe_load(f)
+    assert v2_cfg["calibration_path"] == "results/stage3/b_v2_ensemble.json"
+    assert v2_cfg["weights"] == pytest.approx(
         [0.23103831256354718, 0.3035288108202008, 0.46543287661625204]
     )
-    assert cfg["calibration_path"] == "results/stage3/b_v2_ensemble.json"
-    assert cfg["default_temperature"] == pytest.approx(0.8220)
-    assert cfg["default_confident_threshold"] == pytest.approx(0.7858)
-    assert cfg["default_uncertain_threshold"] == pytest.approx(0.4325)
-
-    assert len(cfg["light_checkpoints"]) == 1
-    assert "b_v2_efficientnet_v2_s" in cfg["light_checkpoints"][0]
-    assert cfg["light_calibration_path"] == "results/stage3/b_v2_effnet.json"
-    assert cfg["light_default_temperature"] == pytest.approx(0.9094516382000827)
-    assert cfg["light_default_confident_threshold"] == pytest.approx(0.836335301399231)
-    assert cfg["light_default_uncertain_threshold"] == pytest.approx(0.46765726804733276)
-    assert cfg["plant_gate"]["enabled"] is True
 
 
 def test_ensemble_calibration_math_matches_calibrate_py(synthetic_checkpoints_dir, monkeypatch):
@@ -1260,3 +1265,58 @@ def test_energy_ood_gating_crop_filter_invariance_and_fallback(
         assert h["calibration"]["energy_threshold"] == pytest.approx(4.0256)
         p = energy_client.post("/predict", files={"image": ("leaf.jpg", sample_leaf_bytes, "image/jpeg")}).json()
         assert isinstance(p["energy_score"], float)
+
+
+def test_v3_geometric_fusion_and_neg_entropy_ood_gate(
+    synthetic_checkpoints_dir, tmp_path, monkeypatch
+):
+    """Verifies geometric mean fusion, linear_mean_negative_entropy OOD gating, and v3 102-class labels."""
+    from app.labels import get_all_classes
+
+    v3_classes = get_all_classes()
+    assert len(v3_classes) == 102
+    assert any(c["class_name"] == "Rice___Leaf_blast" for c in v3_classes)
+
+    class FixedLogitModel(nn.Module):
+        def __init__(self, logits_vec):
+            super().__init__()
+            self.register_buffer("logits_vec", torch.tensor(logits_vec, dtype=torch.float32))
+
+        def forward(self, x):
+            return self.logits_vec.unsqueeze(0).expand(x.shape[0], -1)
+
+    monkeypatch.setenv("APP_CHECKPOINTS", synthetic_checkpoints_dir["resnet_path"])
+    monkeypatch.setenv("APP_CALIBRATION", str(REPO_ROOT / "results" / "v3_ensemble_eval.json"))
+    monkeypatch.setenv("APP_ENSEMBLE_FUSION", "geometric")
+    monkeypatch.setenv("APP_OOD_METHOD", "neg_entropy")
+    monkeypatch.setenv("APP_TEMPERATURE", "1.0")
+    monkeypatch.setenv("APP_CONFIDENT_THRESHOLD", "0.60")
+    monkeypatch.setenv("APP_UNCERTAIN_THRESHOLD", "0.30")
+    monkeypatch.setenv("APP_DEVICE", "cpu")
+
+    predictor = PlantDiseasePredictor()
+    assert predictor.ood_method == "neg_entropy"
+    assert predictor.neg_entropy_threshold == pytest.approx(-2.179649)
+    assert predictor.ensemble_fusion == "geometric"
+
+    img = _make_leaf_image((128, 128))
+    c2i = predictor.class_to_idx
+    n_cls = len(c2i)
+
+    # Peaked ID logits -> neg_entropy close to 0 (> -2.179649) -> confident
+    id_logits = np.full(n_cls, -5.0, dtype=np.float32)
+    id_logits[0] = 6.0
+    predictor.models = [FixedLogitModel(id_logits), FixedLogitModel(id_logits)]
+    predictor.architectures = ["m1", "m2"]
+    predictor.weights = [0.5, 0.5]
+    id_res = predictor.predict(img)
+    assert id_res["ood_method"] == "neg_entropy"
+    assert id_res["ood_score"] > -2.179649
+    assert id_res["status"] == "confident"
+
+    # Flat/uncertain logits across many classes -> neg_entropy < -2.179649 -> not_recognised
+    ood_logits = np.zeros(n_cls, dtype=np.float32)
+    predictor.models = [FixedLogitModel(ood_logits), FixedLogitModel(ood_logits)]
+    ood_res = predictor.predict(img)
+    assert ood_res["ood_score"] < -2.179649
+    assert ood_res["status"] == "not_recognised"
