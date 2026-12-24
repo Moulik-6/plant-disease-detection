@@ -16,7 +16,10 @@ export const DEMO_RESULTS: Diagnosis[] = [
     confidence: 0.93,
     tier: "confident",
     status: "confident",
-    energyScore: 6.42,
+    oodScore: -0.34,
+    oodMethod: "neg_entropy",
+    oodThreshold: -2.179649,
+    gradcamAvailable: true,
     latencyMs: 142,
     severity: {
       tier: "moderate",
@@ -89,6 +92,10 @@ export const DEMO_RESULTS: Diagnosis[] = [
     confidence: 0.61,
     tier: "uncertain",
     status: "uncertain",
+    oodScore: -1.48,
+    oodMethod: "neg_entropy",
+    oodThreshold: -2.179649,
+    gradcamAvailable: true,
     latencyMs: 168,
     top3: [
       { label: "Potato · Late Blight", confidence: 0.61, crop: "Potato", condition: "Late Blight" },
@@ -131,6 +138,10 @@ export const DEMO_RESULTS: Diagnosis[] = [
     confidence: 0.22,
     tier: "not_recognised",
     status: "not_recognised",
+    oodScore: -2.84,
+    oodMethod: "neg_entropy",
+    oodThreshold: -2.179649,
+    gradcamAvailable: true,
     latencyMs: 131,
     top3: [
       { label: "Grape · Black Rot", confidence: 0.22, crop: "Grape", condition: "Black Rot" },

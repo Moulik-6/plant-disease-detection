@@ -4,7 +4,9 @@ import { AdvisoryCard } from "@/components/agriscan/AdvisoryCard";
 import { FeedbackCard } from "@/components/FeedbackCard";
 import { GradCamViewer } from "@/components/agriscan/GradCamViewer";
 import { Header } from "@/components/agriscan/Header";
+import { FieldHistoryView } from "@/components/agriscan/FieldHistoryView";
 import { HistoryDrawer } from "@/components/agriscan/HistoryDrawer";
+import { DecisionTraceRail, PipelineExplorerCard } from "@/components/agriscan/PipelineTraceCard";
 import { KvkEscalationCard } from "@/components/agriscan/KvkEscalationCard";
 import { ResultCard } from "@/components/agriscan/ResultCard";
 import { RetakeCoachingCard } from "@/components/agriscan/RetakeCoachingCard";
@@ -790,5 +792,114 @@ describe("API parity, gate rejection UX, bento cards, diagnostics, and plot time
     await waitFor(() => {
       expect(screen.getByTestId("feedback-recorded")).toBeInTheDocument();
     });
+  });
+
+  it("supports Obsidian Trace / Botanical Paper theme toggle, v3 neg_entropy -2.1796 diagnostics, gradcam_available=false calm note, pipeline trace, and field history filters", () => {
+    const t = dictionaries.en;
+    const v3Diagnosis = normalizeDiagnosis({
+      request_id: "req-v3-1",
+      predicted_class: "Rice___Leaf_Blast",
+      crop: "Rice",
+      condition: "Leaf Blast",
+      confidence: 0.91,
+      status: "confident",
+      ood_method: "neg_entropy",
+      ood_score: -0.42,
+      ood_threshold: -2.179649,
+      gradcam_available: false,
+      gradcam_note: null,
+      gradcam_image: null,
+      latency_ms: 194,
+      top3: [{ class_name: "Rice___Leaf_Blast", crop: "Rice", condition: "Leaf Blast", confidence: 0.91 }],
+      caution: "Preliminary aid.",
+    });
+
+    const { rerender } = render(
+      <>
+        <Header
+          t={t}
+          lang="en"
+          onLang={vi.fn()}
+          status="online"
+          health={{
+            status: "ok",
+            mode: "ensemble",
+            backend: "onnx",
+            device: "cpu",
+            modelsLoaded: 3,
+            modelNames: ["effnetv2_s_fp32", "dinov2_vitb14_int8", "bioclip2_vitl14_int8"],
+            weights: [0.333333, 0.333333, 0.333334],
+            calibration: {
+              temperature: 1.0,
+              threshold: 0.7858,
+              confidentThreshold: 0.7858,
+              uncertainThreshold: 0.4325,
+              energyThreshold: null,
+              oodMethod: "neg_entropy",
+              oodThreshold: -2.179649,
+              oodNegEntropyThreshold: -2.179649,
+              source: "results/v3_ensemble_eval.json",
+            },
+          }}
+          latestOodScore={v3Diagnosis.oodScore}
+          latestOodMethod={v3Diagnosis.oodMethod}
+          demo={false}
+          onDemo={vi.fn()}
+          onHistory={vi.fn()}
+        />
+        <PipelineExplorerCard t={t} />
+        <DecisionTraceRail t={t} d={v3Diagnosis} />
+        <GradCamViewer
+          t={t}
+          original="data:image/png;base64,AAAA"
+          heatmap={v3Diagnosis.gradcam}
+          note={v3Diagnosis.gradcamNote}
+          gradcamAvailable={v3Diagnosis.gradcamAvailable}
+        />
+      </>,
+    );
+
+    // Theme toggle flips .dark on documentElement
+    const themeBtn = screen.getByTestId("theme-toggle");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    fireEvent.click(themeBtn);
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+    fireEvent.click(themeBtn);
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+
+    // Diagnostics panel exposes real 3 ONNX families & neg_entropy -2.1796 threshold
+    fireEvent.click(screen.getByTestId("diagnostics-toggle"));
+    const panel = screen.getByTestId("diagnostics-panel");
+    expect(panel).toHaveTextContent("effnetv2_s_fp32");
+    expect(panel).toHaveTextContent("-2.1796");
+    expect(panel).toHaveTextContent("-0.42");
+
+    // gradcam_available === false renders calm informational note
+    expect(screen.getByTestId("gradcam-unavailable-note")).toHaveTextContent(t.gradcamUnavailableCalm);
+
+    // Pipeline trace rail expands real reasoning drawer
+    fireEvent.click(screen.getByRole("button", { name: t.inspectReasoning }));
+    expect(screen.getByTestId("decision-trace-rail")).toHaveTextContent("-0.4200 vs -2.1796");
+
+    // FieldHistoryView filters by plot and crop cleanly
+    rerender(
+      <FieldHistoryView
+        t={t}
+        items={[
+          { id: "a1", timestamp: "2026-12-20T09:00:00Z", crop: "Rice", disease: "Leaf Blast", confidence: 0.91, tier: "confident", plotId: "east-4", severityTier: "moderate", affectedAreaPct: 18 },
+          { id: "a2", timestamp: "2026-12-19T09:00:00Z", crop: "Tomato", disease: "Early Blight", confidence: 0.62, tier: "uncertain", plotId: "west-1", severityTier: "mild", affectedAreaPct: 8 },
+        ]}
+        loading={false}
+        error={null}
+        onRefresh={vi.fn()}
+        onClear={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/Rice · Leaf Blast/)).toBeInTheDocument();
+    expect(screen.getByText(/Tomato · Early Blight/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(t.plotIdLabel), { target: { value: "east-4" } });
+    expect(screen.getByText(/Rice · Leaf Blast/)).toBeInTheDocument();
+    expect(screen.queryByText(/Tomato · Early Blight/)).not.toBeInTheDocument();
   });
 });

@@ -1,7 +1,21 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, Camera, CloudSun, ImageUp, MapPin, ScanLine, Sparkles } from "lucide-react";
+import {
+  AlertCircle,
+  Camera,
+  ChevronDown,
+  CloudSun,
+  ImageUp,
+  MapPin,
+  RefreshCw,
+  ScanLine,
+  Sparkles,
+  Sprout,
+  X,
+} from "lucide-react";
+
 import { CROPS } from "@/lib/agriscan-api";
-import { localizeCropName, type T } from "@/lib/i18n";
+import { type T } from "@/lib/i18n";
+import { CropCombobox } from "./CropCombobox";
 
 export type PrecheckWarningKey = "precheckDark" | "precheckBright" | "precheckBlurry" | "precheckLowGreen";
 
@@ -82,8 +96,14 @@ interface Props {
   onUseWeatherChange?: (v: boolean) => void;
   includeGradcam?: boolean;
   onIncludeGradcamChange?: (v: boolean) => void;
+  gradcamDisabled?: boolean;
+  gradcamDisabledReason?: string;
+  collapsed?: boolean;
+  onExpandCapture?: () => void;
   onFile: (f: File) => void;
   onScan: () => void;
+  onLoadSample?: () => void;
+  onClear?: () => void;
   pickerTriggerRef?: React.MutableRefObject<(() => void) | null>;
 }
 
@@ -101,13 +121,20 @@ export function UploadZone({
   onUseWeatherChange,
   includeGradcam = true,
   onIncludeGradcamChange,
+  gradcamDisabled = false,
+  gradcamDisabledReason,
+  collapsed = false,
+  onExpandCapture,
   onFile,
   onScan,
+  onLoadSample,
+  onClear,
   pickerTriggerRef,
 }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const camRef = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [precheckWarnings, setPrecheckWarnings] = useState<PrecheckWarningKey[]>([]);
 
   useEffect(() => {
@@ -126,134 +153,279 @@ export function UploadZone({
   };
 
   return (
-    <section className="rounded-2xl border border-border bg-card p-4 shadow-card sm:p-5">
-      <div
-        onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
-        onDragLeave={() => setDrag(false)}
-        onDrop={(e) => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files); }}
-        onClick={() => !preview && fileRef.current?.click()}
-        className={`relative grid aspect-[4/3] place-items-center overflow-hidden rounded-xl border-2 border-dashed transition-colors ${drag ? "border-primary bg-primary/5" : "border-border bg-muted/50"} ${preview ? "" : "cursor-pointer"}`}
-      >
-        {preview ? (
-          <>
-            <img src={preview} alt="Leaf preview" className="h-full w-full object-cover" />
-            {scanning && (
-              <div className="absolute inset-0 bg-primary/20">
-                <div className="scan-line absolute inset-x-0 h-1 bg-primary-glow shadow-glow" />
-                <div className="absolute inset-0 scan-grid" />
-              </div>
-            )}
-          </>
-        ) : (
-          <div className="px-6 text-center">
-            <ImageUp className="mx-auto h-10 w-10 text-primary" />
-            <p className="mt-3 font-display font-semibold">{t.uploadTitle}</p>
-            <p className="text-sm text-muted-foreground">{t.uploadHint}</p>
-          </div>
-        )}
-      </div>
+    <section className="rounded-xl border border-border-hairline bg-card p-3.5 shadow-card sm:p-5">
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => pick(e.target.files)}
+        data-testid="file-input"
+      />
+      <input
+        ref={camRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={(e) => pick(e.target.files)}
+      />
 
-      {precheckWarnings.length > 0 && (
+      {/* Mobile auto-collapsed bar after a scan so the diagnosis renders above the fold */}
+      {collapsed && (
         <div
-          className="mt-3 rounded-xl border border-warning/40 bg-warning/10 p-3 text-xs text-foreground"
-          data-testid="precheck-warnings"
+          className="flex items-center justify-between gap-3 lg:hidden"
+          data-testid="collapsed-capture-bar"
         >
-          <p className="flex items-center gap-1.5 font-semibold">
-            <AlertCircle className="h-3.5 w-3.5 text-warning" />
-            {t.precheckWarningTitle}
-          </p>
-          <ul className="mt-1 list-disc space-y-0.5 pl-4 text-muted-foreground">
-            {precheckWarnings.map((k) => (
-              <li key={k}>{t[k]}</li>
-            ))}
-          </ul>
+          <div className="flex min-w-0 items-center gap-3">
+            {preview ? (
+              <img
+                src={preview}
+                alt={t.specimenReady}
+                className="h-12 w-12 shrink-0 rounded-lg border border-border-hairline object-cover"
+              />
+            ) : (
+              <span className="grid h-12 w-12 shrink-0 place-items-center rounded-lg border border-border-hairline bg-surface-low text-primary">
+                <Sprout className="h-5 w-5" strokeWidth={1.5} />
+              </span>
+            )}
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-foreground">{t.specimenReady}</p>
+              <p className="truncate text-xs text-muted-foreground">{crop || t.cropAuto}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onExpandCapture}
+            data-testid="scan-another-btn"
+            className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface-low px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-accent"
+          >
+            <RefreshCw className="h-3.5 w-3.5 text-primary" strokeWidth={1.5} />
+            {t.scanAnother}
+          </button>
         </div>
       )}
 
-      <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => pick(e.target.files)} data-testid="file-input" />
-      <input ref={camRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => pick(e.target.files)} />
-      <div className="mt-4 grid grid-cols-2 gap-2">
-        <button type="button" onClick={() => fileRef.current?.click()} className="inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-medium hover:bg-accent">
-          <ImageUp className="h-4 w-4" /> {preview ? t.replace : t.browse}
-        </button>
-        <button type="button" onClick={() => camRef.current?.click()} className="inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-medium hover:bg-accent">
-          <Camera className="h-4 w-4" /> {t.camera}
-        </button>
-      </div>
+      {/* Full capture panel (always shown on desktop lg+, or on mobile when not collapsed) */}
+      <div className={collapsed ? "hidden lg:block" : "block"}>
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDrag(true);
+          }}
+          onDragLeave={() => setDrag(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDrag(false);
+            pick(e.dataTransfer.files);
+          }}
+          onClick={() => !preview && fileRef.current?.click()}
+          className={`relative grid aspect-[16/10] place-items-center overflow-hidden rounded-lg border border-dashed sm:aspect-[4/3] ${
+            drag ? "border-primary bg-accent" : "border-input bg-surface-low"
+          } ${preview ? "" : "cursor-pointer"}`}
+        >
+          {/* Subtle corner guides */}
+          <span aria-hidden="true" className="pointer-events-none absolute top-2.5 left-2.5 z-10 h-3 w-3 border-t-2 border-l-2 border-primary/60" />
+          <span aria-hidden="true" className="pointer-events-none absolute top-2.5 right-2.5 z-10 h-3 w-3 border-t-2 border-r-2 border-primary/60" />
+          <span aria-hidden="true" className="pointer-events-none absolute bottom-2.5 left-2.5 z-10 h-3 w-3 border-b-2 border-l-2 border-primary/60" />
+          <span aria-hidden="true" className="pointer-events-none absolute bottom-2.5 right-2.5 z-10 h-3 w-3 border-b-2 border-r-2 border-primary/60" />
 
-      <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-        <div>
+          {preview ? (
+            <>
+              <img src={preview} alt="Leaf preview" className="h-full w-full object-cover" />
+              <span className="absolute top-3 left-3 z-20 inline-flex items-center gap-1.5 rounded border border-status-confident/40 bg-status-confident-surface px-2 py-0.5 text-xs font-semibold text-status-confident-ink">
+                <span className="h-1.5 w-1.5 rounded-full bg-status-confident" />
+                {t.specimenReady}
+              </span>
+              {onClear && !scanning && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setPrecheckWarnings([]);
+                    onClear();
+                  }}
+                  aria-label={t.clearSampleBtn}
+                  className="absolute top-3 right-3 z-20 grid h-8 w-8 cursor-pointer place-items-center rounded-md border border-border bg-card text-foreground hover:bg-surface-high"
+                >
+                  <X className="h-4 w-4" strokeWidth={1.5} />
+                </button>
+              )}
+              {scanning && (
+                <div className="pointer-events-none absolute inset-0 z-10 bg-primary/15">
+                  <div className="scan-line absolute inset-0">
+                    <div className="h-1 w-full bg-primary shadow-glow" />
+                  </div>
+                  <div className="scan-grid absolute inset-0" />
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="relative z-10 px-4 py-4 text-center">
+              <span className="mx-auto grid h-11 w-11 place-items-center rounded-lg border border-border-hairline bg-card text-primary shadow-card">
+                <ImageUp className="h-5 w-5" strokeWidth={1.5} />
+              </span>
+              <p className="mt-2.5 text-base font-semibold text-foreground sm:text-lg">{t.uploadTitle}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">{t.uploadHint}</p>
+              {onLoadSample && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onLoadSample();
+                  }}
+                  className="mt-3 inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-card px-3.5 py-1.5 text-xs font-semibold text-foreground hover:bg-accent"
+                >
+                  <Sprout className="h-3.5 w-3.5 text-primary" strokeWidth={1.5} />
+                  {t.loadSampleBtn}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {precheckWarnings.length > 0 && (
+          <div
+            className="mt-3 rounded-lg border border-status-uncertain/45 bg-status-uncertain-surface p-3 text-xs text-status-uncertain-ink"
+            data-testid="precheck-warnings"
+          >
+            <p className="flex items-center gap-1.5 font-semibold leading-normal">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
+              {t.precheckWarningTitle}
+            </p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-4 leading-relaxed">
+              {precheckWarnings.map((k) => (
+                <li key={k}>{t[k]}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* Camera-first primary button on mobile (< 640px), paired actions on desktop */}
+        <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => camRef.current?.click()}
+            className="order-1 inline-flex min-h-[46px] cursor-pointer items-center justify-center gap-2 rounded-lg border border-primary bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground hover:opacity-95 sm:order-2 sm:min-h-[40px] sm:border-border sm:bg-surface-low sm:font-medium sm:text-foreground sm:hover:bg-accent"
+          >
+            <Camera className="h-4 w-4 sm:text-primary" strokeWidth={1.5} />
+            {t.camera}
+          </button>
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            className="order-2 inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-lg border border-border bg-surface-low px-3 py-2 text-sm font-medium text-foreground hover:bg-accent sm:order-1 sm:min-h-[40px]"
+          >
+            <ImageUp className="h-4 w-4 text-primary" strokeWidth={1.5} />
+            {preview ? t.replace : t.browse}
+          </button>
+        </div>
+
+        <div className="mt-3">
           <label htmlFor="crop-select" className="mb-1 block text-xs font-medium text-muted-foreground">
             {t.cropLabel}
           </label>
-          <select
+          <CropCombobox
             id="crop-select"
-            data-testid="crop-select"
             value={crop}
-            onChange={(e) => onCropChange(e.target.value)}
+            crops={crops}
+            onChange={onCropChange}
             disabled={scanning}
-            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-50"
+            t={t}
+          />
+        </div>
+
+        {/* Secondary capture options tucked behind More options */}
+        <div className="mt-3 border-t border-border-hairline pt-2.5">
+          <button
+            type="button"
+            onClick={() => setOptionsOpen((o) => !o)}
+            aria-expanded={optionsOpen}
+            data-testid="more-options-toggle"
+            className="flex w-full cursor-pointer items-center justify-between py-1 text-xs font-semibold text-muted-foreground hover:text-foreground"
           >
-            <option value="">{t.cropAuto}</option>
-            {crops.map((c) => (
-              <option key={c} value={c}>
-                {localizeCropName(c, t.lang)}
-              </option>
-            ))}
-          </select>
+            <span>{t.moreOptions}</span>
+            <ChevronDown
+              className={`h-4 w-4 transition-transform ${optionsOpen ? "rotate-180" : ""}`}
+              strokeWidth={1.5}
+            />
+          </button>
+
+          {optionsOpen && (
+            <div className="mt-2.5 space-y-3" data-testid="more-options-panel">
+              <div>
+                <label
+                  htmlFor="plot-id-input"
+                  className="mb-1 flex items-center gap-1 text-xs font-medium text-muted-foreground"
+                >
+                  <MapPin className="h-3 w-3" strokeWidth={1.5} /> {t.plotIdLabel}
+                </label>
+                <input
+                  id="plot-id-input"
+                  data-testid="plot-id-input"
+                  type="text"
+                  value={plotId}
+                  onChange={(e) => onPlotIdChange?.(e.target.value)}
+                  disabled={scanning}
+                  placeholder={t.plotIdPlaceholder}
+                  className="min-h-[38px] w-full rounded-lg border border-input bg-surface-low px-3 py-1.5 font-mono text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
+                />
+              </div>
+
+              <div className="space-y-2 text-xs text-muted-foreground">
+                <label className="flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={useWeather}
+                    onChange={(e) => onUseWeatherChange?.(e.target.checked)}
+                    disabled={scanning}
+                    className="h-4 w-4 accent-primary"
+                  />
+                  <CloudSun className="h-3.5 w-3.5 text-primary" strokeWidth={1.5} />
+                  <span className="text-foreground">{t.weatherToggleLabel}</span>
+                </label>
+
+                <div>
+                  <label
+                    className={`flex items-center gap-2 ${
+                      gradcamDisabled ? "cursor-not-allowed opacity-70" : "cursor-pointer"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={gradcamDisabled ? false : includeGradcam}
+                      onChange={(e) => onIncludeGradcamChange?.(e.target.checked)}
+                      disabled={scanning || gradcamDisabled}
+                      data-testid="gradcam-checkbox"
+                      className="h-4 w-4 accent-primary"
+                    />
+                    <Sparkles className="h-3.5 w-3.5 text-primary" strokeWidth={1.5} />
+                    <span className="text-foreground">{t.gradcamToggleLabel}</span>
+                  </label>
+                  {gradcamDisabled && (
+                    <p
+                      className="mt-0.5 pl-6 text-[11px] text-muted-foreground"
+                      data-testid="gradcam-disabled-reason"
+                    >
+                      {gradcamDisabledReason || t.gradcamOnnxDisabled}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
-        <div>
-          <label htmlFor="plot-id-input" className="mb-1 flex items-center gap-1 text-xs font-medium text-muted-foreground">
-            <MapPin className="h-3 w-3" /> {t.plotIdLabel}
-          </label>
-          <input
-            id="plot-id-input"
-            data-testid="plot-id-input"
-            type="text"
-            value={plotId}
-            onChange={(e) => onPlotIdChange?.(e.target.value)}
-            disabled={scanning}
-            placeholder={t.plotIdPlaceholder}
-            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-50"
-          />
-        </div>
+        <button
+          type="button"
+          onClick={onScan}
+          disabled={!canScan || scanning}
+          className="mt-4 inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground shadow-elegant hover:opacity-95 disabled:border disabled:border-border disabled:bg-surface-high disabled:text-muted-foreground disabled:shadow-none"
+        >
+          <ScanLine className={`h-4 w-4 ${scanning ? "animate-pulse" : ""}`} strokeWidth={1.5} />
+          {scanning ? t.scanning : t.scan}
+        </button>
       </div>
-
-      <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted-foreground">
-        <label className="inline-flex cursor-pointer items-center gap-1.5">
-          <input
-            type="checkbox"
-            checked={useWeather}
-            onChange={(e) => onUseWeatherChange?.(e.target.checked)}
-            disabled={scanning}
-            className="h-3.5 w-3.5 accent-primary"
-          />
-          <CloudSun className="h-3.5 w-3.5 text-primary" />
-          <span>{t.weatherToggleLabel}</span>
-        </label>
-        <label className="inline-flex cursor-pointer items-center gap-1.5">
-          <input
-            type="checkbox"
-            checked={includeGradcam}
-            onChange={(e) => onIncludeGradcamChange?.(e.target.checked)}
-            disabled={scanning}
-            className="h-3.5 w-3.5 accent-primary"
-          />
-          <Sparkles className="h-3.5 w-3.5 text-primary" />
-          <span>{t.gradcamToggleLabel}</span>
-        </label>
-      </div>
-
-      <button
-        type="button"
-        onClick={onScan}
-        disabled={!canScan || scanning}
-        className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-primary px-4 py-3.5 font-display text-base font-semibold text-primary-foreground shadow-elegant transition-opacity disabled:opacity-50"
-      >
-        <ScanLine className={`h-5 w-5 ${scanning ? "animate-pulse" : ""}`} />
-        {scanning ? t.scanning : t.scan}
-      </button>
     </section>
   );
 }

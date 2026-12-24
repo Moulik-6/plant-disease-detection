@@ -100,6 +100,7 @@ export interface Diagnosis {
   gradcamAvailable?: boolean | null;
   gradcamNote?: string | null;
   latencyMs: number;
+  inferenceLatencyMs?: number | null;
   top3: Differential[];
   gradcam: string | null; // image src
   severity?: SeverityInfo | null;
@@ -135,6 +136,11 @@ export interface HealthCalibration {
   source: string | null;
 }
 
+export interface LoadedModelInfo {
+  architecture: string;
+  path: string;
+}
+
 export interface HealthResponse {
   status: string;
   mode: string;
@@ -143,6 +149,7 @@ export interface HealthResponse {
   modelsLoaded: number;
   modelNames: string[];
   weights: number[];
+  loadedModels?: LoadedModelInfo[];
   calibration: HealthCalibration | null;
 }
 
@@ -160,6 +167,7 @@ export interface PredictOptions {
   lon?: number | null;
   lang?: string | null;
   gradcam?: boolean;
+  signal?: AbortSignal;
 }
 
 export interface FeedbackPayload {
@@ -184,9 +192,75 @@ export interface FeedbackResponse {
   queuedJsonl: boolean;
 }
 
+const RAW_API_BASE = import.meta.env["VITE_API_BASE_URL"] as string | undefined;
+
 export const API_BASE_URL: string = (
-  (import.meta.env["VITE_API_BASE_URL"] as string | undefined) ?? "http://localhost:8000"
-).replace(/\/$/, "");
+  RAW_API_BASE !== undefined ? RAW_API_BASE : "http://localhost:8000"
+)
+  .trim()
+  .replace(/\/$/, "");
+
+export class HttpStatusError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "HttpStatusError";
+  }
+}
+
+export function isAbortError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const name = (err as { name?: unknown }).name;
+  return name === "AbortError" || name === "TimeoutError";
+}
+
+export function isOfflineOrNetworkError(err: unknown): boolean {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
+  if (!err || err instanceof HttpStatusError || isAbortError(err)) return false;
+  if (err instanceof TypeError) return true;
+  if (err instanceof Error) {
+    return /failed to fetch|networkerror|load failed|timed out|offline|network/i.test(err.message);
+  }
+  return false;
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+  externalSignal?: AbortSignal,
+): Promise<Response> {
+  const controller = new AbortController();
+  let timedOut = false;
+  const onExternalAbort = () => controller.abort(externalSignal?.reason);
+
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort(externalSignal.reason);
+    } else {
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
+
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort(new DOMException(`Request timed out after ${timeoutMs}ms`, "TimeoutError"));
+  }, timeoutMs);
+
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (timedOut) {
+      throw new Error("Request timed out — check that the AgriScan backend is responsive.");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    externalSignal?.removeEventListener("abort", onExternalAbort);
+  }
+}
 
 type Raw = Record<string, unknown>;
 
@@ -372,6 +446,14 @@ function normalizeWeather(raw: unknown): WeatherInfo | null {
   };
 }
 
+export function getDisplayLatencyMs(d: Pick<Diagnosis, "inferenceLatencyMs" | "latencyMs">): number {
+  const inf = d.inferenceLatencyMs;
+  if (typeof inf === "number" && Number.isFinite(inf) && inf > 0) {
+    return Math.round(inf);
+  }
+  return Math.max(0, Math.round(d.latencyMs));
+}
+
 export function normalizeDiagnosis(r: Raw): Diagnosis {
   const confidence = pct(r["confidence"] ?? r["score"] ?? r["probability"]);
   const label = str(r["predicted_class"] ?? r["prediction"] ?? r["disease"] ?? r["label"], "Unknown");
@@ -451,6 +533,7 @@ export function normalizeDiagnosis(r: Raw): Diagnosis {
     gradcamAvailable,
     gradcamNote,
     latencyMs: Math.round(num(r["latency_ms"] ?? r["latency"] ?? r["inference_ms"] ?? r["inference_latency_ms"])),
+    inferenceLatencyMs: optNum(r["inference_latency_ms"] ?? r["inference_ms"]),
     top3,
     gradcam: imgSrc(r["gradcam"] ?? r["gradcam_image"] ?? r["heatmap"] ?? r["gradcam_url"]),
     severity: normalizeSeverity(r["severity"]),
@@ -472,12 +555,19 @@ export function normalizeDiagnosis(r: Raw): Diagnosis {
   };
 }
 
-export async function checkHealth(): Promise<HealthResponse | null> {
+export async function checkHealth(signal?: AbortSignal): Promise<HealthResponse | null> {
   try {
-    const res = await fetch(`${API_BASE_URL}/health`, { signal: AbortSignal.timeout(4000) });
+    const res = await fetchWithTimeout(`${API_BASE_URL}/health`, {}, 4000, signal);
     if (!res.ok) return null;
     const raw = (await res.json()) as Raw;
     const rawCal = raw["calibration"] && typeof raw["calibration"] === "object" ? (raw["calibration"] as Raw) : null;
+    const rawLoaded = Array.isArray(raw["loaded_models"]) ? (raw["loaded_models"] as Raw[]) : [];
+    const loadedModels: LoadedModelInfo[] = rawLoaded
+      .map((m) => ({
+        architecture: str(m["architecture"]).trim(),
+        path: str(m["path"]).trim(),
+      }))
+      .filter((m) => m.architecture.length > 0);
     return {
       status: str(raw["status"], "ok"),
       mode: str(raw["mode"], "ensemble"),
@@ -486,6 +576,7 @@ export async function checkHealth(): Promise<HealthResponse | null> {
       modelsLoaded: Math.round(num(raw["models_loaded"], 0)),
       modelNames: Array.isArray(raw["model_names"]) ? (raw["model_names"] as unknown[]).map((x) => str(x)).filter(Boolean) : [],
       weights: Array.isArray(raw["weights"]) ? (raw["weights"] as unknown[]).map((x) => num(x)) : [],
+      ...(loadedModels.length > 0 ? { loadedModels } : {}),
       calibration: rawCal
         ? {
             temperature: num(rawCal["temperature"], 0.822),
@@ -524,15 +615,15 @@ export async function predict(file: File, cropOrOpts?: string | null | PredictOp
   if (opts.lang && opts.lang.trim()) {
     fd.append("lang", opts.lang.trim());
   }
-  const res = await fetch(`${API_BASE_URL}/predict`, { method: "POST", body: fd });
-  if (!res.ok) throw new Error(`Scan failed (${res.status})`);
+  const res = await fetchWithTimeout(`${API_BASE_URL}/predict`, { method: "POST", body: fd }, 45000, opts.signal);
+  if (!res.ok) throw new HttpStatusError(res.status, `Scan failed (${res.status})`);
   return normalizeDiagnosis((await res.json()) as Raw);
 }
 
-export async function getHistory(plotId?: string | null): Promise<HistoryItem[]> {
+export async function getHistory(plotId?: string | null, signal?: AbortSignal): Promise<HistoryItem[]> {
   const qs = plotId && plotId.trim() ? `?plot_id=${encodeURIComponent(plotId.trim())}` : "";
-  const res = await fetch(`${API_BASE_URL}/history${qs}`);
-  if (!res.ok) throw new Error(`History failed (${res.status})`);
+  const res = await fetchWithTimeout(`${API_BASE_URL}/history${qs}`, {}, 10000, signal);
+  if (!res.ok) throw new HttpStatusError(res.status, `History failed (${res.status})`);
   const data = (await res.json()) as unknown;
   const list = Array.isArray(data) ? data : ((data as Raw)["history"] ?? (data as Raw)["items"] ?? []) as unknown[];
   return (list as Raw[]).map((h, i) => {
@@ -552,13 +643,13 @@ export async function getHistory(plotId?: string | null): Promise<HistoryItem[]>
   });
 }
 
-export async function clearHistory(): Promise<void> {
-  const res = await fetch(`${API_BASE_URL}/history`, { method: "DELETE" });
+export async function clearHistory(signal?: AbortSignal): Promise<void> {
+  const res = await fetchWithTimeout(`${API_BASE_URL}/history`, { method: "DELETE" }, 10000, signal);
   if (!res.ok) throw new Error(`Clear failed (${res.status})`);
 }
 
-export async function getClasses(): Promise<ClassItem[]> {
-  const res = await fetch(`${API_BASE_URL}/classes`);
+export async function getClasses(signal?: AbortSignal): Promise<ClassItem[]> {
+  const res = await fetchWithTimeout(`${API_BASE_URL}/classes`, {}, 10000, signal);
   if (!res.ok) throw new Error(`Classes failed (${res.status})`);
   const data = (await res.json()) as unknown;
   if (!Array.isArray(data)) return [];
@@ -570,19 +661,24 @@ export async function getClasses(): Promise<ClassItem[]> {
   }));
 }
 
-export async function submitFeedback(payload: FeedbackPayload): Promise<FeedbackResponse> {
-  const res = await fetch(`${API_BASE_URL}/feedback`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      request_id: payload.requestId ?? null,
-      predicted_class: payload.predictedClass,
-      is_correct: payload.isCorrect,
-      corrected_label: payload.correctedLabel ?? null,
-      notes: payload.notes ?? null,
-      plot_id: payload.plotId ?? null,
-    }),
-  });
+export async function submitFeedback(payload: FeedbackPayload, signal?: AbortSignal): Promise<FeedbackResponse> {
+  const res = await fetchWithTimeout(
+    `${API_BASE_URL}/feedback`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        request_id: payload.requestId ?? null,
+        predicted_class: payload.predictedClass,
+        is_correct: payload.isCorrect,
+        corrected_label: payload.correctedLabel ?? null,
+        notes: payload.notes ?? null,
+        plot_id: payload.plotId ?? null,
+      }),
+    },
+    10000,
+    signal,
+  );
   if (!res.ok) throw new Error(`Feedback failed (${res.status})`);
   const r = (await res.json()) as Raw;
   return {

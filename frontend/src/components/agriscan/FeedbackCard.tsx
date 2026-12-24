@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Edit3, MessageSquarePlus, Send } from "lucide-react";
+
 import {
   getClasses,
   submitFeedback,
@@ -23,6 +24,7 @@ export function FeedbackCard({ t, d, plotId, demo = false }: Props) {
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState<boolean | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   const predictedClass =
     d.predictedClass ||
@@ -35,12 +37,17 @@ export function FeedbackCard({ t, d, plotId, demo = false }: Props) {
     setNotes("");
     setSubmitted(null);
     setErr(null);
+    return () => {
+      abortRef.current?.abort();
+    };
   }, [d.requestId, predictedClass]);
 
   const ensureClasses = async () => {
     if (classes.length > 0 || demo) return;
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
     try {
-      const list = await getClasses();
+      const list = await getClasses(ctrl.signal);
       setClasses(list);
       if (!correctedLabel && list.length > 0) {
         setCorrectedLabel(list[0]!.className);
@@ -61,18 +68,24 @@ export function FeedbackCard({ t, d, plotId, demo = false }: Props) {
   const classOptions = classes.length > 0 ? classes : fallbackOptions;
 
   const send = async (isCorrect: boolean) => {
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
     setSubmitting(true);
     setErr(null);
     try {
       if (!demo) {
-        await submitFeedback({
-          requestId: d.requestId ?? null,
-          predictedClass,
-          isCorrect,
-          correctedLabel: isCorrect ? null : correctedLabel || null,
-          notes: notes.trim() || null,
-          plotId: plotId?.trim() || null,
-        });
+        await submitFeedback(
+          {
+            requestId: d.requestId ?? null,
+            predictedClass,
+            isCorrect,
+            correctedLabel: isCorrect ? null : correctedLabel || null,
+            notes: notes.trim() || null,
+            plotId: plotId?.trim() || null,
+          },
+          ctrl.signal,
+        );
       }
       setSubmitted(isCorrect);
       setOpenCorrect(false);
@@ -85,24 +98,24 @@ export function FeedbackCard({ t, d, plotId, demo = false }: Props) {
 
   return (
     <section
-      className="rounded-2xl border border-border bg-card p-5 shadow-card"
+      className="rounded-xl border border-border bg-card p-5 shadow-card"
       data-testid="feedback-card"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="flex items-center gap-2 font-display text-sm font-semibold">
-            <MessageSquarePlus className="h-4 w-4 text-primary" />
+          <p className="flex items-center gap-2 font-display text-2xl tracking-tight text-foreground">
+            <MessageSquarePlus className="h-4 w-4 text-primary" strokeWidth={1.5} />
             {t.feedbackTitle}
           </p>
-          <p className="mt-0.5 text-xs text-muted-foreground">{t.feedbackSubtitle}</p>
+          <p className="mt-0.5 text-xs leading-normal text-muted-foreground">{t.feedbackSubtitle}</p>
         </div>
 
         {submitted !== null ? (
           <span
-            className="inline-flex items-center gap-1.5 rounded-full bg-success/15 px-3 py-1 text-xs font-semibold text-success"
+            className="inline-flex items-center gap-1.5 rounded border border-status-confident/35 bg-status-confident-surface px-3 py-1 text-xs font-semibold text-status-confident-ink"
             data-testid="feedback-recorded"
           >
-            <CheckCircle2 className="h-3.5 w-3.5" />
+            <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.5} />
             {t.feedbackSubmitted}
           </span>
         ) : (
@@ -111,9 +124,9 @@ export function FeedbackCard({ t, d, plotId, demo = false }: Props) {
               type="button"
               disabled={submitting}
               onClick={() => void send(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-success/40 bg-success/10 px-3 py-1.5 text-xs font-semibold text-success hover:bg-success/20 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-md border border-status-confident/40 bg-status-confident-surface px-3 py-1.5 text-xs font-semibold leading-normal text-status-confident-ink transition-opacity hover:opacity-90 disabled:opacity-50"
             >
-              <CheckCircle2 className="h-3.5 w-3.5" />
+              <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.5} />
               {t.feedbackCorrectBtn}
             </button>
             <button
@@ -123,9 +136,9 @@ export function FeedbackCard({ t, d, plotId, demo = false }: Props) {
                 setOpenCorrect((o) => !o);
                 void ensureClasses();
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-accent disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-low px-3 py-1.5 text-xs font-semibold leading-normal text-foreground hover:bg-accent disabled:opacity-50"
             >
-              <Edit3 className="h-3.5 w-3.5" />
+              <Edit3 className="h-3.5 w-3.5 text-primary" strokeWidth={1.5} />
               {t.feedbackWrongBtn}
             </button>
           </div>
@@ -142,14 +155,17 @@ export function FeedbackCard({ t, d, plotId, demo = false }: Props) {
         >
           {classOptions.length > 0 && (
             <div>
-              <label htmlFor="feedback-class-select" className="mb-1 block text-xs font-medium text-muted-foreground">
+              <label
+                htmlFor="feedback-class-select"
+                className="mb-1 block text-xs font-medium text-muted-foreground"
+              >
                 {t.feedbackSelectLabel}
               </label>
               <select
                 id="feedback-class-select"
                 value={correctedLabel}
                 onChange={(e) => setCorrectedLabel(e.target.value)}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+                className="w-full rounded-lg border border-input bg-surface-low px-3 py-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring"
               >
                 <option value="">—</option>
                 {classOptions.map((item) => (
@@ -165,20 +181,20 @@ export function FeedbackCard({ t, d, plotId, demo = false }: Props) {
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder={t.feedbackNotesPlaceholder}
-            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+            className="w-full rounded-lg border border-input bg-surface-low px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
           />
           <button
             type="submit"
             disabled={submitting}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-elegant disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-elegant disabled:opacity-50"
           >
-            <Send className="h-3.5 w-3.5" />
+            <Send className="h-3.5 w-3.5" strokeWidth={1.5} />
             {t.feedbackSubmit}
           </button>
         </form>
       )}
 
-      {err && <p className="mt-2 text-xs text-destructive">{err}</p>}
+      {err && <p className="mt-2 text-xs text-status-ood-ink">{err}</p>}
     </section>
   );
 }

@@ -1,6 +1,6 @@
 # Project State
 
-> Updated: 2026-12-22 | Branch: `main` (post-`5d8a3c2`, Stage B4 local integration) | S3: `s3://plantdoc-checkpoints-results-2026`
+> Updated: 2026-12-24 | Branch: `main` (post-`5d8a3c2`, Stage B4 + Phase 5A/5B PWA UI) | S3: `s3://plantdoc-checkpoints-results-2026`
 
 ## Current Architecture & App Stack
 - **Backend (`app/`)**: Python 3.12 (`.venv`), FastAPI `0.165.0` + Pydantic v2 (`app/main.py`, `app/pipeline.py`, `app/settings.py`, `app/predictor.py`, `app/ood.py`), SQLite (`app/db.py`), ONNX Runtime `1.32.0` (`torch` lazy-imported so pure-ONNX CPU serving runs with zero PyTorch DLL dependency).
@@ -10,7 +10,7 @@
   - **ORT CPU Threading**: `ORT_SEQUENTIAL`, `ORT_ENABLE_ALL`, `session.intra_op.allow_spinning=0`, `ort_intra_op_num_threads=4`, `ort_inter_op_num_threads=1`.
   - **Grad-CAM in ONNX-only mode**: `include_gradcam=true` without local `.pth` checkpoints gracefully returns `gradcam_image=None`, `gradcam_available=false`, and `gradcam_note`.
 - **5-Stage `app/` Pipeline**: `quality_gate` -> `plant_gate` -> `predictor` (`102` classes / `27` crops, optional `crop` filter + ambiguity guardrail) -> `severity` (heuristic HSV/ExG proxy) -> `advisory` (102-class active-ingredient IPM cards in `en`/`te`/`hi` via `ipm_cards*.yaml`) + Open-Meteo `weather` + `plot_id` history / `POST /feedback`.
-- **Frontend (`frontend/`)**: React 19 + TypeScript + TanStack Start SPA (`dist/client/index.html`) + Vite 8 + Tailwind CSS v4, localized `en`/`te`/`hi` across all 27 crops and 58 conditions in `frontend/src/lib/i18n.ts`, dynamic `/classes` crop dropdown sync (`CROPS` fallback), and Neg-Entropy OOD diagnostics.
+- **Frontend (`frontend/`)**: React 19 + TypeScript + TanStack Start SPA (`dist/client/index.html`) + Vite 8 + Tailwind CSS v4 + `motion` + `lucide-react` + lazy `@xyflow/react` / `@paper-design/shaders-react`, Phase 5A 2-hue **Daylight Field** (`#FFFFFF` / `#F4F6F5` / `#111A15` / `#0B4F9C`) & **Calm Carbon** (`#0B0E11` / `#13181D` / `#F1F5F9` / `#4F9CF9`) theme with unified `Anek` (`Latin`/`Telugu`/`Devanagari`) typography, camera-first mobile workflow + auto-collapsed capture bar + top-of-verdict TTS, client-side JPEG compression (`src/lib/image-compress.ts`), honest ONNX Grad-CAM disablement, monochrome DAG inside `"How the AI works"` drawer (`fitView({ padding: 0.14 })` + vertical 5-step mobile trace), split Cultural vs Organic IPM counts + safety-first warning above chemicals, Phase 5B installable PWA (`public/manifest.webmanifest`, `public/sw.js`, `icon-192.png`/`icon-512.png`, prod-only client SW registration) + IndexedDB offline history/advisory mirror & capture sync queue (`src/lib/offline-store.ts`), and localized `en`/`te`/`hi` in `frontend/src/lib/i18n.ts`.
 
 ## Verified Ground-Truth Metrics (`results/*.json`)
 - **Manifest v3 (`results/manifest_v3_audit.json`, `data/manifest_v3.csv`)**: `93,310` rows across `102` classes (`field_train=22,686`, `field_val=3,559`, `field_test=4,697`, `pv_train=37,898`, `pv_val=8,106`, `pv_test=8,301`, `other_pool=8,063`), `all_assertions_passed: true`.
@@ -18,7 +18,7 @@
 - **Stage B3 ONNX Parity (`results/v3_onnx_parity.json`, `n=4,697`, `479.58 MB`)**: ORT Top-1 **`86.46%`** (`-0.60 pp` vs PT `87.06%`), Macro-F1 **`0.8342`**, agreement **`96.53%`** (EffNetV2-S FP32 `94.41 ms`, DINOv2 INT8 `597.09 ms`, BioCLIP 2 INT8 `562.98 ms`).
 - **Stage B4 & CI / Codebase Sweep Verification**:
   - `app/settings.py`, `scripts/audit_production.py`, `Dockerfile`, `.github/workflows/ci_docker_paper.yml` (`102` classes), `.env.example`, `pyproject.toml`, `app/schemas.py`, and all active docs updated cleanly for v3 ONNX serving + legacy v2 test compatibility.
-  - `.\.venv\Scripts\python.exe -m ruff check .` (`0` errors), `ml/configs/` + `ml/legacy/` AST path check (`37/37` exist), `frontend/` (`tsc --noEmit` exit `0`, `12/12` Vitest, `vite build` SPA OK), and `22/22` torch-free/ONNX pytest tests passed (note: Windows Application Control on this host blocks `torch._C`, so PyTorch-dependent test modules cannot run locally).
+  - `.\.venv\Scripts\python.exe -m ruff check .` (`0` errors), `ml/configs/` + `ml/legacy/` AST path check (`37/37` exist), `frontend/` Phase 5A/5B (`tsc --noEmit` exit `0`, `eslint` `0` errors, `22/22` Vitest across 4 files including `offline-pwa.test.tsx`, `vite build` SPA + SSR + prerender `/` OK with `index-B252mFCD.js` `185.29 kB` gzip + `manifest.webmanifest`/`sw.js`/`icon-192.png`/`icon-512.png`), and `22/22` torch-free/ONNX pytest tests passed (note: Windows Application Control on this host blocks `torch._C`, so PyTorch-dependent test modules cannot run locally).
 
 ## Pending Items
 1. Commit & push the Stage B4 + CI fixes + doc sweep changes when ready to verify green Linux CI across all PyTorch & Docker smoke suites.
