@@ -245,6 +245,15 @@ export function ResultCard({
         </div>
       </div>
 
+      {!!d.votes?.length && (
+        <details className="border-t border-border p-4 text-sm">
+          <summary className="cursor-pointer font-semibold">{t.matching} · {d.votes.filter(v => v.agrees).length}/{d.votes.length}</summary>
+          {d.votes.map((v,i) => <div className="mt-2 flex flex-wrap justify-between gap-2" key={i}>
+            <span className="break-all">{v.model}</span>
+            <strong>{localizeCropName(v.crop,t.lang)} · {localizeConditionName(v.condition,t.lang)}</strong>
+          </div>)}
+        </details>
+      )}
       {(sev || wx) && (
         <div
           className={`grid gap-3 border-t border-border-hairline bg-surface-low p-4 ${
@@ -281,6 +290,17 @@ export function ResultCard({
               <p className="mt-2 text-xs leading-snug text-muted-foreground">
                 {sev.note ? translateStandardText(sev.note, t.lang).text : t.severityHintPlain}
               </p>
+              {sev.experimental && <details className="mt-3 border-t border-border pt-3 text-sm">
+                <summary className="cursor-pointer font-semibold">{t.spotMap}</summary>
+                <figure className="mt-3 flex flex-wrap items-center gap-4">
+                  <img src={sev.experimental.mask} width="160" height="160" alt={t.spotMap} className="max-w-full rounded-lg"/>
+                  <figcaption className="min-w-36 flex-1">
+                    <p>{t.spotMap} · {sev.experimental.area}%</p>
+                    <p>{t.colorEstimate} · {sev.experimental.baseline}%</p>
+                    <p className="mt-2 text-xs text-muted-foreground">{t.spotHint}</p>
+                  </figcaption>
+                </figure>
+              </details>}
             </div>
           )}
 

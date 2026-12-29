@@ -18,9 +18,32 @@ interface Props {
   onFilterPlot?: (plotId: string) => void;
 }
 
+export function groupTrends(items: HistoryItem[]) {
+  const groups = new Map<string, HistoryItem[]>();
+  for (const item of items) {
+    if (!item.plotId || !item.crop || !item.disease || item.tier === "not_recognised" ||
+        item.affectedAreaPct == null || !Number.isFinite(item.affectedAreaPct)) continue;
+    const key = JSON.stringify([item.plotId, item.crop, item.disease]);
+    const group = groups.get(key) ?? [];
+    group.push(item);
+    groups.set(key, group);
+  }
+  return [...groups.entries()].filter(([, rows]) => rows.length >= 2);
+}
+
+export function PlotTrends({items,t}:{items: HistoryItem[];t:T}) {
+  return <div className="space-y-2">
+    <p className="text-xs text-muted-foreground">{t.estimateNote}</p>
+    {groupTrends(items).map(([key,rows]) => {
+      const first = rows[0]!;
+      return <SeveritySparkline key={key} items={rows} title={[first.plotId,localizeCropName(first.crop,t.lang),localizeConditionName(first.disease,t.lang)].join(" · ")} />;
+    })}
+  </div>;
+}
+
 export function SeveritySparkline({ items, title }: { items: HistoryItem[]; title: string }) {
   const pts = [...items]
-    .reverse()
+    .sort((a,b) => Date.parse(a.timestamp) - Date.parse(b.timestamp))
     .map((x) => x.affectedAreaPct)
     .filter((v): v is number => typeof v === "number" && Number.isFinite(v));
 
@@ -118,7 +141,7 @@ export function HistoryDrawer({
 
         <div className="-mx-2 mt-2 flex-1 overflow-y-auto px-2">
           {!loading && !error && items.length > 0 && (
-            <SeveritySparkline items={items} title={t.plotTimelineTitle} />
+            <PlotTrends items={items} t={t} />
           )}
 
           {loading ? (

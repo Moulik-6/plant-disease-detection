@@ -4,7 +4,28 @@ Unit tests for SQLite history, severity persistence, and safe schema migrations 
 
 import sqlite3
 
+import pytest
+
 from app.db import get_history, init_db, save_prediction
+
+
+def test_history_connections_close_immediately(tmp_path, monkeypatch):
+    connections = []
+    connect = sqlite3.connect
+
+    def track(*args, **kwargs):
+        connection = connect(*args, **kwargs)
+        connections.append(connection)
+        return connection
+
+    monkeypatch.setattr(sqlite3, "connect", track)
+    path = str(tmp_path / "history.db")
+    init_db(path)
+    assert get_history(path) == []
+    assert connections
+    for connection in connections:
+        with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+            connection.execute("SELECT 1")
 
 
 def test_init_db_migrates_legacy_history_table_and_persists_severity(tmp_path):

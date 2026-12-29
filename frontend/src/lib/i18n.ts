@@ -3,6 +3,18 @@ import type { Diagnosis } from "./agriscan-api";
 export type Lang = "en" | "te" | "hi";
 
 const en = {
+  matching: "Models matching the final prediction", spotMap: "Experimental spot map", spotHint: "Amber marks possible spots within the green leaf region. Trained with simulated spots. Not validated on real symptoms or used for advice.", colorEstimate: "Colour estimate",
+  plotRequired: "Plot ID", farms: "My plots", farmName: "Farm", planted: "Planting date", savePlot: "Save plot", removePlot: "Forget plot",
+  localPlots: "Saved in this browser. Forgetting a plot keeps its scans.", plotError: "Choose a unique plot ID and check browser storage.",
+  report: "Print or save PDF", research: "Research results", sample: "field photos", accuracy: "Top-1 accuracy",
+  estimateNote: "Estimated affected leaf area. Compare similar photos of the same plant only. Separate trends require a plot, crop and condition.",
+  latestScans: "Filtered scan report", confidenceScore: "Confidence", areaEstimate: "Estimated area", scanDate: "Scan date",
+  scanError: "Scan failed",
+  scanHint: "Check your connection and try again.",
+  historyError: "Could not load history",
+  clearError: "Could not clear history",
+  syncError: "Could not sync saved photos",
+  mobileViews: "Mobile views",
   lang: "en" as Lang,
   tagline: "Leaf disease diagnosis",
   online: "Backend online",
@@ -208,6 +220,18 @@ const en = {
 type Dict = typeof en;
 
 const te: Dict = {
+  matching: "తుది అంచనాతో ఏకీభవించిన నమూనాలు", spotMap: "ప్రయోగాత్మక మచ్చల పటం", spotHint: "ఆకుపచ్చ ఆకు భాగంలో పసుపు రంగు సాధ్యమైన మచ్చలను చూపుతుంది. కృత్రిమ మచ్చలతో శిక్షణ ఇచ్చాం. నిజమైన లక్షణాలపై ధృవీకరించలేదు. సలహాకు ఉపయోగించము.", colorEstimate: "రంగు ఆధారిత అంచనా",
+  plotRequired: "పొలం ఐడీ", farms: "నా పొలాలు", farmName: "వ్యవసాయ క్షేత్రం", planted: "నాటిన తేదీ", savePlot: "పొలం సేవ్ చేయండి", removePlot: "పొలాన్ని తొలగించండి",
+  localPlots: "ఈ బ్రౌజర్‌లో సేవ్ అవుతాయి. పొలాన్ని తొలగించినా స్కాన్లు ఉంటాయి.", plotError: "వేరే పొలం ఐడీ ఎంచుకోండి, బ్రౌజర్ నిల్వ తనిఖీ చేయండి.",
+  report: "ముద్రించండి లేదా PDF సేవ్ చేయండి", research: "పరిశోధన ఫలితాలు", sample: "క్షేత్ర చిత్రాలు", accuracy: "టాప్-1 ఖచ్చితత్వం",
+  estimateNote: "ప్రభావిత ఆకు భాగం అంచనా. ఒకే మొక్కకు చెందిన సారూప్య చిత్రాలను మాత్రమే పోల్చండి. ప్రతి పొలం, పంట, పరిస్థితికి వేర్వేరు గ్రాఫ్‌లు.",
+  latestScans: "ఎంచుకున్న స్కాన్ల నివేదిక", confidenceScore: "నమ్మకం", areaEstimate: "అంచనా విస్తీర్ణం", scanDate: "స్కాన్ తేదీ",
+  scanError: "స్కాన్ విఫలమైంది",
+  scanHint: "కనెక్షన్ తనిఖీ చేసి మళ్లీ ప్రయత్నించండి.",
+  historyError: "చరిత్రను లోడ్ చేయలేకపోయాము",
+  clearError: "చరిత్రను తొలగించలేకపోయాము",
+  syncError: "సేవ్ చేసిన ఫోటోలను సమకాలీకరించలేకపోయాము",
+  mobileViews: "మొబైల్ వీక్షణలు",
   lang: "te",
   tagline: "ఆకు వ్యాధి నిర్ధారణ",
   online: "సర్వర్ ఆన్‌లైన్",
@@ -411,6 +435,18 @@ const te: Dict = {
 };
 
 const hi: Dict = {
+  matching: "अंतिम अनुमान से सहमत मॉडल", spotMap: "प्रायोगिक धब्बा मानचित्र", spotHint: "हरे पत्ते पर पीला रंग संभावित धब्बे दिखाता है। प्रशिक्षण में कृत्रिम धब्बे थे। वास्तविक लक्षणों पर पुष्टि बाकी है। सलाह में इसका उपयोग नहीं होता।", colorEstimate: "रंग आधारित अनुमान",
+  plotRequired: "खेत आईडी", farms: "मेरे खेत", farmName: "फ़ार्म", planted: "रोपण की तारीख", savePlot: "खेत सहेजें", removePlot: "खेत हटाएँ",
+  localPlots: "इस ब्राउज़र में सहेजा गया। खेत हटाने पर स्कैन बने रहेंगे।", plotError: "अलग खेत आईडी चुनें और ब्राउज़र स्टोरेज जाँचें।",
+  report: "प्रिंट करें या PDF सहेजें", research: "शोध के परिणाम", sample: "खेत की तस्वीरें", accuracy: "टॉप-1 सटीकता",
+  estimateNote: "प्रभावित पत्ती क्षेत्र का अनुमान। केवल उसी पौधे की समान तस्वीरों की तुलना करें। खेत, फसल और स्थिति के अनुसार अलग ग्राफ़ हैं।",
+  latestScans: "चुने हुए स्कैन की रिपोर्ट", confidenceScore: "विश्वास", areaEstimate: "अनुमानित क्षेत्र", scanDate: "स्कैन की तारीख",
+  scanError: "स्कैन विफल रहा",
+  scanHint: "कनेक्शन जाँचें और फिर से कोशिश करें।",
+  historyError: "इतिहास लोड नहीं हुआ",
+  clearError: "इतिहास मिटाया नहीं जा सका",
+  syncError: "सहेजी गई फ़ोटो सिंक नहीं हो सकीं",
+  mobileViews: "मोबाइल दृश्य",
   lang: "hi",
   tagline: "पत्ती रोग निदान",
   online: "सर्वर ऑनलाइन",

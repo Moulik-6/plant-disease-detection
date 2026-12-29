@@ -957,7 +957,8 @@ class PlantDiseasePredictor:
         )
 
     def _run_onnx_ensemble(
-        self, image_or_tensor: Union[Image.Image, torch.Tensor, np.ndarray]
+        self, image_or_tensor: Union[Image.Image, torch.Tensor, np.ndarray],
+        audit: Optional[List] = None,
     ) -> Tuple[np.ndarray, float, float, Optional[float]]:
         """Runs ONNX inference and returns (scaled_logits, energy_score, neg_entropy_score, vim_react_score)."""
         if not self.onnx_sessions:
@@ -1024,6 +1025,8 @@ class PlantDiseasePredictor:
                 if use_features and feats is not None:
                     feats = 0.5 * (feats + outs_flip[1].astype(np.float64))
 
+            if audit is not None:
+                audit.append((arch, logits.reshape(-1)))
             member_probs = self._numpy_softmax(logits)
             prob_term = weight * member_probs
             logit_term = weight * logits
@@ -1163,10 +1166,11 @@ class PlantDiseasePredictor:
         t0 = time.perf_counter()
         crop_filter = self._resolve_crop_filter(crop)
 
+        members = []
         vim_react_score: Optional[float] = None
         if self.backend == "onnx":
             scaled_logits, energy_score, neg_entropy_score, vim_react_score = self._run_onnx_ensemble(
-                pil_image
+                pil_image, audit=members
             )
         else:
             tensor, _ = self.preprocess_image(pil_image)
@@ -1275,7 +1279,15 @@ class PlantDiseasePredictor:
 
         caution = str(self.raw_config.get("caution_text", DEFAULT_CAUTION_TEXT))
 
+        votes = []
+        if status in ("confident", "uncertain"):
+            for name, logits in members:
+                scores = np.where(crop_mask, logits, -np.inf) if crop_filter is not None else logits
+                choice = int(np.argmax(scores))
+                crop_name, disease, _ = parse_label(self.idx_to_class[choice])
+                votes.append(dict(model=name, crop=crop_name, condition=disease, agrees=choice == pred_idx))
         return {
+            "model_votes": votes,
             "predicted_class": pred_class,
             "crop": pred_crop,
             "condition": condition,

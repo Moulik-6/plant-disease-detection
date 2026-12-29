@@ -1,0 +1,207 @@
+{
+  "n": 20,
+  "correct": 17,
+  "median_seconds": 5.2524999999999995,
+  "cases": [
+    {
+      "group": "v3_a75b8f527b9c",
+      "expected": "Cotton___Bacterial_blight",
+      "prediction": "Cotton___Bacterial_blight",
+      "status": "confident",
+      "correct": true,
+      "votes": 3,
+      "mask": true,
+      "seconds": 5.406
+    },
+    {
+      "group": "v3_76f45c622bc9",
+      "expected": "Cotton___Curl_virus",
+      "prediction": "Cotton___Curl_virus",
+      "status": "confident",
+      "correct": true,
+      "votes": 3,
+      "mask": true,
+      "seconds": 4.775
+    },
+    {
+      "group": "v3_f097b7390f94",
+      "expected": "Cotton___Herbicide_growth_damage",
+      "prediction": "Cotton___Herbicide_growth_damage",
+      "status": "confident",
+      "correct": true,
+      "votes": 3,
+      "mask": true,
+      "seconds": 4.774
+    },
+    {
+      "group": "v3_3093995a5d78",
+      "expected": "Cotton___Leaf_hopper_jassids",
+      "prediction": "Cotton___Leaf_hopper_jassids",
+      "status": "confident",
+      "correct": true,
+      "votes": 3,
+      "mask": true,
+      "seconds": 4.866
+    },
+    {
+      "group": "v3_aaf456d0a973",
+      "expected": "Mango___Anthracnose",
+      "prediction": "Mango___Anthracnose",
+      "status": "uncertain",
+      "correct": true,
+      "votes": 2,
+      "mask": true,
+      "seconds": 5.669
+    },
+    {
+      "group": "v3_0bffa6715aee",
+      "expected": "Mango___Bacterial_canker",
+      "prediction": "Mango___Sooty_mould",
+      "status": "uncertain",
+      "correct": false,
+      "votes": 2,
+      "mask": true,
+      "seconds": 5.507
+    },
+    {
+      "group": "v3_b7a4c0266182",
+      "expected": "Mango___Gall_midge",
+      "prediction": "Mango___Gall_midge",
+      "status": "confident",
+      "correct": true,
+      "votes": 3,
+      "mask": true,
+      "seconds": 5.719
+    },
+    {
+      "group": "v3_31c9f378f482",
+      "expected": "Mango___Powdery_mildew",
+      "prediction": "Mango___Sooty_mould",
+      "status": "confident",
+      "correct": false,
+      "votes": 3,
+      "mask": true,
+      "seconds": 5.755
+    },
+    {
+      "group": "v3_5cf1c936bef6",
+      "expected": "Rice___Brown_spot",
+      "prediction": "Rice___Brown_spot",
+      "status": "confident",
+      "correct": true,
+      "votes": 3,
+      "mask": true,
+      "seconds": 5.038
+    },
+    {
+      "group": "v3_395fadc7f56e",
+      "expected": "Rice___Leaf_blast",
+      "prediction": "Rice___Leaf_blast",
+      "status": "confident",
+      "correct": true,
+      "votes": 3,
+      "mask": true,
+      "seconds": 5.099
+    },
+    {
+      "group": "v3_81b9026e5000",
+      "expected": "Rice___Sheath_blight",
+      "prediction": "Rice___Sheath_blight",
+      "status": "confident",
+      "correct": true,
+      "votes": 3,
+      "mask": true,
+      "seconds": 8.224
+    },
+    {
+      "group": "v3_efb9a727cc81",
+      "expected": "Rice___healthy",
+      "prediction": "Rice___healthy",
+      "status": "confident",
+      "correct": true,
+      "votes": 3,
+      "mask": false,
+      "seconds": 7.213
+    },
+    {
+      "group": "v3_ef7674535ad1",
+      "expected": "Sugarcane___Mosaic",
+      "prediction": "Sugarcane___Mosaic",
+      "status": "confident",
+      "correct": true,
+      "votes": 3,
+      "mask": true,
+      "seconds": 5.785
+    },
+    {
+      "group": "v3_ffebe2b7c4f0",
+      "expected": "Sugarcane___Red_rot",
+      "prediction": "Sugarcane___Red_rot",
+      "status": "confident",
+      "correct": true,
+      "votes": 3,
+      "mask": true,
+      "seconds": 4.959
+    },
+    {
+      "group": "v3_e98fecacdc04",
+      "expected": "Sugarcane___Rust",
+      "prediction": "Sugarcane___Rust",
+      "status": "confident",
+      "correct": true,
+      "votes": 2,
+      "mask": true,
+      "seconds": 4.957
+    },
+    {
+      "group": "v3_8f8eebc01090",
+      "expected": "Sugarcane___Yellow_leaf",
+      "prediction": "Sugarcane___Yellow_leaf",
+      "status": "confident",
+      "correct": true,
+      "votes": 3,
+      "mask": true,
+      "seconds": 5.568
+    },
+    {
+      "group": "v3_8f99b222f678",
+      "expected": "Wheat___Leaf_rust",
+      "prediction": "Wheat___Leaf_rust",
+      "status": "confident",
+      "correct": true,
+      "votes": 3,
+      "mask": true,
+      "seconds": 4.896
+    },
+    {
+      "group": "v3_2583bfdc2a42",
+      "expected": "Wheat___Loose_smut",
+      "prediction": "Wheat___Loose_smut",
+      "status": "confident",
+      "correct": true,
+      "votes": 2,
+      "mask": true,
+      "seconds": 4.631
+    },
+    {
+      "group": "v3_77446b2e47ff",
+      "expected": "Wheat___Septoria_blotch",
+      "prediction": "Not_a_plant",
+      "status": "not_a_plant",
+      "correct": false,
+      "votes": null,
+      "mask": false,
+      "seconds": 0.115
+    },
+    {
+      "group": "v3_80305be1e1b2",
+      "expected": "Wheat___Stripe_rust",
+      "prediction": "Wheat___Stripe_rust",
+      "status": "confident",
+      "correct": true,
+      "votes": 3,
+      "mask": true,
+      "seconds": 7.478
+    }
+  ]
+}

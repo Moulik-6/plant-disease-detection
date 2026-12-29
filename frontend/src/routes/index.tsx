@@ -1,3 +1,4 @@
+import { PlotBook, Research } from "@/components/agriscan/PlotBook";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   Camera,
@@ -201,13 +202,13 @@ export function Index() {
           `${t.syncSuccessToast}: ${latest.diagnosis.crop} — ${latest.diagnosis.disease}`,
         );
       } else if (outcome.lastError) {
-        toast.error(outcome.lastError);
+        toast.error(t.syncError);
       }
     } finally {
       syncingQueueRef.current = false;
       setSyncingQueue(false);
     }
-  }, [t.syncSuccessToast]);
+  }, [t.syncSuccessToast, t.syncError]);
 
   useEffect(() => {
     let alive = true;
@@ -398,8 +399,8 @@ export function Index() {
         setStatus("offline");
         return;
       }
-      toast.error(e instanceof Error ? e.message : "Scan failed", {
-        description: "Check that the backend is running, or turn on Demo mode.",
+      toast.error(t.scanError, {
+        description: t.scanHint,
       });
     } finally {
       if (predictAbortRef.current === ctrl) {
@@ -452,7 +453,7 @@ export function Index() {
           setHistoryOfflineCached(true);
           setHistError(null);
         } else {
-          setHistError(e instanceof Error ? e.message : "Could not load history");
+          setHistError(t.historyError);
         }
       } finally {
         if (historyAbortRef.current === ctrl) {
@@ -460,7 +461,7 @@ export function Index() {
         }
       }
     },
-    [demo],
+    [demo, t.historyError],
   );
 
   const openHistory = () => {
@@ -489,8 +490,8 @@ export function Index() {
       setHistory([]);
       setHistoryOfflineCached(false);
       toast.success(t.clear);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Clear failed");
+    } catch {
+      toast.error(t.clearError);
     }
   };
 
@@ -581,9 +582,11 @@ export function Index() {
           </div>
         )}
 
+        <Research t={t} />
         {activeView === "history" ? (
           <Suspense fallback={<div className="skeleton-shimmer h-64 rounded-xl border border-border-hairline" />}>
             <LazyFieldHistoryView
+              demo={demo}
               t={t}
               items={history}
               loading={histLoading}
@@ -596,6 +599,12 @@ export function Index() {
           </Suspense>
         ) : (
           <div className="space-y-5">
+            {!demo && !scanning && <PlotBook t={t} current={plotId} crops={availableCrops} select={(id, selectedCrop) => {
+              setPlotId(id);
+              setCrop(selectedCrop);
+              setResult(null);
+              setCaptureExpanded(true);
+            }} />}
             {!mobileCollapsedCapture && (
               <div className="border-b border-border-hairline pb-3">
                 <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
@@ -742,9 +751,9 @@ export function Index() {
 
       {/* Sticky mobile bottom navigation (>= 48px touch targets) */}
       <nav
-        aria-label="Mobile views"
+        aria-label={t.mobileViews}
         data-testid="mobile-bottom-nav"
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-2 border-t border-border-hairline bg-background sm:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 pb-[env(safe-area-inset-bottom)] grid grid-cols-2 border-t border-border-hairline bg-background sm:hidden"
       >
         <button
           type="button"

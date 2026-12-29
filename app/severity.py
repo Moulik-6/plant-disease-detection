@@ -14,6 +14,7 @@ import numpy as np
 from PIL import Image, ImageOps
 
 from app.plant_gate import _normalized_excess_green, _rgb_to_hsv
+from app.segmentation import preview
 
 _ANALYSIS_SIZE = 160
 _PROXY_NOTE = (
@@ -34,6 +35,7 @@ class SeverityResult:
     affected_area_pct: Optional[float]
     method: str
     note: str
+    experimental: Optional[dict] = None
 
 
 def _fill_leaf_interior(green_mask: np.ndarray) -> np.ndarray:
@@ -84,6 +86,43 @@ def _pct_to_tier(affected_pct: float) -> str:
     return "severe"
 
 
+def color_masks(rgb: np.ndarray):
+    hue_deg, sat, val = _rgb_to_hsv(rgb)
+    exg = _normalized_excess_green(rgb)
+
+    # Healthy-to-olive green foliage mask
+    green_foliage = (
+        (hue_deg >= 58.0) & (hue_deg <= 165.0) & (sat >= 0.15) & (val >= 0.12)
+    ) | ((exg >= 0.08) & (sat >= 0.12) & (val >= 0.06))
+
+    # Yellow/chlorotic foliage margin often remains along diseased leaf edges
+    chlorotic_foliage = (
+        (hue_deg >= 32.0) & (hue_deg < 58.0) & (sat >= 0.18) & (val >= 0.14)
+    )
+
+    foliage_seed = green_foliage | chlorotic_foliage
+    if not np.any(foliage_seed):
+        # Fallback if a severely lesioned leaf has minimal remaining green/olive pixels
+        foliage_seed = (sat >= 0.18) & (val >= 0.10) & (val <= 0.90)
+
+    leaf_mask = _fill_leaf_interior(foliage_seed)
+    # Symptom pixels inside the leaf blade: chlorosis, rust/brown necrosis, dark lesions,
+    # or pale/powdery mildew spots with reduced greenness.
+    chlorotic_symptom = (hue_deg >= 20.0) & (hue_deg < 60.0) & (sat >= 0.18) & (val >= 0.15) & (exg < 0.08)
+    brown_necrotic = (
+        ((hue_deg < 42.0) | (hue_deg >= 330.0))
+        & (sat >= 0.15)
+        & (val >= 0.08)
+        & (val <= 0.78)
+        & (exg < 0.06)
+    )
+    dark_necrotic = (val < 0.20) & (exg < 0.06)
+    powdery_pale = (sat < 0.18) & (val >= 0.65) & (exg < 0.05)
+
+    lesion_mask = leaf_mask & (chlorotic_symptom | brown_necrotic | dark_necrotic | powdery_pale) & (~green_foliage)
+    return leaf_mask, lesion_mask
+
+
 def estimate_severity(
     image: Image.Image,
     predicted_class: str,
@@ -119,25 +158,7 @@ def estimate_severity(
     resized = normalized.resize((_ANALYSIS_SIZE, _ANALYSIS_SIZE), Image.Resampling.BILINEAR)
     rgb = np.asarray(resized, dtype=np.float32) / 255.0
 
-    hue_deg, sat, val = _rgb_to_hsv(rgb)
-    exg = _normalized_excess_green(rgb)
-
-    # Healthy-to-olive green foliage mask
-    green_foliage = (
-        (hue_deg >= 58.0) & (hue_deg <= 165.0) & (sat >= 0.15) & (val >= 0.12)
-    ) | ((exg >= 0.08) & (sat >= 0.12) & (val >= 0.06))
-
-    # Yellow/chlorotic foliage margin often remains along diseased leaf edges
-    chlorotic_foliage = (
-        (hue_deg >= 32.0) & (hue_deg < 58.0) & (sat >= 0.18) & (val >= 0.14)
-    )
-
-    foliage_seed = green_foliage | chlorotic_foliage
-    if not np.any(foliage_seed):
-        # Fallback if a severely lesioned leaf has minimal remaining green/olive pixels
-        foliage_seed = (sat >= 0.18) & (val >= 0.10) & (val <= 0.90)
-
-    leaf_mask = _fill_leaf_interior(foliage_seed)
+    leaf_mask, lesion_mask = color_masks(rgb)
     leaf_pixels = int(np.sum(leaf_mask))
     if leaf_pixels == 0:
         return SeverityResult(
@@ -147,20 +168,6 @@ def estimate_severity(
             note="Could not isolate sufficient leaf area to estimate disease severity.",
         )
 
-    # Symptom pixels inside the leaf blade: chlorosis, rust/brown necrosis, dark lesions,
-    # or pale/powdery mildew spots with reduced greenness.
-    chlorotic_symptom = (hue_deg >= 20.0) & (hue_deg < 60.0) & (sat >= 0.18) & (val >= 0.15) & (exg < 0.08)
-    brown_necrotic = (
-        ((hue_deg < 42.0) | (hue_deg >= 330.0))
-        & (sat >= 0.15)
-        & (val >= 0.08)
-        & (val <= 0.78)
-        & (exg < 0.06)
-    )
-    dark_necrotic = (val < 0.20) & (exg < 0.06)
-    powdery_pale = (sat < 0.18) & (val >= 0.65) & (exg < 0.05)
-
-    lesion_mask = leaf_mask & (chlorotic_symptom | brown_necrotic | dark_necrotic | powdery_pale) & (~green_foliage)
     color_lesion_pct = 100.0 * float(np.sum(lesion_mask)) / float(leaf_pixels)
 
     cam_norm = _resize_heatmap(gradcam_heatmap, _ANALYSIS_SIZE) if gradcam_heatmap is not None else None
@@ -182,4 +189,5 @@ def estimate_severity(
         affected_area_pct=affected_pct,
         method=method,
         note=note,
+        experimental=preview(rgb, leaf_mask, color_lesion_pct),
     )

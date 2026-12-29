@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { CROPS, type HistoryItem, type Tier } from "@/lib/agriscan-api";
 import { localizeAdvisoryText, localizeConditionName, localizeCropName, type T } from "@/lib/i18n";
 import { makeAdvisoryKey, type CachedAdvisoryEntry } from "@/lib/offline-store";
-import { SeveritySparkline } from "./HistoryDrawer";
+import { PlotTrends } from "./HistoryDrawer";
 import { tierStyles } from "./ResultCard";
 
 interface Props {
@@ -12,6 +12,7 @@ interface Props {
   items: HistoryItem[];
   loading: boolean;
   error: string | null;
+  demo?: boolean;
   offlineCached?: boolean;
   advisories?: Record<string, CachedAdvisoryEntry>;
   onRefresh: () => void;
@@ -23,6 +24,7 @@ export function FieldHistoryView({
   items,
   loading,
   error,
+  demo = false,
   offlineCached = false,
   advisories = {},
   onRefresh,
@@ -168,7 +170,21 @@ export function FieldHistoryView({
       </section>
 
       {!loading && !error && filtered.length > 0 && (
-        <SeveritySparkline items={filtered} title={t.plotTimelineTitle} />
+        <>
+          <PlotTrends items={filtered} t={t} />
+          <button className="rounded-lg border border-border px-4 py-2 text-sm font-semibold" onClick={() => window.print()}>{t.report}</button>
+          <section className="scan-print">
+            <h1>AgriScan · {t.latestScans}</h1>
+            <p>{t.estimateNote}</p>
+            {demo && <p>{t.demoHint}</p>}
+            {offlineCached && <p>{t.offlineHistoryChip}</p>}
+            {filtered.map(row => <article key={row.id}>
+              <strong>{row.plotId || "—"} · <span>{localizeCropName(row.crop,t.lang)}</span> · <span>{localizeConditionName(row.disease,t.lang)}</span></strong>
+              <p>{t.scanDate} · {new Date(row.timestamp).toLocaleString(t.lang)}</p>
+              <p>{t[row.tier]} · {t.confidenceScore} {Math.round(row.confidence*100)}% · {t.areaEstimate} {row.affectedAreaPct == null ? "—" : row.affectedAreaPct.toFixed(1)+"%"}</p>
+            </article>)}
+          </section>
+        </>
       )}
 
       {loading ? (

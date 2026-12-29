@@ -45,6 +45,7 @@ export interface Differential {
 }
 
 export interface SeverityInfo {
+  experimental?: {mask: string; area: number; baseline: number} | undefined;
   tier: string;
   affectedAreaPct: number | null;
   method: string;
@@ -80,6 +81,7 @@ export interface Advisory {
 }
 
 export interface Diagnosis {
+  votes?: { model:string; crop:string; condition:string; agrees:boolean }[];
   requestId?: string | null;
   predictedClass?: string;
   crop: string;
@@ -416,10 +418,14 @@ function imgSrc(v: unknown): string | null {
 function normalizeSeverity(raw: unknown): SeverityInfo | null {
   if (!raw || typeof raw !== "object") return null;
   const s = raw as Raw;
+  const exp = s["experimental"] as Raw | undefined;
   const tier = str(s["tier"]).trim();
   if (!tier) return null;
   return {
     tier,
+    experimental: exp && typeof exp["mask"] === "string" && exp["mask"].startsWith("data:image/png;base64,")
+      && typeof exp["area"] === "number" && typeof exp["baseline"] === "number"
+      ? {mask:exp["mask"], area:exp["area"], baseline:exp["baseline"]} : undefined,
     affectedAreaPct: optNum(s["affected_area_pct"]),
     method: str(s["method"], "hsv_foliage_proxy"),
     note: str(s["note"]),
@@ -536,6 +542,7 @@ export function normalizeDiagnosis(r: Raw): Diagnosis {
     inferenceLatencyMs: optNum(r["inference_latency_ms"] ?? r["inference_ms"]),
     top3,
     gradcam: imgSrc(r["gradcam"] ?? r["gradcam_image"] ?? r["heatmap"] ?? r["gradcam_url"]),
+    votes: Array.isArray(r["model_votes"]) ? r["model_votes"].filter(v => v && typeof v.model === "string" && typeof v.condition === "string" && typeof v.crop === "string" && typeof v.agrees === "boolean") : [],
     severity: normalizeSeverity(r["severity"]),
     weather: normalizeWeather(r["weather"]),
     triage: triageSteps,

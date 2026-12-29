@@ -352,3 +352,12 @@
   .scan-line { animation: none; transform: translateY(48%); }
   .skeleton-shimmer { animation: none; opacity: 0.65; }
 }
+
+.scan-print { display: none; }
+@media print {
+  body:has(.scan-print) *:not(:has(.scan-print), .scan-print, .scan-print *) { display: none !important; }
+  body:has(.scan-print), body:has(.scan-print) * { background: white !important; color: black !important; }
+  .scan-print { display: block; overflow-wrap: anywhere; }
+  .scan-print h1 { font-size: 18pt; font-weight: bold; }
+  .scan-print article { break-inside: avoid; padding: 12pt 0; border-bottom: 1px solid #aaa; }
+}

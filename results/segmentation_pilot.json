@@ -1,0 +1,13 @@
+{
+  "tree": {
+    "mean_dice": 0.88865,
+    "area_mae_pp": 1.95554
+  },
+  "color": {
+    "mean_dice": 0.58745,
+    "area_mae_pp": 6.1162
+  },
+  "train": 100,
+  "test": 40,
+  "labels": "Simulated spots on proxy leaf regions, no expert labels"
+}

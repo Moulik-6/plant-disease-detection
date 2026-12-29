@@ -67,7 +67,21 @@ class CropCandidate(BaseModel):
     probability: float = Field(..., examples=[0.6123])
 
 
+class MaskPreview(BaseModel):
+    mask: str
+    area: float
+    baseline: float
+
+
+class ModelVote(BaseModel):
+    model: str
+    crop: str
+    condition: str
+    agrees: bool
+
+
 class SeverityInfo(BaseModel):
+    experimental: Optional[MaskPreview] = None
     tier: str = Field(..., examples=["moderate"])
     affected_area_pct: Optional[float] = Field(default=None, examples=[24.5])
     method: str = Field(..., examples=["hsv_foliage_proxy"])
@@ -107,6 +121,7 @@ class WeatherInfo(BaseModel):
 
 
 class PredictionResponse(BaseModel):
+    model_votes: List[ModelVote] = Field(default_factory=list)
     request_id: Optional[str] = Field(default=None, examples=["f81d4fae-7dec-11d0-a765-00a0c91e6bf6"])
     is_plant: Optional[bool] = Field(
         default=True,

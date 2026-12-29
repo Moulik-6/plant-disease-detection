@@ -3,6 +3,7 @@ SQLite Database interface for diagnosis history.
 """
 
 import sqlite3
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -20,7 +21,7 @@ def init_db(db_path: str) -> None:
     db_file = Path(db_path).resolve()
     db_file.parent.mkdir(parents=True, exist_ok=True)
 
-    with get_connection(str(db_file)) as conn:
+    with closing(get_connection(str(db_file))) as conn, conn:
         cursor = conn.cursor()
         cursor.execute(
             """
@@ -86,7 +87,7 @@ def save_prediction(
         else None
     )
     norm_area_pct = float(affected_area_pct) if affected_area_pct is not None else None
-    with get_connection(db_path) as conn:
+    with closing(get_connection(db_path)) as conn, conn:
         cursor = conn.cursor()
         cursor.execute(
             """
@@ -121,7 +122,7 @@ def get_history(
     init_db(db_path)
     capped_limit = max(1, min(limit, 500))
     norm_plot_id = plot_id.strip() if isinstance(plot_id, str) and plot_id.strip() else None
-    with get_connection(db_path) as conn:
+    with closing(get_connection(db_path)) as conn, conn:
         cursor = conn.cursor()
         if norm_plot_id is not None:
             cursor.execute(
@@ -168,7 +169,7 @@ def save_feedback(
     norm_plot = plot_id.strip() if isinstance(plot_id, str) and plot_id.strip() else None
     is_correct_int = 1 if is_correct else 0
 
-    with get_connection(db_path) as conn:
+    with closing(get_connection(db_path)) as conn, conn:
         cursor = conn.cursor()
         cursor.execute(
             """
@@ -201,7 +202,7 @@ def get_feedback(
     init_db(db_path)
     capped_limit = max(1, min(limit, 500))
     norm_plot = plot_id.strip() if isinstance(plot_id, str) and plot_id.strip() else None
-    with get_connection(db_path) as conn:
+    with closing(get_connection(db_path)) as conn, conn:
         cursor = conn.cursor()
         if norm_plot is not None:
             cursor.execute(
@@ -237,7 +238,7 @@ def clear_history(db_path: str, upload_dir: Optional[str] = None) -> int:
     """Clears all history entries and optionally removes stored image files."""
     init_db(db_path)
     count = 0
-    with get_connection(db_path) as conn:
+    with closing(get_connection(db_path)) as conn, conn:
         cursor = conn.cursor()
         cursor.execute("SELECT COUNT(*) FROM history")
         count = cursor.fetchone()[0]

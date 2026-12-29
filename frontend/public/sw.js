@@ -1,4 +1,4 @@
-const CACHE_VERSION = "agriscan-shell-v1";
+const CACHE_VERSION = "agriscan-shell-v2";
 const SHELL_PRECACHE = [
   "/",
   "/manifest.webmanifest",
@@ -12,8 +12,7 @@ self.addEventListener("install", (event) => {
     caches
       .open(CACHE_VERSION)
       .then((cache) => cache.addAll(SHELL_PRECACHE))
-      .catch(() => undefined)
-      .finally(() => self.skipWaiting()),
+      .then(() => self.skipWaiting()),
   );
 });
 
@@ -22,23 +21,11 @@ self.addEventListener("activate", (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((k) => k !== CACHE_VERSION).map((k) => caches.delete(k))),
+        Promise.all(keys.filter((k) => k.startsWith("agriscan-shell-") && k !== CACHE_VERSION).map((k) => caches.delete(k))),
       )
       .then(() => self.clients.claim()),
   );
 });
-
-function isHtmlOrApiRequest(request, url) {
-  if (request.mode === "navigate") return true;
-  const accept = request.headers.get("accept") || "";
-  if (accept.includes("text/html")) return true;
-  return (
-    url.pathname.startsWith("/api/") ||
-    url.pathname === "/health" ||
-    url.pathname === "/classes" ||
-    url.pathname === "/history"
-  );
-}
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
@@ -53,58 +40,28 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Explicitly guard against ever caching /predict endpoints
-  if (url.pathname === "/predict" || url.pathname.endsWith("/predict")) {
+  // History is managed by IndexedDB. Never replay cached API responses.
+  if (/^\/(api|history|health|classes|predict|feedback|gradcam)(\/|$)/.test(url.pathname)) return;
+
+  if (request.mode === "navigate") {
+    event.respondWith((async () => {
+      try {
+        return await fetch(request);
+      } catch {
+        const cache = await caches.open(CACHE_VERSION);
+        return (await cache.match("/")) || Response.error();
+      }
+    })());
     return;
   }
 
-  // Network-first for HTML documents and GET API calls
-  if (isHtmlOrApiRequest(request, url)) {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response && response.ok) {
-            const clone = response.clone();
-            caches
-              .open(CACHE_VERSION)
-              .then((cache) => cache.put(request, clone))
-              .catch(() => undefined);
-          }
-          return response;
-        })
-        .catch(async () => {
-          const cached = await caches.match(request);
-          if (cached) return cached;
-          if (request.mode === "navigate") {
-            const shell = await caches.match("/");
-            if (shell) return shell;
-          }
-          return new Response(JSON.stringify({ detail: "Offline" }), {
-            status: 503,
-            headers: { "Content-Type": "application/json" },
-          });
-        }),
-    );
-    return;
-  }
-
-  // Stale-while-revalidate for static shell assets (JS, CSS, SVG, PNG, manifest)
-  event.respondWith(
-    caches.match(request).then((cached) => {
-      const networkFetch = fetch(request)
-        .then((response) => {
-          if (response && response.ok) {
-            const clone = response.clone();
-            caches
-              .open(CACHE_VERSION)
-              .then((cache) => cache.put(request, clone))
-              .catch(() => undefined);
-          }
-          return response;
-        })
-        .catch(() => cached);
-
-      return cached || networkFetch;
-    }),
-  );
+  if (!["script", "style", "image", "font", "manifest"].includes(request.destination)) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_VERSION);
+    const cached = await cache.match(request);
+    if (cached) return cached;
+    const response = await fetch(request);
+    if (response.ok) await cache.put(request, response.clone()).catch(() => undefined);
+    return response;
+  })());
 });

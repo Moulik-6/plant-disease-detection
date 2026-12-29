@@ -1199,6 +1199,17 @@ def _time_callable(fn: Callable[[], Any], warmup: int, runs: int) -> Dict[str, A
     }
 
 
+# The paper benchmarks use 38-class PyTorch checkpoints even when the
+# application defaults to the newer ONNX deployment.
+_V2_INFERENCE = {
+    "backend": "pytorch",
+    "unified_classes_path": "ml/configs/labels/unified_classes.yaml",
+    "ensemble_fusion": "arithmetic",
+    "preprocess_mode": "squash",
+    "ood_method": "energy",
+}
+
+
 def _resolve_local_checkpoints(
     runs_dir: Path,
     base_config_path: Path,
@@ -1246,6 +1257,7 @@ def benchmark_pipeline_cpu_latency(
     """Benchmarks each AgriScan pipeline stage on local CPU."""
     torch.set_num_threads(max(1, threads))
     settings = load_settings(base_config_path, apply_env_overrides=False)
+    settings = settings.model_copy(update=_V2_INFERENCE)
     sample_img = _make_sample_leaf_image()
 
     qg_cfg = settings.quality_gate.model_dump()
@@ -2118,6 +2130,7 @@ def update_v2_config_and_smoke_check(
     )
     v2_found = ckpt_src == "Regime B v2"
 
+    raw_cfg.update(_V2_INFERENCE)
     raw_cfg["checkpoints"] = ens_ckpts
     raw_cfg["light_checkpoints"] = light_ckpts
 
